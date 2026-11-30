@@ -40,6 +40,8 @@ export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForU
      actualStart&&actualFinish&&actualStart>actualFinish)issues.push("Некорректные фактические даты.");
   if(dateValid&&(actualStart&&actualStart>asOf||actualFinish&&actualFinish>asOf))
    issues.push("Фактическая дата позже даты оценки.");
+  if(w.notBeforeDate&&(actualStart??actualFinish)&&(actualStart??actualFinish)<w.notBeforeDate)
+   issues.push("Фактическая дата раньше действующего ограничения начала.");
   let remainingDays=null,estimateSource=null,readyDate=manual?.readyDate??null;
   if(completed){
    if(manual)issues.push("Для работы с введённым финишем удалите оценку остатка.");
@@ -92,6 +94,7 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  const conditions=[];
  if(current.incoming.length)conditions.push("Межпроектная готовность взята из действующего календарного плана, а не подтверждённых поставок предшественников.");
  if(input.totals.assumed)conditions.push("Для работ без введённого начала использована полная плановая длительность по вашему условию.");
+ conditions.push("Остаток рассчитывается не ранее даты оценки и действующего расчётного начала проекта; ограничения плана не отменяются.");
  conditions.push("Ресурсная доступность и приёмка результата отдельно не подтверждаются.");
  const result={...input,projectId,projectName:project.name,sourceRevision:snapshot.revision,
   currentPlanFinish:current.projectedFinish,deadline:current.deadline,conditions,

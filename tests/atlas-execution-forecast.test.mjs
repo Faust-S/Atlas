@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {Worker} from "node:worker_threads";
 import {empty,createProject,editProject,createItem,editItem,connect,createWorkCalendar,serialize} from "../src/core.mjs";
 import {addPortfolioLink} from "../src/portfolio.mjs";
 import {capturePlanBaseline} from "../src/plan-baseline.mjs";
@@ -75,4 +76,26 @@ test("Zero remaining days are a calculated boundary, not a recorded finish; inva
  assert.equal(v.available,true);assert.equal(v.finish,asOf);assert.ok(v.rows.every(r=>r.actualFinish===null&&r.projectedFinish===asOf));
  const bad=forecastProjectExecution(f.s,f.p,{asOf,usePlanForUnstarted:true,remaining:[{workId:f.a,days:-1}]});
  assert.equal(bad.available,false);assert.equal(bad.finish,null);
+});
+
+
+test("The existing real Worker returns the exact residual projection without mutating the caller",async()=>{
+ const f=fixture(),raw=serialize(f.s),options={asOf,usePlanForUnstarted:true};
+ const expected=forecastProjectExecution(f.s,f.p,options);
+ const worker=new Worker(new URL("./fixtures/atlas-planning-node-worker.mjs",import.meta.url));
+ try{
+  const reply=await new Promise((resolve,reject)=>{
+   worker.once("error",reject);worker.once("message",resolve);
+   worker.postMessage({kind:"project-execution",requestId:71,snapshot:f.s,projectId:f.p,options});
+  });
+  assert.equal(reply.requestId,71);assert.equal(reply.ok,true);
+  assert.deepEqual(reply.value,expected);assert.equal(serialize(f.s),raw);
+ }finally{await worker.terminate()}
+});
+test("A current plan constraint is not silently replaced by an inconsistent historical date",()=>{
+ const f=fixture();let s=editItem(f.s,f.p,f.a,{notBeforeDate:"2026-11-26"});
+ s=editItem(s,f.p,f.a,{actualStartDate:"2026-11-24"});
+ const result=forecastProjectExecution(s,f.p,{asOf,usePlanForUnstarted:true,remaining:[{workId:f.a,days:1}]});
+ assert.equal(result.available,false);assert.equal(result.finish,null);
+ assert.ok(result.rows[0].issues.some(x=>x.includes("ограничения начала")));
 });

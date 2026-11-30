@@ -56,7 +56,7 @@ assert.ok(code.includes("mountAtlasSurface"),
 const workerFiles=readdirSync(join(root,"assets")).filter(name=>/^planning\.worker-[\w-]+\.js$/.test(name));
 assert.equal(workerFiles.length,1,"ATLAS_PLANNING_WORKER_NOT_SHIPPED");
 const workerFile=workerFiles[0],workerCode=readFileSync(join(root,"assets",workerFile),"utf8");
-assert.ok(delivered.includes(workerFile)&&workerCode.includes("ATLAS_PLANNING_RESULT"),
+assert.ok(delivered.includes(workerFile)&&workerCode.includes("ATLAS_PLANNING_RESULT")&&workerCode.includes("project-execution")&&workerCode.includes("resource-conflict"),
  "ATLAS_PLANNING_WORKER_NOT_REACHABLE");
 assert.ok(!workerCode.includes("node:crypto")&&!workerCode.includes("atlas_save"),
  "ATLAS_PLANNING_WORKER_MUST_REMAIN_READ_ONLY");

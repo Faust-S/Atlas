@@ -121,9 +121,10 @@ test('desktop workbench actually mounts existing Gantt/DAG and preserves real ed
  assert.match(entry,/Показать ещё источники/);
  assert.match(entry,/Показать ещё проверки/);
  assert.doesNotMatch(entry,/\.slice\(0,20\)\.map\(\(r:any,i:number\)=>/);
- assert.match(component,/setVisibleLimit\(limit=>Math\.min\(candidates\.length,limit\+160\)\)/);
- assert.match(component,/Показать ещё 160 работ/);
- assert.match(component,/const displayed=candidates\.slice\(0,visibleLimit\)/);
+ assert.match(component,/ganttRowPage\(candidates,\{page:rowPage,focusId:ganttFocusId\}\)/);
+ assert.match(component,/Следующие работы графика/);
+ assert.match(component,/const displayed=pageView\.rows/);
+ assert.doesNotMatch(component,/setVisibleLimit|Показать ещё 160 работ/);
  assert.doesNotMatch(entry,/className="graph-list"/);
  assert.doesNotMatch(entry,/className="timeline-line"/);
 });
