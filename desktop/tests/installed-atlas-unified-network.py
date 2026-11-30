@@ -68,6 +68,23 @@ def qualify():
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-119')==original['projects'][119]
     print('ATLAS_UNIFIED_NATIVE_NETWORK_PASS',flush=True)
+    # Continue from the same large archive: one common calendar scale,
+    # exact local vs dependency-adjusted dates, no second native write.
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    d.wait_text('Проектов в графике: 120 из 120.',35)
+    field=find('Найти проект в графике портфеля',role='Edit')
+    field.click_input()
+    keyboard.send_keys('Project 119',with_spaces=True)
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    d.wait_text('2026-11-03 → 2026-11-06',35)
+    d.wait_text('2026-11-07 → 2026-11-10',35)
+    assert d.head()==saved
+    v.capture('atlas-unified-portfolio-timeline-820')
+    click('Открыть график проекта Project 119')
+    d.window_title_contains('Project 119',25)
+    assert d.head()==saved
+    print('ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

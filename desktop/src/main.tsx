@@ -37,6 +37,7 @@ import {githubPortfolioCatalog,createProjectFromGitHubCatalog,githubPortfolioOve
  filterGithubPortfolioOverview} from "../../src/ecosystem.mjs";
 import {ProjectGantt,ProjectDependencyDiagram,PortfolioNetworkMap} from "./ProjectVisuals";
 import {AtlasDashboard} from "./AtlasDashboard";
+import {PortfolioTimeline} from "./PortfolioTimeline";
 import {AtlasSettings} from "./AtlasSettings";
 import {AtlasInspectorPreview} from "./AtlasInspectorPreview";
 import {atlasInspectorMaxWidth,atlasInspectorDisplayedWidth,
@@ -426,7 +427,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  // Standalone v6 chrome; embedded T3 keeps its already-qualified host surface.
  const [homeOpen,setHomeOpen]=useState(()=>!host);
  const [settingsOpen,setSettingsOpen]=useState(false);
- const [portfolioJump,setPortfolioJump]=useState<"resources"|"ecosystem"|"review"|"plan-sets"|"network"|null>(null);
+ const [portfolioJump,setPortfolioJump]=useState<"resources"|"ecosystem"|"review"|"plan-sets"|"network"|"schedule"|null>(null);
  useEffect(()=>{
   if(embedded||active!==null||homeOpen||settingsOpen||!portfolioJump)return;
   const section=rootRef.current?.querySelector<HTMLElement>("#atlas-portfolio-"+portfolioJump);
@@ -504,6 +505,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [workLimit,setWorkLimit]=useState(200);
  const [realityLimit,setRealityLimit]=useState(8);
  const [showDetails,setShowDetails]=useState(false);
+ const [showPortfolioTimeline,setShowPortfolioTimeline]=useState(false);
  const [networkLinkPage,setNetworkLinkPage]=useState(0);
  const networkLinks=data.portfolioLinks??[];
  const networkPageIndex=Math.min(networkLinkPage,Math.max(0,Math.ceil(networkLinks.length/40)-1));
@@ -2191,11 +2193,12 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(!requireClosedForm())return;
   selectProject(null);setHomeOpen(false);setSettingsOpen(false);setPortfolioJump(null);
  };
- const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets"|"network")=>{
+ const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets"|"network"|"schedule")=>{
   if(!requireClosedForm())return;
   if(section==="plan-sets")setPortfolioPlanSelection(old=>({...old,expanded:true}));
   selectProject(null);setHomeOpen(false);setSettingsOpen(false);setPortfolioJump(section);
   if(section==="network"){setShowDetails(true);setInspector(false);setNetworkLinkPage(0)}
+  if(section==="schedule"){setShowPortfolioTimeline(true);setInspector(false)}
  };
  const openResourceConflict=(resourceId:string,focus:{projectId:string;workId:string}|null=null)=>{
   if(!requireClosedForm()||busyRef.current)return;
@@ -2570,7 +2573,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     onHistory={()=>void showNativeHistory()} onPortfolio={goPortfolio}
     canImport={!busy&&!editor&&pendingImport===null}/>:
    !project?(homeOpen&&!embedded?
-    <AtlasDashboard data={data} dates={dates} resources={resources}
+    <AtlasDashboard data={data} dates={dates} resources={resources} command={portfolioCommand}
      reviews={reviewRows} sourceQueue={sourceQueue} ecosystemRows={ecosystemRows} dirty={dirty}
      onPortfolio={goPortfolio} onNewProject={()=>openEditor("new")}
      onConnect={()=>{goPortfolio();startConnection();}}
@@ -2580,12 +2583,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
        openProjectTab(data.projects[0].id,"timeline"):goPortfolio()}
      onReview={()=>reviewRows.length?openProjectTab(reviewRows[0].projectId,"changes"):goPortfolioSection("review")}
      onEcosystem={()=>goPortfolioSection("ecosystem")} onNetwork={()=>goPortfolioSection("network")}
+     onPortfolioSchedule={()=>goPortfolioSection("schedule")} onInspectSignal={inspectPortfolioSignal}
      onPlanSets={()=>goPortfolioSection("plan-sets")}
      onHistory={id=>openProjectTab(id,"history")}/>:
    <>
     <div className="page-heading"><div><small>Ваше рабочее пространство</small><h1>Портфель проектов</h1>
       <p>Что должно быть, что известно и какие решения влияют на планы.</p>
-      <Action onClick={()=>goPortfolioSection("network")}>Связи проектов</Action>
+      <div className="button-row"><Action onClick={()=>goPortfolioSection("network")}>Связи проектов</Action>
+       <Action onClick={()=>goPortfolioSection("schedule")}>График портфеля</Action></div>
       <div className="atlas-portfolio-search-feedback">
        <p className="atlas-portfolio-find-count" role="status" aria-live="polite"
         aria-label={portfolioFindSummary}>{portfolioFindSummary}</p>
@@ -2702,6 +2707,12 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      {attentionRows.length>attentionLimit&&<Action onClick={()=>setAttentionLimit(n=>Math.min(attentionRows.length,n+8))}>
       Показать ещё ({attentionRows.length-attentionLimit})</Action>}
      <p className="minor">Заявления о реализации, календарные оценки и отсутствие сигналов не подтверждают фактическую приёмку результата.</p>
+    </section>
+    <section id="atlas-portfolio-schedule" tabIndex={-1} className="surface">
+     <div className="section-heading"><div><h2>Календарный график портфеля</h2><p>Исходный локальный план, межпроектные зависимости и контрольные даты на общей шкале.</p></div>
+      <button type="button" className="action-button" aria-expanded={showPortfolioTimeline}
+       onClick={()=>setShowPortfolioTimeline(v=>!v)}>{showPortfolioTimeline?"Скрыть график":"Показать график"}</button></div>
+     {showPortfolioTimeline&&<PortfolioTimeline schedule={dates} onOpenProject={id=>openProjectTab(id,"timeline")}/>}
     </section>
     <section className="surface">
      <div className="section-heading"><div><h2>Проекты и последствия</h2><p>Перейдите к проекту, чтобы увидеть точные причины и объекты.</p></div>

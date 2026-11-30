@@ -8,7 +8,7 @@ test("Atlas 0.11 dashboard opens the real matching portfolio section, not the po
  const ui=source("../desktop/src/main.tsx");
  const home=source("../desktop/src/AtlasDashboard.tsx");
  const coordinated=source("../desktop/src/PortfolioPlanSets.tsx");
- assert.match(ui,/const goPortfolioSection=\(section:"resources"\|"ecosystem"\|"review"\|"plan-sets"\|"network"\)=>\{/);
+ assert.match(ui,/const goPortfolioSection=\(section:"resources"\|"ecosystem"\|"review"\|"plan-sets"\|"network"\|"schedule"\)=>\{/);
  assert.match(ui,/if\(!requireClosedForm\(\)\)return;\s*if\(section==="plan-sets"\)setPortfolioPlanSelection\(old=>\(\{\.\.\.old,expanded:true\}\)\);\s*selectProject\(null\);setHomeOpen\(false\);setSettingsOpen\(false\);setPortfolioJump\(section\)/);
  assert.match(ui,/const section=rootRef\.current\?\.querySelector<HTMLElement>\("#atlas-portfolio-"\+portfolioJump\)/);
  assert.match(ui,/const destination=portfolioJump==="resources"\?section\.querySelector<HTMLElement>\("\[data-atlas-conflict-panel\]"\)\?\?section:section/);
@@ -31,7 +31,7 @@ test("Atlas 0.11 dashboard opens the real matching portfolio section, not the po
 
 test("Atlas 0.11 portfolio section focus remains UI-only and respects the editor guard",()=>{
  const ui=source("../desktop/src/main.tsx");
- const start=ui.indexOf('const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets"|"network")');
+ const start=ui.indexOf('const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets"|"network"|"schedule")');
  const end=ui.indexOf("const goSettings=()=>",start);
  assert.ok(start>=0&&end>start);
  const route=ui.slice(start,end);
@@ -64,4 +64,17 @@ test("Portfolio network has a direct dashboard and portfolio entry, opens the ac
  assert.match(ui,/if\(section==="network"\)\{setShowDetails\(true\);setInspector\(false\);setNetworkLinkPage\(0\)\}/);
  assert.match(ui,/<section id="atlas-portfolio-network" tabIndex=\{-1\}/);
  assert.match(ui,/networkLinks\.slice\(networkPageIndex\*40,\(networkPageIndex\+1\)\*40\)/);
+});
+
+
+test("Portfolio timeline opens its canonical forecast and dashboard attention uses the existing reason route",()=>{
+ const ui=source("../desktop/src/main.tsx"),home=source("../desktop/src/AtlasDashboard.tsx"),graph=source("../desktop/src/PortfolioTimeline.tsx");
+ assert.match(ui,/onPortfolioSchedule=\{\(\)=>goPortfolioSection\("schedule"\)\}/);
+ assert.match(ui,/onInspectSignal=\{inspectPortfolioSignal\}/);
+ assert.match(home,/command\.rows\?\?\[\]/);
+ assert.match(home,/onInspectSignal\(project\.id,primary\)/);
+ assert.match(ui,/if\(section==="schedule"\)\{setShowPortfolioTimeline\(true\);setInspector\(false\)\}/);
+ assert.match(ui,/<section id="atlas-portfolio-schedule" tabIndex=\{-1\}/);
+ assert.match(ui,/showPortfolioTimeline&&<PortfolioTimeline schedule=\{dates\} onOpenProject=\{id=>openProjectTab\(id,"timeline"\)\}/);
+ assert.doesNotMatch(graph,/scheduleProject\(|portfolioSchedule\(|nativeInvoke\(|mutate\(|localStorage/);
 });

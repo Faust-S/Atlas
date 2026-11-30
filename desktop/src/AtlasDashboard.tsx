@@ -9,10 +9,11 @@ import {ATLAS_DASHBOARD_WIDGETS,DEFAULT_ATLAS_DASHBOARD,
 const KEY="iwxa.atlas.dashboard.layout.v1";
 type Page="overview"|"work"|"timeline"|"reality"|"changes"|"resources"|"sources";
 type Props={
- data:any;dates:any;resources:any;reviews:any[];sourceQueue:any;ecosystemRows:any[];
+ data:any;dates:any;resources:any;command:any;reviews:any[];sourceQueue:any;ecosystemRows:any[];
  dirty:boolean;onPortfolio:()=>void;onNewProject:()=>void;onConnect:()=>void;
  onOpenProject:(id:string,page?:Page)=>void;onResources:()=>void;
  onOpenResourceConflict:(resourceId:string)=>void;
+ onPortfolioSchedule:()=>void;onInspectSignal:(projectId:string,signal:{kind:string;panel:string;ref?:string})=>void;
  onCalendar:()=>void;onReview:()=>void;onEcosystem:()=>void;onNetwork:()=>void;onPlanSets:()=>void;onHistory:(projectId:string)=>void;
 };
 function initialLayout(){
@@ -27,8 +28,8 @@ const status:Record<string,string>={
  completed:"Завершён (заявлено)",cancelled:"Отменён"
 };
 const count=(value:number)=>value.toLocaleString("ru-RU");
-export function AtlasDashboard({data,dates,resources,reviews,sourceQueue,ecosystemRows,dirty,
- onPortfolio,onNewProject,onConnect,onOpenProject,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory}:Props){
+export function AtlasDashboard({data,dates,resources,command,reviews,sourceQueue,ecosystemRows,dirty,
+ onPortfolio,onNewProject,onConnect,onOpenProject,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory,onPortfolioSchedule,onInspectSignal}:Props){
  const [layout,setLayout]=useState<string[]>(initialLayout);
  const [editing,setEditing]=useState(false);
  const [dragged,setDragged]=useState<string|null>(null);
@@ -42,7 +43,14 @@ export function AtlasDashboard({data,dates,resources,reviews,sourceQueue,ecosyst
  })),[projects,dates]);
  const dated=projected.filter(({forecast}:any)=>forecast?.projectedFinish)
   .sort((a:any,b:any)=>a.forecast.projectedFinish.localeCompare(b.forecast.projectedFinish));
- const attention=projected.filter(({forecast}:any)=>forecast?.needsReview);
+ // Reuse the existing priority queue and its exact reason/route. No second
+ // project ranking or inferred execution status on the dashboard.
+ const attention=useMemo(()=>{
+  const byId=new Map(projected.map(row=>[row.project.id,row]));
+  return (command.rows??[]).flatMap((entry:any)=>{
+   const row=byId.get(entry.id);return row?.forecast?.needsReview?[{...row,primary:entry.primary}]:[];
+  });
+ },[projected,command]);
  const conflictResources=(resources.people??[]).filter((r:any)=>r.overloadDays>0||r.unavailableDays>0);
  const lastProjects=projects.slice(0,6);
  const recentHistory=useMemo(()=>projects.flatMap((p:any)=>
@@ -67,15 +75,20 @@ export function AtlasDashboard({data,dates,resources,reviews,sourceQueue,ecosyst
       </div>
      </div>)}
     <div className="button-row"><button className="atlas-dash-secondary" onClick={onPortfolio}>Все прогнозы портфеля</button>
+     <button className="atlas-dash-secondary" onClick={onPortfolioSchedule}>График портфеля</button>
      {projects.length>1&&<button className="atlas-dash-secondary" onClick={onPlanSets}>Сравнить планы</button>}</div>
    </div>:<div className="atlas-dash-empty">Пока нет проектов с расчётным сроком. Добавьте проект и укажите дату начала и работы.
-    <button onClick={onPortfolio}>Портфель</button></div>;
+    <button onClick={onPortfolio}>Портфель</button><button onClick={onPortfolioSchedule}>График портфеля</button></div>;
    case "attention":return attention.length?<div className="atlas-dash-rows">
-    {attention.slice(0,5).map(({project,forecast}:any)=><div className="atlas-dash-row" key={project.id}>
+    {attention.slice(0,5).map(({project,forecast,primary}:any)=><div className="atlas-dash-row" key={project.id}>
      <div><button className="atlas-dash-link" onClick={()=>onOpenProject(project.id,"overview")}>{project.name}</button>
-      <small>{(forecast.notes||[]).slice(0,2).join(". ")||"Требуется сверить план"}</small></div>
-     <button className="atlas-dash-secondary" onClick={()=>onOpenProject(project.id,"work")}>Работы</button>
+      <small>{primary.label}</small>
+      {forecast.notes?.[0]&&<small>{forecast.notes[0]}</small>}</div>
+     <div className="button-row"><button className="atlas-dash-secondary" aria-label={"Разобрать причину проекта "+project.name}
+      onClick={()=>onInspectSignal(project.id,primary)}>Разобрать</button>
+      <button className="atlas-dash-secondary" onClick={()=>onOpenProject(project.id,"work")}>Работы</button></div>
     </div>)}
+    {attention.length>5&&<button className="atlas-dash-secondary" onClick={onPortfolio}>Все проекты с сигналами</button>}
    </div>:<div className="atlas-dash-empty">По текущему календарному прогнозу нет проектов с отмеченными проблемами. Это не подтверждение выполнения или приёмки.</div>;
    case "portfolio":return lastProjects.length?<div className="atlas-dash-rows">
     {lastProjects.map((p:any)=><div className="atlas-dash-row" key={p.id}><div>

@@ -1891,3 +1891,24 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-scenario-bar.critical{outline:1px solid #b91c1c}
 .atlas-scenario-bar.milestone{width:8px;height:8px;top:2px;transform:translateX(-50%) rotate(45deg);border-radius:0}
 .atlas-scenario-unknown{font-size:10px;padding-left:4px;line-height:12px}
+
+.atlas-portfolio-timeline{min-width:0;max-width:100%}
+.atlas-portfolio-timeline-legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:11px;margin:8px 0}
+.atlas-portfolio-timeline-legend span{display:flex;align-items:center;gap:5px}
+.atlas-portfolio-timeline-legend i{width:13px;height:9px;border-radius:2px;display:inline-block}
+.atlas-portfolio-timeline-legend .plan,.atlas-portfolio-timeline-bar.plan{background:#64748b}
+.atlas-portfolio-timeline-legend .forecast,.atlas-portfolio-timeline-bar.forecast{background:#2563eb}
+.atlas-portfolio-timeline-legend .deadline{background:#b45309;width:3px;height:12px}
+.atlas-portfolio-timeline-axis{display:flex;justify-content:space-between;gap:8px;padding:0 6px 3px 64px;font-size:10px}
+.atlas-portfolio-timeline-project{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid #8795a944;min-width:0}
+.atlas-portfolio-timeline-title{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;overflow-wrap:anywhere}
+.atlas-portfolio-timeline-title button{font-weight:600;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.atlas-portfolio-timeline-lane{display:grid;grid-template-columns:54px minmax(0,1fr);gap:3px 6px;align-items:center;font-size:11px}
+.atlas-portfolio-timeline-exact{grid-column:2;overflow-wrap:anywhere;font-size:10px}
+.atlas-portfolio-timeline-track{height:15px;position:relative;background:#8795a918;border:1px solid #8795a94a;border-radius:3px;margin:0 5px}
+.atlas-portfolio-timeline-bar{position:absolute;top:2px;height:9px;min-width:1px;border-radius:2px}
+.atlas-portfolio-timeline-bar.milestone{height:8px;width:8px;transform:translateX(-50%) rotate(45deg);border-radius:0}
+.atlas-portfolio-timeline-bar.clipped-start{border-left:2px dashed currentColor;border-radius:0 2px 2px 0}
+.atlas-portfolio-timeline-bar.clipped-finish{border-right:2px dashed currentColor;border-radius:2px 0 0 2px}
+.atlas-portfolio-timeline-deadline{position:absolute;top:-2px;height:18px;width:2px;background:#b45309;transform:translateX(-50%)}
+.atlas-portfolio-timeline-missing{display:block;font-size:9px;line-height:13px;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
