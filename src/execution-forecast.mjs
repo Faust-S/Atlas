@@ -2,7 +2,7 @@
 // canonical CPM is reused on the remaining DAG; no Task execution, actual
 // acceptance, persisted scenario, or automatic change to the source plan.
 import {validate,isUnstartedWork} from "./core.mjs";
-import {scheduleProject,ScheduleProjectionMemo} from "./planning.mjs";
+import {scheduleProject,createScheduleProjectionMemo} from "./planning.mjs";
 import {portfolioSchedule} from "./portfolio-schedule.mjs";
 
 const DAY=86400000;
@@ -88,7 +88,7 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  const project=snapshot.projects.find(p=>p.id===projectId);
  if(!project)throw Error("Проект не найден");
  const input=inspectExecutionInputs(project,options);
- const memo=new ScheduleProjectionMemo(),portfolio=portfolioSchedule(snapshot,{scheduleMemo:memo}),current=portfolio.byId.get(projectId);
+ const memo=createScheduleProjectionMemo(),portfolio=portfolioSchedule(snapshot,{scheduleMemo:memo}),current=portfolio.byId.get(projectId);
  const conditions=[];
  if(current.incoming.length)conditions.push("Межпроектная готовность взята из действующего календарного плана, а не подтверждённых поставок предшественников.");
  if(input.totals.assumed)conditions.push("Для работ без введённого начала использована полная плановая длительность по вашему условию.");

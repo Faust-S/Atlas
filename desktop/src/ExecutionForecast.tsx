@@ -18,7 +18,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
  if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
  const job=jobRef.current;
  const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("")};
- useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
+ useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
  const remaining=useMemo(()=>Object.entries(estimates).flatMap(([workId,value])=>value.days!==""||value.readyDate!==""?
   [{workId,days:value.days===""?null:Number(value.days),readyDate:value.readyDate||null}]:[]),[estimates]);
  const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan}),[asOf,remaining,usePlan]);
@@ -27,9 +27,9 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
  const rows=useMemo(()=>{
   const q=query.trim().toLocaleLowerCase("ru-RU");
   return (result?.rows??inspection?.rows??[]).filter((r:any)=>
-   (filter==="all"||filter==="issues"&&r.issues.length>0||filter==="remaining"&&!r.completed)&&
+   (filter==="all"||filter==="issues"&&(r.issues.length>0||Object.hasOwn(estimates,r.id))||filter==="remaining"&&!r.completed)&&
    (!q||r.title.toLocaleLowerCase("ru-RU").includes(q)||r.id.toLowerCase().includes(q)));
- },[result,inspection,filter,query]);
+ },[result,inspection,filter,query,estimates]);
  const limit=8,currentPage=Math.min(page,Math.max(0,Math.ceil(rows.length/limit)-1));
  const changeEstimate=(id:string,key:keyof Estimate,value:string)=>{
   invalidate();setEstimates(old=>({...old,[id]:{...(old[id]??{days:"",readyDate:""}),[key]:value}}));
@@ -38,7 +38,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
   if(!inspection?.dateValid||running)return;
   invalidate();setRunning(true);
   job.run({kind:"project-execution",snapshot,projectId:project.id,options},{
-   onResult:(value:any)=>{setCalculation({snapshot,value});setRunning(false);if(value.available){setFilter("all");setPage(0)}},
+   onResult:(value:any)=>{setCalculation({snapshot,value});setRunning(false);setFilter(value.available?"all":"issues");setQuery("");setPage(0)},
    onError:(message:string)=>{setError(message);setRunning(false)}
   });
  };
@@ -50,10 +50,10 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
    <p className="minor">Это отдельный расчёт на дату оценки. Введённые здесь оценки временные и не сохраняются. При смене даты или редакции проекта их нужно уточнить заново. Контрольный план, текущие сроки, состояния и фактические даты не изменяются.</p>
    <div className="atlas-network-controls">
     <label>Дата оценки<input aria-label="Дата оценки исполнения" type="date" value={asOf}
-     onChange={e=>{invalidate();setAsOf(e.target.value);setEstimates({});setPage(0)}}/></label>
+     onChange={e=>{invalidate();setAsOf(e.target.value);setEstimates({});setUsePlan(false);setPage(0)}}/></label>
     <label>Поиск работы<input type="search" aria-label="Поиск работы для прогноза исполнения" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
     <label>Работы<select aria-label="Фильтр прогноза исполнения" value={filter} onChange={e=>{setFilter(e.target.value as Filter);setPage(0)}}>
-     <option value="issues">Требуют уточнения</option><option value="remaining">Оставшиеся</option><option value="all">Все</option>
+     <option value="issues">Требуют уточнения / введены оценки</option><option value="remaining">Оставшиеся</option><option value="all">Все</option>
     </select></label>
    </div>
    <label className="atlas-check"><input type="checkbox" aria-label="Использовать плановую длительность не начатых работ" checked={usePlan}
