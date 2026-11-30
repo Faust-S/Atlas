@@ -1866,3 +1866,6 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-heatmap-legend{display:flex;gap:10px;flex-wrap:wrap;margin:7px 0;font-size:10px}
 .atlas-heatmap-detail{margin:8px 0;padding:9px;border:1px solid #8795a966;border-radius:6px;min-width:0;overflow-wrap:anywhere}
 .atlas-heatmap-detail .attention-row{padding:5px 0}
+
+.atlas-conflict-running{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-size:11px}
+.atlas-conflict-running p{flex:1 1 200px;margin:0}

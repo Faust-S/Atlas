@@ -1,5 +1,6 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
-import {inspectResourceConflictResolution,compareResourceConflictResolution} from "../../src/resource-conflict-resolution.mjs";
+import {inspectResourceConflictResolution} from "../../src/resource-conflict-resolution.mjs";
+import {createPlanningJobController} from "./planning-worker-client.mjs";
 import {AmendmentAnalysis} from "./PlanAlternativesComparison";
 import {ConflictPeriodPage} from "./ResourceAlternatives";
 
@@ -26,6 +27,11 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
  const [conditionsOpen,setConditionsOpen]=useState(true);
  const [showPeriods,setShowPeriods]=useState(false);
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null);
+ const [running,setRunning]=useState(false);
+ const jobRef=useRef<ReturnType<typeof createPlanningJobController>|null>(null);
+ if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
+ const job=jobRef.current;
+ useLayoutEffect(()=>{setRunning(false);return ()=>job.cancel()},[job,snapshot,resourceId]);
  const [choice,setChoice]=useState(""),[error,setError]=useState(""),[rationale,setRationale]=useState("");
  const [confirmTradeoff,setConfirmTradeoff]=useState(false),[confirmTechnology,setConfirmTechnology]=useState(false);
  const resultsHeading=useRef<HTMLParagraphElement|null>(null),selectedHeading=useRef<HTMLHeadingElement|null>(null),sectionRef=useRef<HTMLElement|null>(null);
@@ -54,7 +60,7 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
   companionTargetIds.some(id=>id&&!companionTargetResources.some(r=>r.id===id)));
  const result=calculation&&calculation.snapshot===snapshot?calculation.value:null;
  const chosen=result?.options.find((o:any)=>o.id===choice);
- const invalidate=()=>{setCalculation(null);setChoice("");setError("");setConfirmTradeoff(false);setConfirmTechnology(false);setConditionsOpen(true)};
+ const invalidate=()=>{job.cancel();setRunning(false);setCalculation(null);setChoice("");setError("");setConfirmTradeoff(false);setConfirmTechnology(false);setConditionsOpen(true)};
  const selectOption=(id:string)=>{setChoice(id);setConfirmTradeoff(false);setConfirmTechnology(false);setRationale("")};
  useLayoutEffect(()=>{
   sectionRef.current?.scrollIntoView({block:"start",behavior:"auto"});
@@ -67,22 +73,23 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
   if(chosen){selectedHeading.current?.focus({preventScroll:true});selectedHeading.current?.scrollIntoView({block:"nearest"});}
  },[chosen]);
  const calculate=()=>{
-  if(!focus||staleSelection)return;
-  try{
-   setError("");setChoice("");setConfirmTradeoff(false);setConfirmTechnology(false);
-   const value=compareResourceConflictResolution(snapshot,resourceId,{
-    focus:ref(focus),companion:companion?ref(companion):null,additionalWorks:extraWorks.map(ref),targetResourceIds:targetResources.map(r=>r.id),
-    companionTargetResourceIds:companionTargetResources.map(r=>r.id),
-    workDelayDays:workDelay,projectDelayDays:projectDelay,allowSequence:allowSequence&&Boolean(companion&&focus.projectId===companion.projectId)
-   });
-   setCalculation({snapshot,value});setConditionsOpen(false);
-  }catch(e){setCalculation(null);setError(e instanceof Error?e.message:"Расчёт недоступен")}
+  if(!focus||staleSelection||disabled||job.isRunning())return;
+  setError("");setChoice("");setCalculation(null);setConfirmTradeoff(false);setConfirmTechnology(false);setRunning(true);
+  const selection={
+   focus:ref(focus),companion:companion?ref(companion):null,additionalWorks:extraWorks.map(ref),targetResourceIds:targetResources.map(r=>r.id),
+   companionTargetResourceIds:companionTargetResources.map(r=>r.id),
+   workDelayDays:workDelay,projectDelayDays:projectDelay,allowSequence:allowSequence&&Boolean(companion&&focus.projectId===companion.projectId)
+  };
+  job.run({kind:"resource-conflict",snapshot,resourceId,selection},{
+   onResult:(value:any)=>{setRunning(false);setCalculation({snapshot,value});setConditionsOpen(false)},
+   onError:(message:string)=>{setRunning(false);setCalculation(null);setError(message)}
+  });
  };
  const canCalculate=Boolean(!staleSelection&&focus&&(targetResources.length||companionTargetResources.length||workDelay||projectDelay||allowSequence&&companion&&focus.projectId===companion.projectId));
  return <section ref={sectionRef} tabIndex={-1} data-atlas-conflict-panel="true" className="atlas-resource-alternatives atlas-conflict-resolution" aria-label="Устранение ресурсного конфликта">
   <div className="atlas-resource-alternatives-header">
    <h3>{"Устранение конфликта: "+(model?.resourceLabel??resourceGroup?.label??"ресурс")}</h3>
-   <button type="button" aria-label="Закрыть устранение конфликта" onClick={onClose}>Закрыть</button>
+   <button type="button" aria-label="Закрыть устранение конфликта" onClick={()=>{job.cancel();onClose()}}>Закрыть</button>
   </div>
   {info&&"error" in info&&<p role="alert">{info.error}</p>}
   {model&&!focus&&participants.length>0&&<>
@@ -180,7 +187,9 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
     disabled={!companion||focus.projectId!==companion.projectId||!focus.unstarted||!companion.unstarted}
     onChange={e=>{setAllowSequence(e.target.checked);invalidate()}}/> Сравнить оба направления зависимости</label>
    {companion&&focus.projectId!==companion.projectId&&<small>Работы разных проектов. Искусственная межпроектная связь не создаётся.</small>}
-   <button type="button" className="action-button primary" disabled={disabled||!canCalculate} onClick={calculate}>Сравнить решения конфликта</button>
+   <button type="button" className="action-button primary" disabled={disabled||running||!canCalculate} onClick={calculate}>Сравнить решения конфликта</button>
+   {running&&<div className="atlas-conflict-running"><p role="status">Рассчитываются решения конфликта. Можно изменить условия или отменить расчёт.</p>
+    <button type="button" className="action-button" onClick={()=>{job.cancel();setRunning(false);setError("")}}>Отменить расчёт</button></div>}
    <p className="minor">Каждый вариант рассчитывается отдельно на одном текущем портфеле. Подбор не изменяет план или данные. Сопоставляются известные даты и мощность, а не фактическая доступность.</p>
    </>:<div className="atlas-conflict-conditions">
     <div><strong>{name(focus)}{companion?"; "+name(companion):""}</strong>

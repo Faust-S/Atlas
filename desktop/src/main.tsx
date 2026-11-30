@@ -899,7 +899,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   control.focus({preventScroll:true});
   setWorkReturnId(null);
  },[tab,ready,workReturnId,project,boardLimits]);
- const preparePlanning=(next:Atlas)=>{preparedPlanning.current=portfolioPlanningProjection(next);};
+ const preparePlanning=(next:Atlas)=>{
+  const prepared=preparedPlanning.current;
+  if(prepared?.snapshot===next)return prepared;
+  const value=portfolioPlanningProjection(next);preparedPlanning.current=value;return value;
+ };
  const mutate=(next:Atlas,notice:string)=>{
   preparePlanning(next); // Reject an uncalculable draft before changing any UI state.
   workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");
@@ -1751,8 +1755,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     const updatedProject=result.state.projects.find((p:any)=>p.id===formProject);
     setRecentPlanBefore(plannedPlan&&updatedProject?startWorkCorrection({
      projectId:formProject,workId:result.workId,revision:result.state.revision,
-     beforePlan:plannedPlan,afterPlan:scheduleProject(updatedProject,{calendarLibrary:data.calendarLibrary??[]}),
-     beforePortfolio:dates,afterPortfolio:portfolioSchedule(result.state)
+     beforePlan:plannedPlan,afterPlan:scheduleProject(updatedProject,{calendarLibrary:result.state.calendarLibrary??[],memo:preparePlanning(result.state).memo}),
+     beforePortfolio:dates,afterPortfolio:preparePlanning(result.state).schedule
     }):null);
     const isDependencyChange=editor.action.startsWith("dep-to:");
     setRecentWorkKind(isDependencyChange?"dependency":"created");
@@ -1787,8 +1791,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      (recentWorkKind==="dependency"||recentWorkKind==="adjusted")&&
      recentScheduleEffect.affectedIds.includes(correctedId));
     if(scheduleFieldsChanged||fromImpactList){
-     const updatedPlan=updatedProject?scheduleProject(updatedProject,{calendarLibrary:data.calendarLibrary??[]}):null;
-     const updatedPortfolio=updatedPlan?portfolioSchedule(result.state):null;
+     const prepared=preparePlanning(result.state);
+     const updatedPlan=updatedProject?scheduleProject(updatedProject,{calendarLibrary:result.state.calendarLibrary??[],memo:prepared.memo}):null;
+     const updatedPortfolio=updatedPlan?prepared.schedule:null;
      const continued=fromImpactList&&updatedPlan?continueWorkCorrection(
       recentPlanBefore,{projectId:formProject,workId:correctedId,
        revision:data.revision,nextRevision:result.state.revision,afterPlan:updatedPlan,
@@ -2080,8 +2085,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    mutate(next,"Связь удалена из черновика. Проверьте последствия и сохраните изменение.");
    setRecentPlanBefore(plannedPlan?startWorkCorrection({
     projectId:project.id,workId:to,revision:next.revision,
-    beforePlan:plannedPlan,afterPlan:scheduleProject(updatedProject,{calendarLibrary:data.calendarLibrary??[]}),
-    beforePortfolio:dates,afterPortfolio:portfolioSchedule(next)
+    beforePlan:plannedPlan,afterPlan:scheduleProject(updatedProject,{calendarLibrary:next.calendarLibrary??[],memo:preparePlanning(next).memo}),
+    beforePortfolio:dates,afterPortfolio:preparePlanning(next).schedule
    }):null);
    setRecentWorkKind("dependency");setRecentWorkId(to);
    revealWorkInTable(to,false);
