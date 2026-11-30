@@ -5,7 +5,8 @@ param(
     [string]$SetupCoreRoot = "setup-core-source",
     [string]$Output = "artifacts/IWXA-Atlas-0.12.1-Setup.exe",
     [switch]$InstallForQualification,
-    [string]$OriginalT3ConsumerPath = ""
+    [string]$OriginalT3ConsumerPath = "",
+    [string]$OriginalT3BuildReceiptPath = ""
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,14 @@ if ($OriginalT3ConsumerPath) {
         !(Test-Path -LiteralPath $consumer -PathType Leaf)) {
         throw 'ATLAS_ORIGINAL_T3_CONSUMER_REQUIRED'
     }
+    # The working unified Kernel is not a release artifact. Only an actual
+    # original native consumer from the exact qualification build may enter
+    # this consumer-bearing working Setup. Standalone Atlas is unchanged.
+    if (!$InstallForQualification -or [string]::IsNullOrWhiteSpace($OriginalT3BuildReceiptPath)) {
+        throw 'ATLAS_ORIGINAL_T3_WORKING_QUALIFICATION_RECEIPT_REQUIRED'
+    }
+    & node (Join-Path $atlas 'scripts/verify-original-t3-working-source.mjs') --verify-consumer $consumer $OriginalT3BuildReceiptPath
+    if ($LASTEXITCODE -ne 0) { throw 'ATLAS_ORIGINAL_T3_WORKING_CONSUMER_PIN_FAILED' }
     $oldPin = $env:IWXA_T3_CONSUMER_SHA256
     $env:IWXA_T3_CONSUMER_SHA256 = (Get-FileHash -LiteralPath $consumer -Algorithm SHA256).Hash.ToLowerInvariant()
     Push-Location (Join-Path $atlas 'desktop')

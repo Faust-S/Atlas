@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
+import {verifyOriginalT3WorkingModule} from "../scripts/verify-original-t3-working-source.mjs";
 import {empty,createProject,createItem,validate} from "../src/core.mjs";
 import {createAtlasT3NativeRecipient,createAtlasT3AgentTaskSelection}
  from "../src/atlas-t3-native-recipient.mjs";
@@ -19,7 +20,9 @@ import {findConfirmedAtlasT3Decision}
 
 const source=process.env.ATLAS_T3_ORIGINAL_D6_MODULE;
 if(!source)throw new Error("Original T3 D6 source path is required");
-const {createTrustedNativeContinuation} = await import(pathToFileURL(source).href);
+const exactSource=verifyOriginalT3WorkingModule(source,
+ "packages/t3-core/src/t3/native-result-continuation.mjs");
+const {createTrustedNativeContinuation} = await import(pathToFileURL(exactSource).href);
 
 test("Original T3 signed Result -> native Atlas decision -> cold double readback, with no repeat",async()=>{
  let snapshot=empty(),generation="native:0",nativeWrites=0,denied=false,sourceRev=2;

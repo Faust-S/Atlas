@@ -1,0 +1,24 @@
+{
+  "scope": "WORKING_QUALIFICATION_ONLY",
+  "kernel": {
+    "artifactId": "iwxa-kernel-k036-protected-history-20261129-candidate.2",
+    "sourceCommit": "2a85af7bb28c84eba3e2a69f4191707d3347c107",
+    "archiveSha256": "4f7cb4a7b87fd6496c37235943545d09821721cb72ae7e9c7212524af0308c5c",
+    "runtimeSha256": "acac9576b9c30868592ae85c5983c8c00755c3c5c4b5f9e48d101a8735c7c60d",
+    "releaseAccepted": false,
+    "productionActivation": false
+  },
+  "oneCore": {
+    "repository": "Faust-S/knowledge",
+    "revision": "fade4621a5c19e91b09e2f3b1c1ec69f4f4c71b3",
+    "tree": "1410e1a15308cef7502d41556cc280e166556b69"
+  },
+  "nativeT3": {
+    "repository": "Faust-S/T3",
+    "revision": "8b391d95e23b455749f324f01b2f68a5ee0d500a"
+  },
+  "agent": {
+    "repository": "Faust-S/iwxa-personal-agent",
+    "revision": "7b0b087fb92a0d714d22bb336abc127f3ca5225a"
+  }
+}

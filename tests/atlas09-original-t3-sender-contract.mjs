@@ -4,8 +4,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createTrustedAgentAtlasSourcePublisher}
- from "../t3-original/packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {verifyOriginalT3WorkingModule} from "../scripts/verify-original-t3-working-source.mjs";
+const publisherModule=verifyOriginalT3WorkingModule(fileURLToPath(new URL(
+ "../t3-original/packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs",import.meta.url)),
+ "packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs");
+const {createTrustedAgentAtlasSourcePublisher}=await import(pathToFileURL(publisherModule).href);
 import {createAtlasT3OriginalPublicationPort}
  from "../desktop/src/atlas-t3-original-publication.mjs";
 const original=readFileSync(new URL(
