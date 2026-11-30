@@ -385,6 +385,56 @@ fn read_root_readonly(root: &Path) -> Result<OpenResult, String> {
     let _guard=lock_readonly(root)?;
     load_root(root)
 }
+// A read-only U05 observation of the actual installed personal Atlas owner.
+// The process boundary accepts no path, mutation, credential or project data.
+fn planning_head_bytes(root: &Path) -> Result<Vec<u8>, String> {
+    let head = read_root_readonly(root)?;
+    if head.needs_confirmation || head.restored_from_backup || head.generation == "none" {
+        return Err("ATLAS_PLANNING_NATIVE_HEAD_UNAVAILABLE".into());
+    }
+    let revision = head.snapshot["revision"].as_u64()
+        .ok_or("ATLAS_PLANNING_NATIVE_HEAD_INVALID")?.to_string();
+    let snapshot = to_json(&head.snapshot)?;
+    if snapshot.len() > MAX_IWXA_BYTES {
+        return Err("ATLAS_PLANNING_NATIVE_HEAD_LIMIT".into());
+    }
+    let snapshot_text = String::from_utf8(snapshot)
+        .map_err(|_| "ATLAS_PLANNING_NATIVE_HEAD_INVALID".to_owned())?;
+    let result = to_json(&serde_json::json!({
+        "schema":"IWXA_ATLAS_NATIVE_HEAD/1", "owner":"iwxa.atlas",
+        "generation":head.generation,"revision":revision,
+        "snapshotSha256":checksum(snapshot_text.as_bytes()),"snapshotText":snapshot_text
+    }))?;
+    if result.len() > 36 * 1024 * 1024 {
+        return Err("ATLAS_PLANNING_NATIVE_HEAD_LIMIT".into());
+    }
+    Ok(result)
+}
+
+// One explicit subcommand of the original native executable, not an IPC
+// listener. Normal Atlas startup and existing U04 navigation are unchanged.
+pub fn planning_head_cli() -> Option<i32> {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(std::ffi::OsStr::new("--iwxa-read-planning-head")) {
+        return None;
+    }
+    if args.next().is_some() { return Some(2); }
+    #[cfg(windows)]
+    {
+        let result = (|| -> Result<(), String> {
+            // Do not guess a directory or accept one from the caller.
+            let root = setup_core_data_root()?.ok_or("ATLAS_SETUP_OWNER_REQUIRED")?;
+            let bytes = planning_head_bytes(&root.join("atlas-store-v1"))?;
+            let mut stdout = std::io::stdout().lock();
+            stdout.write_all(&bytes).and_then(|_| stdout.write_all(b"\n"))
+                .and_then(|_| stdout.flush()).map_err(|_| "ATLAS_PLANNING_NATIVE_OUTPUT_FAILED".to_owned())?;
+            Ok(())
+        })();
+        return Some(if result.is_ok() { 0 } else { 1 });
+    }
+    #[cfg(not(windows))]
+    { Some(1) }
+}
 // Read the exact historical owner edition without restoring or rewriting it.
 // Both the observed head and archived manifest are checked under one existing
 // shared lock. A caller cannot select a path, and a damaged matching archive
@@ -1081,6 +1131,28 @@ mod persistence_tests{
         fs::remove_file(root.0.join("atlas.lock")).unwrap();
         assert!(read_root_readonly(&root.0).is_err());
         assert!(!root.0.join("atlas.lock").exists());
+    }
+    #[test]fn native_planning_head_reads_the_original_store_and_never_recovers_silently(){
+        let root=scratch();
+        assert!(planning_head_bytes(&root.0).is_err());
+        assert!(!root.0.join("atlas.lock").exists());
+        let first=commit_root(&root.0,"none",snapshot(1,&["Canonical"])).unwrap();
+        let before=fs::read(root.0.join("head.json")).unwrap();
+        let packet:Value=serde_json::from_slice(&planning_head_bytes(&root.0).unwrap()).unwrap();
+        assert_eq!(packet["schema"],"IWXA_ATLAS_NATIVE_HEAD/1");
+        assert_eq!(packet["generation"],first.generation);
+        assert_eq!(packet["revision"],"1");
+        let text=packet["snapshotText"].as_str().unwrap();
+        assert_eq!(packet["snapshotSha256"],checksum(text.as_bytes()));
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap(),snapshot(1,&["Canonical"]));
+        assert_eq!(fs::read(root.0.join("head.json")).unwrap(),before);
+        let second=commit_root(&root.0,&first.generation,snapshot(2,&["Updated"])).unwrap();
+        let updated:Value=serde_json::from_slice(&planning_head_bytes(&root.0).unwrap()).unwrap();
+        assert_eq!(updated["generation"],second.generation);
+        assert_eq!(updated["revision"],"2");
+        fs::write(root.0.join("head.json"),b"{broken").unwrap();
+        assert!(planning_head_bytes(&root.0).is_err());
+        assert_eq!(fs::read(root.0.join("head.json")).unwrap(),b"{broken");
     }
     #[test]fn invalid_root_and_missing_backup_never_return_empty_portfolio(){
         let root=scratch();
