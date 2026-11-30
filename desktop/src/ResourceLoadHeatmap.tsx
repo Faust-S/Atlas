@@ -78,7 +78,7 @@ export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onO
     {data.rows.map(({group,view})=><tr key={group.id}><th scope="row"><span>{group.label}</span>
      <small>{view.capacityPct}%{view.undatedWork?" · без дат: "+view.undatedWork:""}</small></th>
      {view.cells.map((c:any)=><td key={c.date}><button type="button" className={"atlas-heat-cell "+c.kind}
-      title={title(group,c)} aria-label={title(group,c)} aria-pressed={selection?.id===group.id&&selection.date===c.date}
+      title={title(group,c)} aria-label={title(group,c)} aria-pressed={selection?.id===group.id&&selection?.date===c.date}
       onClick={()=>{setSelection({id:group.id,date:c.date});setWorkLimit(8)}}>
       <span>{c.loadPct}%</span>{mark[c.kind]&&<b aria-hidden="true">{mark[c.kind]}</b>}
      </button></td>)}</tr>)}

@@ -77,6 +77,9 @@ function civilDay(value){
  if(!Number.isFinite(n)||date(n)!==value)throw Error("Укажите действительную дату карты загрузки");
  return n;
 }
+/** @param {any} group
+ * @param {{startDate?:string,days?:number}} [options]
+ */
 export function resourceLoadWindow(group,{startDate,days=7}={}){
  if(!group||!Array.isArray(group.work))throw Error("Плановый ресурс не найден");
  if(!Number.isSafeInteger(days)||days<1||days>31)throw Error("Карта загрузки: от 1 до 31 дня");

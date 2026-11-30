@@ -135,7 +135,7 @@ test("Inspector provides compact, keyboard-addressable cross-project routes",()=
  const css=readFileSync(new URL("../desktop/src/style.css",import.meta.url),"utf8");
  assert.match(main,/beforePortfolio:dates,afterPortfolio:updatedPortfolio/);
  assert.match(main,/beforePortfolio:dates,afterPortfolio:preparePlanning\(next\)\.schedule/);
- assert.match(main,/if\(prepared\?\.snapshot===next\)return prepared/);
+ assert.match(main,/if\(prepared&&prepared\.snapshot===next\)return prepared/);
  assert.match(main,/onOpenLinkedProject=\{openInspectorLinkedProject\}/);
  assert.match(preview,/aria-label="Последствия изменения работы для портфеля"/);
  assert.match(preview,/role="status">\{"Зависимых проектов: "\+portfolio\.linkedTotal/);

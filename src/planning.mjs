@@ -40,6 +40,8 @@ function daysFrom(start,days) {
  * All early/late offsets are civil calendar days from this exact start;
  * durationDays at project level is also civil days, whereas row.durationDays
  * is a work's entered amount in its declared unit.
+ * @param {any} p
+ * @param {{calendarLibrary?:any[],startDate?:string|null,includeResourceOccupancy?:boolean,memo?:ScheduleProjectionMemo|null}} [options]
  */
 export function scheduleProject(p,{calendarLibrary=[],startDate=undefined,includeResourceOccupancy=false,memo=null}={}) {
   if(memo instanceof ScheduleProjectionMemo)

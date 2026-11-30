@@ -903,9 +903,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   control.focus({preventScroll:true});
   setWorkReturnId(null);
  },[tab,ready,workReturnId,project,boardLimits]);
- const preparePlanning=(next:Atlas)=>{
+ const preparePlanning=(next:Atlas):ReturnType<typeof portfolioPlanningProjection>=>{
   const prepared=preparedPlanning.current;
-  if(prepared?.snapshot===next)return prepared;
+  if(prepared&&prepared.snapshot===next)return prepared;
   const value=portfolioPlanningProjection(next);preparedPlanning.current=value;return value;
  };
  const mutate=(next:Atlas,notice:string)=>{
