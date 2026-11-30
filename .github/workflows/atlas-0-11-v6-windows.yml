@@ -1,4 +1,4 @@
-name: IWXA Atlas 0.12.1-dev.1 Windows development qualification
+name: IWXA Atlas 0.12.1 Windows stable candidate qualification
 
 on:
   workflow_dispatch:
@@ -86,8 +86,8 @@ jobs:
         with:
           name: Atlas-0.12-unqualified-candidate-${{ inputs.prepared_sha || github.sha }}
           path: |
-            artifacts/IWXA-Atlas-0.12.1-dev.1-Setup.exe
-            artifacts/IWXA-Atlas-0.12.1-dev.1-Setup.exe.sha256
+            artifacts/IWXA-Atlas-0.12.1-Setup.exe
+            artifacts/IWXA-Atlas-0.12.1-Setup.exe.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -338,14 +338,14 @@ jobs:
           Write-Host 'ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS'
 
-      - name: Preserve accepted development installer and SHA-256
+      - name: Preserve accepted stable candidate installer and SHA-256
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: IWXA-Atlas-0.12.1-dev.1-Setup
+          name: IWXA-Atlas-0.12.1-Setup
           path: |
-            artifacts/IWXA-Atlas-0.12.1-dev.1-Setup.exe
-            artifacts/IWXA-Atlas-0.12.1-dev.1-Setup.exe.sha256
+            artifacts/IWXA-Atlas-0.12.1-Setup.exe
+            artifacts/IWXA-Atlas-0.12.1-Setup.exe.sha256
           if-no-files-found: error
           retention-days: 30
 

@@ -1,0 +1,125 @@
+name: IWXA Atlas 0.12.1 publish exact accepted installer
+
+on:
+  push:
+    branches:
+      - 'ci/once/atlas-stable-publication/**'
+    paths:
+      - '.github/ci-requests/atlas-stable-publication.json'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: atlas-unified-development
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs:
+      prepared_sha: ${{ steps.verify.outputs.prepared_sha }}
+      run_id: ${{ steps.verify.outputs.run_id }}
+      artifact_id: ${{ steps.verify.outputs.artifact_id }}
+      artifact_sha256: ${{ steps.verify.outputs.artifact_sha256 }}
+      installer_sha256: ${{ steps.verify.outputs.installer_sha256 }}
+      review_ref: ${{ steps.verify.outputs.review_ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify one-shot owner request and exact qualified stable source
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-atlas-stable-publication.mjs
+
+  publish:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PREPARED: ${{ needs.gate.outputs.prepared_sha }}
+      QUALIFIED_RUN: ${{ needs.gate.outputs.run_id }}
+      ARTIFACT_ID: ${{ needs.gate.outputs.artifact_id }}
+      ARTIFACT_SHA256: ${{ needs.gate.outputs.artifact_sha256 }}
+      INSTALLER_SHA256: ${{ needs.gate.outputs.installer_sha256 }}
+      REVIEW_REF: ${{ needs.gate.outputs.review_ref }}
+      RELEASE_TAG: v0.12.1
+      RELEASE_REF: release/0.12.1
+      RELEASE_ARTIFACT: IWXA-Atlas-0.12.1-Setup
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.prepared_sha }}
+          persist-credentials: false
+      - name: Download immutable qualified artifact and verify exact executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PREPARED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_REF" --jq .object.sha)" = "$PREPARED"
+          test "$(jq -r .version desktop/package.json)" = 0.12.1
+          test "$(jq -r .version desktop/src-tauri/tauri.conf.json)" = 0.12.1
+          test "$(jq -r .version desktop/installer/atlas.json)" = 0.12.1
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > accepted.zip
+          printf '%s  accepted.zip\n' "$ARTIFACT_SHA256" | sha256sum --check -
+          python - <<'PY'
+          import os, pathlib, zipfile
+          name = os.environ["RELEASE_ARTIFACT"] + ".exe"
+          expected = {name, name + ".sha256"}
+          with zipfile.ZipFile("accepted.zip") as z:
+              assert len(z.namelist()) == len(expected) and set(z.namelist()) == expected
+              root = pathlib.Path("publish")
+              root.mkdir()
+              for file in expected:
+                  (root / file).write_bytes(z.read(file))
+          PY
+          test -s "publish/$RELEASE_ARTIFACT.exe"
+          test "$(sha256sum "publish/$RELEASE_ARTIFACT.exe" | cut -d' ' -f1)" = "$INSTALLER_SHA256"
+          test "$(tr -d '\r\n' < "publish/$RELEASE_ARTIFACT.exe.sha256")" = "$INSTALLER_SHA256 *$RELEASE_ARTIFACT.exe"
+          (cd publish && sha256sum --check "$RELEASE_ARTIFACT.exe.sha256")
+          cp docs/ATLAS_0_12_1_RELEASE_RU.md release-notes.txt
+          printf '\n## Принятая поставка\n\n- Исходная редакция: `%s`\n- Квалификация: %s/%s/actions/runs/%s\n- SHA-256 установщика: `%s`\n- Решение о публикации: %s\n' "$PREPARED" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$QUALIFIED_RUN" "$INSTALLER_SHA256" "$REVIEW_REF" >> release-notes.txt
+      - name: Stage draft and compare uploaded bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A prior draft or tag requires explicit review; never overwrite it.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 1; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then exit 1; fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_REF" --jq .object.sha)" = "$PREPARED"
+          gh release create "$RELEASE_TAG" "publish/$RELEASE_ARTIFACT.exe" "publish/$RELEASE_ARTIFACT.exe.sha256" --repo "$GITHUB_REPOSITORY" --target "$PREPARED" --title 'IWXA Atlas 0.12.1' --notes-file release-notes.txt --draft
+          release="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish,assets)"
+          test "$(jq -r .targetCommitish <<<"$release")" = "$PREPARED"
+          test "$(jq -r .isDraft <<<"$release")" = true
+          test "$(jq -r .isPrerelease <<<"$release")" = false
+          test "$(jq '.assets | length' <<<"$release")" = 2
+          mkdir uploaded
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir uploaded --pattern "$RELEASE_ARTIFACT.exe*"
+          cmp "publish/$RELEASE_ARTIFACT.exe" "uploaded/$RELEASE_ARTIFACT.exe"
+          cmp "publish/$RELEASE_ARTIFACT.exe.sha256" "uploaded/$RELEASE_ARTIFACT.exe.sha256"
+          (cd uploaded && sha256sum --check "$RELEASE_ARTIFACT.exe.sha256")
+          echo ATLAS0121_DRAFT_BYTES_VERIFIED
+      - name: Publish only the accepted immutable candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_REF" --jq .object.sha)" = "$PREPARED"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          release="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish)"
+          test "$(jq -r .isDraft <<<"$release")" = false
+          test "$(jq -r .isPrerelease <<<"$release")" = false
+          test "$(jq -r .targetCommitish <<<"$release")" = "$PREPARED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" = "$PREPARED"
+          echo "ATLAS0121_STABLE_PUBLISHED $PREPARED"

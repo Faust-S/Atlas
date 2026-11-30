@@ -1,4 +1,4 @@
-name: Atlas unified development qualification (one exact request)
+name: Atlas unified qualification (one exact request)
 
 on:
   push:

@@ -7,7 +7,7 @@ test("Atlas 0.12 final package preserves the accepted product identity and exact
  const desktop=JSON.parse(read("desktop/package.json"));
  const tauri=JSON.parse(read("desktop/src-tauri/tauri.conf.json"));
  const setup=JSON.parse(read("desktop/installer/atlas.json"));
- assert.equal(desktop.version,"0.12.1-dev.1");
+ assert.equal(desktop.version,"0.12.1");
  assert.equal(tauri.version,desktop.version);
  assert.equal(setup.version,desktop.version);
  assert.equal(tauri.identifier,"ru.iwxa.atlas");
@@ -18,7 +18,7 @@ test("Atlas 0.12 final package preserves the accepted product identity and exact
  assert.equal(setup.entrypoint,"iwxa-atlas-desktop.exe");
  assert.equal(tauri.bundle.active,false);
  assert.doesNotMatch(read("desktop/installer/build-setup-core.ps1"),/0\.12\.0-dev/);
- assert.match(read("desktop/tests/installed-atlas11-v6-design.py"),/d\.wait_text\("0\.12\.1-dev\.1",20\)/);
+ assert.match(read("desktop/tests/installed-atlas11-v6-design.py"),/d\.wait_text\("0\.12\.1",20\)/);
 });
 test("Stable publication depends on complete source, original integration and native jobs in the same run",()=>{
  const release=read(".github/workflows/atlas-0-12-release.yml");
@@ -76,9 +76,9 @@ test("Accepted native installer cannot be uploaded before both scenarios, and Ru
  assert.match(win,/ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS/);
  assert.match(network,/ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS/);
  const gate=win.indexOf("Require all independent native qualifications");
- const accepted=win.indexOf("Preserve accepted development installer");
+ const accepted=win.indexOf("Preserve accepted stable candidate installer");
  assert.ok(gate>0&&accepted>gate);
- assert.match(win,/name: IWXA-Atlas-0\.12\.1-dev\.1-Setup\n/);
+ assert.match(win,/name: IWXA-Atlas-0\.12\.1-Setup\n/);
  assert.match(integration,/tests\/atlas-t3-original-d6-qualification.mjs/);
  assert.match(integration,/tests\/atlas09-original-t3-sender-contract.mjs/);
  assert.match(integration,/node tests\/atlas-center-interop.mjs/);
