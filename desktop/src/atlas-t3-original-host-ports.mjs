@@ -5,6 +5,7 @@ import {createAtlasT3DesktopStorePort} from "./atlas-t3-store-port.mjs";
 import {createAtlasT3OriginalPublicationPort}
  from "./atlas-t3-original-publication.mjs";
 import {createAtlasSavedRef} from "../../src/project-host-port.mjs";
+import {createAtlasPlanningOwner} from "../../src/atlas-planning-owner.mjs";
 import {createAtlasT3NativeRecipient,createAtlasT3AgentTaskSelection}
  from "../../src/atlas-t3-native-recipient.mjs";
 
@@ -14,7 +15,8 @@ export function createAtlasT3OriginalHostPorts({
  findOriginalAgentTask,currentAgentContext,continueOriginalAcceptedResult,
  recoverOriginalAcceptedResult,
  readOriginalAgentAccepted,readOriginalExchangeReceipt,verifyAtlasWrite,
- originalAgentPublisher,isHostActive
+ originalAgentPublisher,isHostActive,
+ authorizePlanningOperation,confirmCombinedPlanningDraft,canSaveExternalDraft
 }={}){
  // Every external owner is mandatory; no fallback to a licence check or
  // direct receipt of unverified Task/Result text from a user interface.
@@ -173,7 +175,14 @@ export function createAtlasT3OriginalHostPorts({
      operationId:result.operationId,resultRef:receipt.resultRef});
    }
   : null;
+ // Planning is a separate optional native capability. Existing project read
+ // or Result write grants never authorize portfolio-wide calculations.
+ const planning=typeof authorizePlanningOperation==="function"&&typeof currentAgentContext==="function"
+  ?createAtlasPlanningOwner({readSaved:store.readSaved,currentContext:currentAgentContext,
+   authorize:authorizePlanningOperation,isHostActive,commitSaved:store.commitSaved,
+   confirmCombinedDraft:confirmCombinedPlanningDraft,canSaveExternalDraft}):null;
  return Object.freeze({issueTask:agent.issue,
+  ...(planning?{planning}:{}),
   ...(issueSelectedWork?{issueSelectedWork}:{}),
   ...(publication?{publishSelectedResult:publication.publishSelected,
    recoverSelectedPublication:publication.recoverSelected}:{}),

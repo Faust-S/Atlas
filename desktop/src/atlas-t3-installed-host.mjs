@@ -109,6 +109,12 @@ export async function createInstalledAtlasT3Host({
   originalAgentPublisher:["publishAcceptedForWork","recoverPublicationForWork"]
    .every(method=>typeof originalAgent[method]==="function")?originalAgent:null,
   continueOriginalAcceptedResult,recoverOriginalAcceptedResult,
+  authorizePlanningOperation:typeof atlasAuthority.authorizePlanningOperation==="function"
+   ?input=>atlasAuthority.authorizePlanningOperation(input):undefined,
+  confirmCombinedPlanningDraft:typeof atlasAuthority.confirmCombinedPlanningDraft==="function"
+   ?input=>atlasAuthority.confirmCombinedPlanningDraft(input):undefined,
+  canSaveExternalDraft:typeof atlasAuthority.canSaveExternalDraft==="function"
+   ?input=>atlasAuthority.canSaveExternalDraft(input):undefined,
  });
  const issueSelectedWork=ports.issueSelectedWork;
  const continueSelectedResult=ports.continueSelectedResult;
@@ -191,6 +197,7 @@ export async function createInstalledAtlasT3Host({
  });
  return Object.freeze({
   invoke,authorizeCommand,t3,
+  ...(ports.planning?{planning:ports.planning}:{}),
   ...(typeof onStateChange==="function"?{onStateChange}:{}),
   ...(typeof onSelection==="function"?{onSelection}:{}),
   ...(typeof onReadback==="function"?{onReadback}:{}),
