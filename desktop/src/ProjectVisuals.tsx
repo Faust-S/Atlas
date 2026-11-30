@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {dependencyDiagram,ganttViewport,ganttFocusOffset} from './visual-layout.mjs';
+import {dependencyDiagram,ganttViewport,ganttFocusOffset,ganttRowPage} from './visual-layout.mjs';
 import {portfolioNetwork,portfolioNetworkContext} from '../../src/portfolio.mjs';
 import {projectSourcePlanSearch,projectSourcePlanWorkContext,projectSourceFolderSearch} from '../../src/project-organization.mjs';
 import {previewOperationCalendars} from '../../src/working-week-scenario.mjs';
@@ -37,7 +37,12 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
  const [matchIndex,setMatchIndex]=useState(0);
  const [criticalOnly,setCriticalOnly]=useState(false);
  const [deadlineOnly,setDeadlineOnly]=useState(false);
- const [visibleLimit,setVisibleLimit]=useState(160);
+ const [rowPage,setRowPage]=useState(0);
+ const [ganttFocusId,setGanttFocusId]=useState<string|null>(null);
+ const [focusSerial,setFocusSerial]=useState(0);
+ const focusedWorkButton=useRef<HTMLButtonElement|null>(null);
+ const ganttScroller=useRef<HTMLDivElement|null>(null);
+ const resetRowPage=()=>{setRowPage(0);setGanttFocusId(null)};
  const [expanded,setExpanded]=useState(false);
  const [workingScenarioOpen,setWorkingScenarioOpen]=useState(false);
  const [weekPreset,setWeekPreset]=useState<'five'|'six'|'custom'>('five');
@@ -232,10 +237,11 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
  },[expanded]);
  const view=useMemo(()=>ganttViewport(schedule,{scale,offset,startDate:projectStart,dueDate:projectDue} as any),
   [schedule,scale,offset,projectStart,projectDue]);
- const missedDeadlineTotal=view.rows.filter((row:any)=>row.missedDeadline).length;
- const matching=view.rows.filter((r:any)=>(!criticalOnly||r.critical)&&
-  (!deadlineOnly||r.missedDeadline)&&
-  r.title.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')));
+ const missedDeadlineTotal=useMemo(()=>view.rows.filter((row:any)=>row.missedDeadline).length,[view]);
+ const matching=useMemo(()=>{
+  const q=query.trim().toLocaleLowerCase('ru-RU');
+  return view.rows.filter((r:any)=>(!criticalOnly||r.critical)&&(!deadlineOnly||r.missedDeadline)&&r.title.toLocaleLowerCase('ru-RU').includes(q));
+ },[view,query,criticalOnly,deadlineOnly]);
  const focusMatch=(index:number)=>{
   const row=matching[index];
   if(!row)return;
@@ -243,13 +249,20 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
   setMatchIndex(index);
   setScale(targetScale);
   setOffset(ganttFocusOffset(schedule,row.id,targetScale));
-  setVisibleLimit(160);
+  setRowPage(0);setGanttFocusId(row.id);setFocusSerial(n=>n+1);
  };
  const inWindow=matching.filter((r:any)=>r.visible);
  // In zoomed mode list work intersecting the calendar viewport, not the
  // first 160 items (which may all be off screen in a large project).
  const candidates=scale==='fit'?matching:inWindow;
- const displayed=candidates.slice(0,visibleLimit);
+ const pageView=ganttRowPage(candidates,{page:rowPage,focusId:ganttFocusId});
+ const displayed=pageView.rows;
+ const changeRowPage=(page:number)=>{setGanttFocusId(null);setRowPage(page);ganttScroller.current?.scrollTo({top:0,behavior:'auto'})};
+ useEffect(()=>{
+  if(!ganttFocusId||!pageView.focusFound||!focusedWorkButton.current)return;
+  focusedWorkButton.current.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
+  focusedWorkButton.current.focus({preventScroll:true});
+ },[ganttFocusId,focusSerial,pageView.focusFound,pageView.page,view.from]);
  const nearest=matching.reduce((best:any,row:any)=>
   !best||Math.abs(row.earlyStart-view.from)<Math.abs(best.earlyStart-view.from)?row:best,null);
  const guide=(key:string)=><>
@@ -265,14 +278,14 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     <button type="button" className="action-button" aria-expanded={expanded}
      onClick={()=>setExpanded(v=>!v)}>{expanded?'Свернуть график':'Развернуть график'}</button></div></div>
   <div className="atlas-gantt-tools">
-   <label>Масштаб <select value={scale} onChange={e=>{setScale(e.target.value as Mode);setOffset(0);setVisibleLimit(160)}}>
+   <label>Масштаб <select value={scale} onChange={e=>{setScale(e.target.value as Mode);setOffset(0);resetRowPage()}}>
     <option value="fit">Весь проект</option><option value="30">30 дней</option><option value="90">90 дней</option>
    </select></label>
    {scale!=='fit'&&<>
     <button type="button" className="action-button" disabled={view.from===0}
-     onClick={()=>setOffset(Math.max(0,view.from-view.days))}>← Ранее</button>
+     onClick={()=>{setOffset(Math.max(0,view.from-view.days));resetRowPage()}}>← Ранее</button>
     <button type="button" className="action-button" disabled={view.from>=view.maxOffset}
-     onClick={()=>setOffset(Math.min(view.maxOffset,view.from+view.days))}>Позднее →</button>
+     onClick={()=>{setOffset(Math.min(view.maxOffset,view.from+view.days));resetRowPage()}}>Позднее →</button>
    </>}
    <span className="atlas-range">{view.windowLabel}</span>
    <button type="button" ref={workingToggleRef} className="action-button atlas-gantt-scenario-toggle"
@@ -280,10 +293,10 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     onClick={()=>setWorkingScenarioOpen(value=>!value)}>
     {workingScenarioOpen?'Скрыть сценарий':'Сценарий: рабочая неделя'}
    </button>
-   <label className="atlas-gantt-query">Поиск <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setMatchIndex(0);setVisibleLimit(160)}} placeholder="Название работы"/></label>
-   <label className="atlas-check"><input type="checkbox" checked={criticalOnly} onChange={e=>{setCriticalOnly(e.target.checked);setMatchIndex(0);setVisibleLimit(160)}}/> Критический путь</label>
+   <label className="atlas-gantt-query">Поиск <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setMatchIndex(0);resetRowPage()}} placeholder="Название работы"/></label>
+   <label className="atlas-check"><input type="checkbox" checked={criticalOnly} onChange={e=>{setCriticalOnly(e.target.checked);setMatchIndex(0);resetRowPage()}}/> Критический путь</label>
    <label className="atlas-check"><input type="checkbox" aria-label="Только работы позже контрольного срока"
-    checked={deadlineOnly} onChange={e=>{setDeadlineOnly(e.target.checked);setMatchIndex(0);setVisibleLimit(160)}}/>
+    checked={deadlineOnly} onChange={e=>{setDeadlineOnly(e.target.checked);setMatchIndex(0);resetRowPage()}}/>
     Позже срока ({missedDeadlineTotal})</label>
    {!!query.trim()&&<div className="atlas-gantt-matches">
     <span className="atlas-range">{matching.length?String(Math.min(matchIndex+1,matching.length))+' из '+matching.length+' работ':'Нет совпадений'}</span>
@@ -515,14 +528,14 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     </button>
    </div>
   </section>}
-  <div className="atlas-gantt-scroller" role="region" aria-label="График работ с прокруткой" tabIndex={0}>
+  <div ref={ganttScroller} className="atlas-gantt-scroller" role="region" aria-label="График работ с прокруткой" tabIndex={0}>
    <div className="atlas-gantt-axis">
     <strong className="atlas-gantt-name">Работа</strong><div className="atlas-gantt-track atlas-gantt-scale">
      {guide('axis')}{view.ticks.map((tick:any)=><span key={tick.day} className="atlas-gantt-tick" style={{left:tick.positionPct+'%'}}>{tick.label}</span>)}
     </div><strong>Дл.</strong>
    </div>
    {displayed.map((row:any)=><div className="atlas-gantt-row" key={row.id}>
-    <button className="atlas-gantt-work" title={row.title}
+    <button ref={row.id===ganttFocusId?focusedWorkButton:undefined} className="atlas-gantt-work" title={row.title}
      aria-label={"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443 "+row.title}
      onClick={()=>{setExpanded(false);onOpenWork(row.id)}}>{trim(row.title,65)}
      <small>{statusName[row.state]||row.state}{row.critical?' · критическая':''}</small>
@@ -546,14 +559,16 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
   {scale!=='fit'&&matching.length>0&&!inWindow.length&&nearest&&
    <p className="minor">На этом участке календаря нет работ из выборки.{' '}
     <button type="button" className="action-button"
-     onClick={()=>setOffset(Math.min(view.maxOffset,Math.max(0,nearest.earlyStart)))}>
+     onClick={()=>{setOffset(Math.min(view.maxOffset,Math.max(0,nearest.earlyStart)));resetRowPage()}}>
      Перейти к ближайшей работе
     </button></p>}
-  {candidates.length>0&&<p className="minor">Показано {displayed.length} из {candidates.length} работ на графике. Остальные доступны через раскрытие или поиск.</p>}
-  {candidates.length>displayed.length&&<button type="button" className="action-button"
-   onClick={()=>setVisibleLimit(limit=>Math.min(candidates.length,limit+160))}>
-   Показать ещё 160 работ
-  </button>}
+  {candidates.length>0&&<p className="minor" role="status">{"Работы графика: "+(pageView.offset+1)+"–"+(pageView.offset+displayed.length)+" из "+candidates.length+"."} Остальные доступны на соседних страницах и через поиск.</p>}
+  {pageView.pages>1&&<div className="button-row">
+   <button type="button" className="action-button" disabled={!pageView.page} onClick={()=>changeRowPage(pageView.page-1)}>Предыдущие работы графика</button>
+   <label>Страница <select aria-label="Страница работ графика" value={pageView.page}
+    onChange={e=>changeRowPage(Number(e.target.value))}>{Array.from({length:pageView.pages},(_,i)=><option value={i} key={i}>{i+1} из {pageView.pages}</option>)}</select></label>
+   <button type="button" className="action-button" disabled={pageView.page+1>=pageView.pages} onClick={()=>changeRowPage(pageView.page+1)}>Следующие работы графика</button>
+  </div>}
   <p className="minor">Расчёт не распределяет загрузку сотрудников, не подтверждает фактическое исполнение и не переносит автоматически сроки. Изменение плана оформляется отдельно через вкладку «Изменения».</p>
  </section>;
 }

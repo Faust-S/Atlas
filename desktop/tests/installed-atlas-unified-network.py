@@ -101,6 +101,28 @@ def qualify():
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-119')==original['projects'][119]
     print('ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS',flush=True)
+    # 330 concurrent works in one project; page navigation and search must
+    # reach the actual late-page Work without adding hundreds of DOM rows.
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    field=find('Найти проект в графике портфеля',role='Edit')
+    field.click_input()
+    keyboard.send_keys('Project 118',with_spaces=True)
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    d.wait_text('График работ',35)
+    d.wait_text('Работы графика: 1–160 из 330.',35)
+    click('Следующие работы графика')
+    d.wait_text('Работы графика: 161–320 из 330.',35)
+    click('Следующие работы графика')
+    d.wait_text('Работы графика: 321–330 из 330.',35)
+    click('Выбрать работу Dense Work 0329')
+    d.wait_text('Изменить работу',35)
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-118')==original['projects'][118]
+    v.capture('atlas-unified-dense-gantt-820')
+    print('ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

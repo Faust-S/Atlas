@@ -20,7 +20,7 @@ concurrency:
 jobs:
   installed-native-ui:
     runs-on: windows-latest
-    timeout-minutes: 148
+    timeout-minutes: 154
     steps:
       - name: Checkout exact Atlas 0.12 source revision
         uses: actions/checkout@v4
@@ -297,7 +297,7 @@ jobs:
         id: network_qualification
         continue-on-error: true
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 16
         run: |
           $ErrorActionPreference = 'Stop'
           $archive = Join-Path $env:RUNNER_TEMP 'atlas-unified-network.iwxa'
@@ -334,6 +334,8 @@ jobs:
           Write-Host 'ATLAS12_NATIVE_CONFLICT_RESOLUTION_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_NETWORK_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS'
+          Write-Host 'ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS'
+          Write-Host 'ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS'
 
       - name: Preserve accepted development installer and SHA-256
         if: success()

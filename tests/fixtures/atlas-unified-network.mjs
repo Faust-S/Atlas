@@ -8,6 +8,8 @@ if(!output?.endsWith(".iwxa"))throw Error("Expected IWXA output");
 let snapshot=desktopLoadPortfolio();
 snapshot.portfolioLinks=Array.from({length:119},(_,i)=>({id:"network-link-"+i,kind:"blocks",
  from:"load-project-0",to:"load-project-"+(i+1),note:"Подтверждённая плановая зависимость"}));
+const dense=snapshot.projects.find(p=>p.id==="load-project-118");
+for(let i=10;i<330;i++)dense.items.push({...dense.items[9],id:"load-work-118-"+i,title:"Dense Work "+String(i).padStart(4,"0")});
 validate(snapshot);
 snapshot=capturePlanBaseline(snapshot,"load-project-119",{name:"Контрольные сроки",recordedAt:"2026-11-30T12:00:00.000Z"}).state;
 snapshot=editItem(snapshot,"load-project-119","load-work-119-0",{actualStartDate:"2026-11-08"});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ganttViewport,dependencyDiagram,ganttFocusOffset} from '../desktop/src/visual-layout.mjs';
+import {ganttViewport,dependencyDiagram,ganttFocusOffset,ganttRowPage} from '../desktop/src/visual-layout.mjs';
 const rows=[
  {id:'A',title:'A',state:'done',critical:true,earlyStart:0,earlyFinish:3,durationDays:3,floatDays:0,predecessors:[]},
  {id:'B',title:'B',state:'todo',critical:false,earlyStart:0,earlyFinish:2,durationDays:2,floatDays:1,predecessors:[]},
@@ -344,4 +344,27 @@ test('Atlas 0.10 shows Gantt work bars before optional scenario and legend',()=>
  assert.match(installed,/for width,height in \(\(1024,710\),\(820,650\)\)/);
  assert.match(installed,/types=\{"Button"\},scroll=False/);
  assert.match(installed,/ATLAS10_INSTALLED_GANTT_FIRST_FOLD_PASS/);
+});
+
+test("Large Gantt bounds every page, keeps the exact simultaneous focus and reaches all Work",()=>{
+ const schedule={durationDays:1,rows:Array.from({length:5000},(_,i)=>({id:"w"+i,title:"Simultaneous "+i,earlyStart:0,earlyFinish:1}))};
+ const window=ganttViewport(schedule,{scale:"30"}),rows=window.rows.filter(r=>r.visible);
+ assert.equal(rows.length,5000);
+ const page=ganttRowPage(rows,{focusId:"w4999"});
+ assert.equal(page.page,31);assert.equal(page.rows.length,40);
+ assert.equal(page.rows.at(-1).id,"w4999");
+ assert.equal(page.focusFound,true);assert.equal(page.total,5000);
+ const all=[];
+ for(let p=0;p<page.pages;p++){
+  const next=ganttRowPage(rows,{page:p});assert.ok(next.rows.length<=160);all.push(...next.rows.map(r=>r.id));
+ }
+ assert.deepEqual(all,schedule.rows.map(r=>r.id));
+ assert.equal(ganttRowPage(rows,{page:99}).page,31);
+ assert.equal(ganttRowPage(rows,{page:3,focusId:"removed"}).page,3);
+ assert.equal(ganttRowPage([],{page:3}).rows.length,0);
+ assert.equal(ganttFocusOffset(schedule,"w4999","30"),0);
+ assert.throws(()=>ganttRowPage(rows,{limit:161}));
+ const ui=readFileSync(new URL("../desktop/src/ProjectVisuals.tsx",import.meta.url),"utf8");
+ assert.match(ui,/ganttRowPage\(candidates,\{page:rowPage,focusId:ganttFocusId\}\)/);
+ assert.match(ui,/focusedWorkButton\.current\.focus\(\{preventScroll:true\}\)/);
 });

@@ -69,6 +69,10 @@ test("Accepted native installer cannot be uploaded before both scenarios, and Ru
  assert.match(win,/ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS/);
  const network=read("desktop/tests/installed-atlas-unified-network.py");
  assert.match(network,/ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS/);
+ assert.match(win,/ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS/);
+ assert.match(win,/ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS/);
+ assert.match(network,/ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS/);
+ assert.match(network,/ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS/);
  const gate=win.indexOf("Require all independent native qualifications");
  const accepted=win.indexOf("Preserve accepted development installer");
  assert.ok(gate>0&&accepted>gate);

@@ -63,10 +63,26 @@ export function ganttViewport(schedule,{scale='fit',offset=0,startDate=null,dueD
 /** Locate a real CPM work item within a zoomed timeline without changing it. */
 export function ganttFocusOffset(schedule,workId,scale='30'){
  if(!['30','90'].includes(scale))throw Error('Unsupported Gantt focus scale');
- const view=ganttViewport(schedule,{scale});
- const row=view.rows.find(item=>item.id===workId);
+ if(!schedule||!Array.isArray(schedule.rows))throw Error('Invalid CPM schedule');
+ const row=schedule.rows.find(item=>item.id===workId);
  if(!row)throw Error('Gantt work not found');
- return clamp(row.earlyStart-Math.floor(view.days/5),0,view.maxOffset);
+ const days=Number(scale),horizon=positiveInteger(schedule.durationDays,0);
+ return clamp(positiveInteger(row.earlyStart,0)-Math.floor(days/5),0,Math.max(0,horizon-days));
+}
+
+/** Bounded, accessible row pages. Search selects the page of the exact
+ * Work, even when many simultaneous jobs share the same calendar interval.
+ * @template {{id:string}} T
+ * @param {T[]} rows
+ * @param {{page?:number,focusId?:string|null,limit?:number}} [options]
+ */
+export function ganttRowPage(rows,{page=0,focusId=null,limit=160}={}){
+ if(!Array.isArray(rows)||!Number.isSafeInteger(page)||page<0||
+    !Number.isSafeInteger(limit)||limit<1||limit>160)throw Error('Invalid Gantt row page');
+ const pages=Math.max(1,Math.ceil(rows.length/limit)),index=focusId===null?-1:rows.findIndex(row=>row.id===focusId);
+ const currentPage=index<0?Math.min(page,pages-1):Math.floor(index/limit);
+ const offset=currentPage*limit;
+ return {page:currentPage,pages,offset,total:rows.length,rows:rows.slice(offset,offset+limit),focusFound:index>=0};
 }
 
 /** Deterministic layered DAG view; the core already validated/ordered the work DAG. */
