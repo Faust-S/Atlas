@@ -332,17 +332,22 @@ def qualify():
     d.window_title_contains('Project 118',25)
     native.click_named('Изменения и решения','Button')
     d.wait_text('Предложения и утверждённые изменения',35)
-    # Newest proposal is first in the ordinary changes list. The actual
-    # editor title is checked before any approval is entered.
-    click('Сценарий до / после')
-    d.wait_text('Корректировок: 2',35)
-    click('Решение')
+    # The saved proposal is identified by its accessible group, never by
+    # the order of repeated action buttons. Read the complete visible count
+    # before opening its scenario and verify that exact forecast is present.
+    scope='Изменение: '+title+' — '+original_project['name']
+    find('Корректировок: 2 · Пока не применено',contains=True,scope=scope)
+    click('Сценарий до / после',scope=scope)
+    find('Последствия относительно текущего плана',contains=True,scope=scope)
+    assert d.head()==drafted
+    print('ATLAS_UNIFIED_NATIVE_COMBINED_COLD_PREVIEW_PASS',flush=True)
+    click('Решение',scope=scope)
     d.window_title_contains('Форма: Решение: '+title,25)
     v.set_editor_text('Почему принято это решение?',reason)
     v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
     v.await_no_form()
     assert d.head()==drafted
-    click('Применить утверждённый план')
+    click('Применить утверждённый план',scope=scope)
     keyboard.send_keys('{ENTER}')
     d.wait_text('План изменён в черновике.',35)
     assert d.head()==drafted
@@ -356,6 +361,9 @@ def qualify():
     assert applied['items']==expected_items and applied['dependencies']==expected_edges
     assert applied['dueDate']==original_project['dueDate']
     assert applied['changes'][:-1]==original_project['changes'] and applied['changes'][-1]['planAppliedAt']
+    assert applied['changes'][-1]['status']=='approved'
+    assert applied['decisions'][:len(original_project['decisions'])]==original_project['decisions']
+    assert any(x.get('changeId')==proposal['id'] and x.get('status')=='approved' and x.get('text')==reason for x in applied['decisions'])
     assert any(x.get('kind')=='plan_application' and x.get('changeId')==proposal['id'] for x in applied['decisions'])
     assert base.stored_project(committed,'load-project-119')==original['projects'][119]
     v.capture('atlas-unified-execution-combined-applied-820')

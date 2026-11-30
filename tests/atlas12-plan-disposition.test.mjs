@@ -101,7 +101,8 @@ test('Direct queue navigation and independent native qualifications preserve a s
  assert.match(wf,/id: recovery_qualification\s+continue-on-error: true/);
  assert.match(wf,/steps\.recovery_qualification\.outcome/);
  const gate=wf.indexOf('Require all independent native qualifications');
- assert.ok(gate>=0&&gate<wf.indexOf('Preserve accepted development installer'));
+ const accepted=wf.search(/Preserve accepted (?:development|stable candidate) installer and SHA-256/);
+ assert.ok(gate>=0&&accepted>gate);
 });
 
 test('Native v6 project tabs use the actual workspace top and selected plan appears before amendment table',()=>{
@@ -124,7 +125,30 @@ test('Native v6 project tabs use the actual workspace top and selected plan appe
  assert.match(native,/len\(named\)==1 and len\(physical\)==1/);
  assert.match(native,/if current==previous:/);
  assert.match(impact,/native\.click_named_after_scroll\(/);
- assert.match(driver,/find_resource_control\(name,'Button',require_hit=True\)/);
+ assert.match(driver,/find_resource_control\(name,'Button',require_hit=True,scope=scope\)/);
  assert.match(driver,/point=physical_button_point\(control\)/);
  assert.match(driver,/mouse\.click\(coords=point\)/);
+});
+
+
+test('Restored combined proposal uses its own accessible count and named actions, with separate approval and apply',()=>{
+ const main=readFileSync(new URL('../desktop/src/main.tsx',import.meta.url),'utf8');
+ const driver=readFileSync(new URL('../desktop/tests/installed-atlas12-resource-alternatives.py',import.meta.url),'utf8');
+ const native=readFileSync(new URL('../desktop/tests/installed-atlas-unified-network.py',import.meta.url),'utf8');
+ assert.ok(main.includes('{"Корректировок: "+c.planAmendments.length+" · "+(c.planAppliedAt?"Применено "+c.planAppliedAt:"Пока не применено")}'));
+ assert.ok(driver.includes("root.descendants(control_type='Group')"));
+ assert.ok(driver.includes("if len(groups)>1:raise AssertionError('Ambiguous native action group: '+scope)"));
+ assert.ok(driver.includes("if not groups:return []"));
+ assert.ok(driver.includes("root=groups[0]"));
+ const afterRestart=native.slice(native.indexOf("print('ATLAS_UNIFIED_NATIVE_COMBINED_DRAFT_SAVE_PASS'"));
+ const steps=["assert d.head()==drafted and base.stored_project(drafted,'load-project-118')==p",
+  "find('Корректировок: 2 · Пока не применено',contains=True,scope=scope)",
+  "click('Сценарий до / после',scope=scope)",
+  "find('Последствия относительно текущего плана',contains=True,scope=scope)",
+  "click('Решение',scope=scope)","d.window_title_contains('Форма: Решение: '+title,25)",
+  "v.await_no_form()","click('Применить утверждённый план',scope=scope)","native.click_named('Сохранить','Button')",
+  "assert applied['changes'][-1]['status']=='approved'",
+  "assert d.head()==committed and base.stored_project(committed,'load-project-118')==applied"];
+ let cursor=-1;
+ for(const step of steps){const next=afterRestart.indexOf(step,cursor+1);assert.ok(next>cursor,step);cursor=next;}
 });
