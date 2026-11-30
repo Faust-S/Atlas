@@ -113,8 +113,8 @@ export async function createInstalledAtlasT3Host({
    ?input=>atlasAuthority.authorizePlanningOperation(input):undefined,
   confirmCombinedPlanningDraft:typeof atlasAuthority.confirmCombinedPlanningDraft==="function"
    ?input=>atlasAuthority.confirmCombinedPlanningDraft(input):undefined,
-  canSaveExternalDraft:typeof atlasAuthority.canSaveExternalDraft==="function"
-   ?input=>atlasAuthority.canSaveExternalDraft(input):undefined,
+  withExternalPlanningDraft:typeof atlasAuthority.withExternalPlanningDraft==="function"
+   ?(scope,write)=>atlasAuthority.withExternalPlanningDraft(scope,write):undefined,
  });
  const issueSelectedWork=ports.issueSelectedWork;
  const continueSelectedResult=ports.continueSelectedResult;

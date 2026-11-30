@@ -1,5 +1,4 @@
-// Native owner port for the existing Atlas models. No transport, planner,
-// Task, Workflow, storage or grant issuer is implemented here.
+// Original Atlas models, shared by the native owner and verified archive reader.
 import {validate} from "./core.mjs";
 import {portfolioSchedule} from "./portfolio-schedule.mjs";
 import {portfolioResources} from "./portfolio-resources.mjs";
@@ -31,7 +30,6 @@ const sourcePin=s=>{
  return {generation:s.generation,revision:s.revision};
 };
 const samePin=(a,b)=>a.generation===b.generation&&a.revision===b.revision;
-// Native JSON object key order is not semantic (Rust and JS differ).
 const canonical=v=>JSON.stringify(v,(_k,x)=>record(x)?
  Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
 const pin=head=>({generation:head.generation,revision:String(head.snapshot.revision)});
@@ -74,9 +72,6 @@ function cleanSelection(v){
  }
  return v;
 }
-// A wire response is JSON, never a JS Map/Set silently serialized to {}.
-// Internal sourceStamp, full candidate snapshots and resource view caches
-// are not returned. A large result is refused, never silently truncated.
 function wire(v){
  const raw=JSON.stringify(v,(k,x)=>{
   if(["sourceStamp","candidate","view"].includes(k))return undefined;
@@ -111,15 +106,16 @@ function calculate(snapshot,operation,input){
   }
   case "project.inspect":{
    fields(input,["projectId"],["offset","limit"]);
-   const p=project(snapshot,input.projectId);
-   const work=p.items.map(w=>({id:w.id,title:w.title,state:w.state,estimateDays:w.estimateDays??null,
+   const p=project(snapshot,input.projectId),predecessors=new Map();
+   for(const d of p.dependencies){if(!predecessors.has(d.to))predecessors.set(d.to,[]);predecessors.get(d.to).push(d.from);}
+   const work=page(p.items,input);
+   work.rows=work.rows.map(w=>({id:w.id,title:w.title,state:w.state,estimateDays:w.estimateDays??null,
     durationUnit:w.durationUnit??"elapsed_days",calendarBasis:w.calendarBasis??null,
     actualStartDate:w.actualStartDate??null,actualFinishDate:w.actualFinishDate??null,
     dueDate:w.dueDate??null,notBeforeDate:w.notBeforeDate??null,
     resourceId:w.resourceId??null,allocationPct:w.allocationPct??null,
-    dependencies:p.dependencies.filter(d=>d.to===w.id).map(d=>d.from)}));
-   return {projectId:p.id,name:p.name,status:p.status,
-    startDate:p.startDate??null,dueDate:p.dueDate??null,work:page(work,input),
+    dependencies:predecessors.get(w.id)??[]}));
+   return {projectId:p.id,name:p.name,status:p.status,startDate:p.startDate??null,dueDate:p.dueDate??null,work,
     proposals:(p.changes??[]).filter(c=>c.planAmendments?.length&&!c.planAppliedAt)
      .map(c=>({id:c.id,title:c.title,status:c.status,amendmentCount:c.planAmendments.length}))};
   }
@@ -137,24 +133,23 @@ function calculate(snapshot,operation,input){
   default:fail("ATLAS_PLANNING_OPERATION_UNSUPPORTED");
  }
 }
+// Shared calculation entry. The caller owns selection, provenance and access;
+// it is not a grant or proof of a live native head.
+export function calculateAtlasPlanning(snapshot,operation,input){
+ requireValue(ATLAS_PLANNING_OPERATIONS.includes(operation),"ATLAS_PLANNING_OPERATION_UNSUPPORTED");
+ validate(snapshot);
+ return wire(calculate(snapshot,operation,requestCopy(input)));
+}
 
-/**
- * Only the original trusted Host constructs this owner. authorize is a
- * repeatable, current rights check, not a UI flag or one-shot consent.
- * All seven operations require portfolio scope: even one project's forecast
- * depends on shared resources and external predecessors.
- */
 export function createAtlasPlanningOwner({readSaved,currentContext,authorize,isHostActive,
- commitSaved,confirmCombinedDraft,canSaveExternalDraft}={}){
+ commitSaved,confirmCombinedDraft,withExternalDraft}={}){
  requireValue([readSaved,currentContext,authorize,isHostActive].every(f=>typeof f==="function"),
   "ATLAS_PLANNING_HOST_REQUIRED");
  const active=()=>requireValue(isHostActive()===true,"ATLAS_PLANNING_HOST_INACTIVE");
  async function context(){
   active();const value=await currentContext();active();
   requireValue(record(value)&&Object.keys(value).length>0,"ATLAS_PLANNING_CONTEXT_REQUIRED");
-  const copied=structuredClone(value);
-  requireValue(typeof canonical(copied)==="string","ATLAS_PLANNING_CONTEXT_REQUIRED");
-  return copied;
+  return structuredClone(value);
  }
  async function current(expected){
   requireValue(canonical(await context())===canonical(expected),"ATLAS_PLANNING_CONTEXT_CHANGED");
@@ -173,22 +168,18 @@ export function createAtlasPlanningOwner({readSaved,currentContext,authorize,isH
   validate(head.snapshot);
   return {generation:head.generation,snapshot:structuredClone(head.snapshot)};
  }
- function exact(head,source){
-  requireValue(samePin(pin(head),source),"ATLAS_PLANNING_SOURCE_CHANGED");
- }
+ function exact(head,source){requireValue(samePin(pin(head),source),"ATLAS_PLANNING_SOURCE_CHANGED");}
  async function unchanged(before,ctx){
   const after=await load();exact(after,pin(before));
   requireValue(canonical(after.snapshot)===canonical(before.snapshot),"ATLAS_PLANNING_HEAD_INCONSISTENT");
   await current(ctx);
  }
+ const writeAvailable=[commitSaved,confirmCombinedDraft,withExternalDraft].every(f=>typeof f==="function");
  async function readHead(){
-  const ctx=await context();
-  await allowed("portfolio.head",null,{},ctx);
+  const ctx=await context();await allowed("portfolio.head",null,{},ctx);
   const before=await load(),source=pin(before);
-  await allowed("portfolio.head",source,{},ctx);
-  await unchanged(before,ctx);
-  return {owner:"iwxa.atlas",source,operations:[...ATLAS_PLANNING_OPERATIONS],
-   draftAvailable:writeAvailable};
+  await allowed("portfolio.head",source,{},ctx);await unchanged(before,ctx);
+  return {owner:"iwxa.atlas",source,operations:[...ATLAS_PLANNING_OPERATIONS],draftAvailable:writeAvailable};
  }
  async function run(raw){
   const r=fields(requestCopy(raw),["operation","source","input"]);
@@ -196,21 +187,14 @@ export function createAtlasPlanningOwner({readSaved,currentContext,authorize,isH
   const source=sourcePin(r.source),ctx=await context();
   await allowed(r.operation,source,r.input,ctx);
   const before=await load();exact(before,source);
-  const value=wire(calculate(before.snapshot,r.operation,r.input));
-  await allowed(r.operation,source,r.input,ctx);
-  await unchanged(before,ctx);
-  return {owner:"iwxa.atlas",operation:r.operation,source,
-   input:r.input,status:"CALCULATED",readOnly:true,acceptanceConfirmed:false,value};
+  const value=calculateAtlasPlanning(before.snapshot,r.operation,r.input);
+  await allowed(r.operation,source,r.input,ctx);await unchanged(before,ctx);
+  return {owner:"iwxa.atlas",operation:r.operation,source,input:r.input,status:"CALCULATED",readOnly:true,acceptanceConfirmed:false,value};
  }
- const writeAvailable=[commitSaved,confirmCombinedDraft,canSaveExternalDraft].every(f=>typeof f==="function");
  let saving=false;
- // This is NOT a model-callable read operation. The native Host invokes it
- // only for the explicit user action and supplies confirmation for the exact
- // recomputed proposal. Normal Atlas approval and application stay separate.
  async function saveCombinedDraft(raw){
   requireValue(writeAvailable,"ATLAS_PLANNING_DRAFT_OWNER_REQUIRED");
-  requireValue(!saving,"ATLAS_PLANNING_DRAFT_IN_PROGRESS");
-  saving=true;
+  requireValue(!saving,"ATLAS_PLANNING_DRAFT_IN_PROGRESS");saving=true;
   try{
    const r=fields(requestCopy(raw),["source","input"]),source=sourcePin(r.source);
    const input=fields(r.input,["projectId","options","changeIds","title","rationale"]);
@@ -222,37 +206,38 @@ export function createAtlasPlanningOwner({readSaved,currentContext,authorize,isH
    const before=await load();exact(before,source);project(before.snapshot,input.projectId);
    const comparison=compareExecutionRecovery(before.snapshot,input.projectId,input.options,input.changeIds,{includeCombined:true});
    requireValue(comparison.combined?.valid===true,"ATLAS_PLANNING_COMBINED_NOT_AVAILABLE");
-   const draft=createCombinedExecutionAmendment(before.snapshot,input.projectId,input.changeIds,
-    {title:input.title,rationale:input.rationale});
+   const draft=createCombinedExecutionAmendment(before.snapshot,input.projectId,input.changeIds,{title:input.title,rationale:input.rationale});
    const change=project(draft.state,input.projectId).changes.find(c=>c.id===draft.changeId);
-   requireValue(change?.status==="proposed"&&!change.planAppliedAt&&change.planAmendments?.length>0,
-    "ATLAS_PLANNING_DRAFT_INVALID");
-   const proposal=wire({source,input,comparison:comparison.combined,change});
-   if(await confirmCombinedDraft(structuredClone(proposal))!==true)return {status:"USER_CANCELLED",source};
-   await allowed(operation,source,input,ctx);
-   await unchanged(before,ctx);
-   requireValue(await canSaveExternalDraft({source:structuredClone(source),context:structuredClone(ctx)})===true,
-    "ATLAS_PLANNING_DIRTY_OR_UNAVAILABLE");
-   // Recheck context and head after asynchronous consent/dirty checks.
-   await current(ctx);await unchanged(before,ctx);
-   let receipt=null;
-   try{receipt=await commitSaved(before.generation,draft.state);}
-   catch(error){if(error?.outcome==="DENIED")throw error;}
-   // Once a native write was attempted, no retries. Read back exact proposed
-   // revision, generation and complete candidate, even if its ACK was lost.
+   requireValue(change?.status==="proposed"&&!change.planAppliedAt&&change.planAmendments?.length>0,"ATLAS_PLANNING_DRAFT_INVALID");
+   if(await confirmCombinedDraft(wire({source,input,comparison:comparison.combined,change}))!==true)
+    return {status:"USER_CANCELLED",source};
+   // A real host must hold its existing UI edit exclusion for the complete
+   // recheck, native CAS, and readback. A boolean dirty check is insufficient.
+   let invoked=false,closed=false,attempted=false,outcome;
    try{
-    await current(ctx);
-    const observed=await load(),saved=pin(observed);
-    if(saved.generation!==source.generation&&
-     (!receipt||receipt.generation===saved.generation)&&
-     canonical(observed.snapshot)===canonical(draft.state)){
-     await allowed("project.inspect",saved,{projectId:input.projectId},ctx);
-     await unchanged(observed,ctx);
-     return {status:"DRAFT_SAVED",owner:"iwxa.atlas",source,saved,
-      projectId:input.projectId,changeId:draft.changeId,approved:false,applied:false};
-    }
-   }catch{/* the native write may already have committed */}
-   return {status:"OUTCOME_UNKNOWN",source};
+    await withExternalDraft({source:structuredClone(source),context:structuredClone(ctx)},async()=>{
+     requireValue(!closed&&!invoked,"ATLAS_PLANNING_DRAFT_GUARD_REUSED");invoked=true;
+     await allowed(operation,source,input,ctx);await unchanged(before,ctx);
+     requireValue(!closed,"ATLAS_PLANNING_DRAFT_GUARD_RELEASED");
+     let receipt=null;attempted=true;
+     try{receipt=await commitSaved(before.generation,draft.state);}
+     catch(error){if(error?.outcome==="DENIED"){attempted=false;throw error;}}
+     try{
+      await current(ctx);
+      const observed=await load(),saved=pin(observed);
+      if(saved.generation!==source.generation&&(!receipt||receipt.generation===saved.generation)&&
+       canonical(observed.snapshot)===canonical(draft.state)){
+       await allowed("project.inspect",saved,{projectId:input.projectId},ctx);await unchanged(observed,ctx);
+       if(!closed)outcome={status:"DRAFT_SAVED",owner:"iwxa.atlas",source,saved,projectId:input.projectId,
+        changeId:draft.changeId,approved:false,applied:false};
+      }
+     }catch{/* native write may have committed */}
+    });
+   }catch(error){if(!attempted)throw error;}
+   finally{closed=true;}
+   if(outcome)return outcome;
+   if(attempted)return {status:"OUTCOME_UNKNOWN",source,projectId:input.projectId,changeId:draft.changeId};
+   fail("ATLAS_PLANNING_DIRTY_OR_UNAVAILABLE");
   }finally{saving=false;}
  }
  return Object.freeze({readHead,run,...(writeAvailable?{saveCombinedDraft}:{})});
