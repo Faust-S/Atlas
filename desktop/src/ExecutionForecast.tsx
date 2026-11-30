@@ -1,0 +1,108 @@
+import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
+import {inspectExecutionInputs} from "../../src/execution-forecast.mjs";
+import {createPlanningJobController} from "./planning-worker-client.mjs";
+
+type Estimate={days:string;readyDate:string};
+type Filter="issues"|"remaining"|"all";
+const localDate=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+" дн.";
+const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
+
+/** Temporary scenario. All facts are read from the existing Work model. */
+export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;project:any;onOpenWork:(id:string)=>void}){
+ const [open,setOpen]=useState(false),[asOf,setAsOf]=useState(localDate),[usePlan,setUsePlan]=useState(false);
+ const [estimates,setEstimates]=useState<Record<string,Estimate>>({}),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
+ const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
+ const resultHeading=useRef<HTMLParagraphElement|null>(null);
+ const jobRef=useRef<ReturnType<typeof createPlanningJobController>|null>(null);
+ if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
+ const job=jobRef.current;
+ const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("")};
+ useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
+ const remaining=useMemo(()=>Object.entries(estimates).flatMap(([workId,value])=>value.days!==""||value.readyDate!==""?
+  [{workId,days:value.days===""?null:Number(value.days),readyDate:value.readyDate||null}]:[]),[estimates]);
+ const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan}),[asOf,remaining,usePlan]);
+ const inspection=useMemo(()=>open?inspectExecutionInputs(project,options):null,[open,project,options]);
+ const result=calculation?.snapshot===snapshot?calculation?.value:null;
+ const rows=useMemo(()=>{
+  const q=query.trim().toLocaleLowerCase("ru-RU");
+  return (result?.rows??inspection?.rows??[]).filter((r:any)=>
+   (filter==="all"||filter==="issues"&&r.issues.length>0||filter==="remaining"&&!r.completed)&&
+   (!q||r.title.toLocaleLowerCase("ru-RU").includes(q)||r.id.toLowerCase().includes(q)));
+ },[result,inspection,filter,query]);
+ const limit=8,currentPage=Math.min(page,Math.max(0,Math.ceil(rows.length/limit)-1));
+ const changeEstimate=(id:string,key:keyof Estimate,value:string)=>{
+  invalidate();setEstimates(old=>({...old,[id]:{...(old[id]??{days:"",readyDate:""}),[key]:value}}));
+ };
+ const calculate=()=>{
+  if(!inspection?.dateValid||running)return;
+  invalidate();setRunning(true);
+  job.run({kind:"project-execution",snapshot,projectId:project.id,options},{
+   onResult:(value:any)=>{setCalculation({snapshot,value});setRunning(false);if(value.available){setFilter("all");setPage(0)}},
+   onError:(message:string)=>{setError(message);setRunning(false)}
+  });
+ };
+ useLayoutEffect(()=>{if(result){resultHeading.current?.scrollIntoView({block:"nearest",behavior:"auto"});resultHeading.current?.focus({preventScroll:true})}},[result]);
+ return <section className="surface atlas-execution-forecast" aria-label="Прогноз исполнения проекта">
+  <div className="section-heading"><div><h2>Прогноз исполнения</h2><p>Когда могут закончиться оставшиеся работы, если учесть введённые даты и оценки остатка.</p></div>
+   <button type="button" className="action-button" aria-expanded={open} onClick={()=>{if(open)invalidate();setOpen(v=>!v)}}>{open?"Скрыть прогноз исполнения":"Открыть прогноз исполнения"}</button></div>
+  {open&&inspection&&<>
+   <p className="minor">Это отдельный расчёт на дату оценки. Введённые здесь оценки временные и не сохраняются. При смене даты или редакции проекта их нужно уточнить заново. Контрольный план, текущие сроки, состояния и фактические даты не изменяются.</p>
+   <div className="atlas-network-controls">
+    <label>Дата оценки<input aria-label="Дата оценки исполнения" type="date" value={asOf}
+     onChange={e=>{invalidate();setAsOf(e.target.value);setEstimates({});setPage(0)}}/></label>
+    <label>Поиск работы<input type="search" aria-label="Поиск работы для прогноза исполнения" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
+    <label>Работы<select aria-label="Фильтр прогноза исполнения" value={filter} onChange={e=>{setFilter(e.target.value as Filter);setPage(0)}}>
+     <option value="issues">Требуют уточнения</option><option value="remaining">Оставшиеся</option><option value="all">Все</option>
+    </select></label>
+   </div>
+   <label className="atlas-check"><input type="checkbox" aria-label="Использовать плановую длительность не начатых работ" checked={usePlan}
+    onChange={e=>{invalidate();setUsePlan(e.target.checked);setPage(0)}}/> Для работ без введённого начала использовать полную плановую длительность</label>
+   <div className="metric-grid">
+    <div><small>Работ с введённым финишем</small><strong>{inspection.totals.recordedFinish}</strong></div>
+    <div><small>Оставшихся работ</small><strong>{inspection.totals.remaining}</strong></div>
+    <div><small>Требуют уточнения</small><strong>{inspection.totals.issues}</strong></div>
+    <div><small>Оценены по плану</small><strong>{inspection.totals.assumed}</strong></div>
+   </div>
+   <div className="button-row">
+    <button type="button" className="action-button primary" disabled={running||!inspection.dateValid} onClick={calculate}>Рассчитать прогноз исполнения</button>
+    {running&&<button type="button" className="action-button" onClick={invalidate}>Отменить расчёт</button>}
+    <button type="button" className="action-button" onClick={()=>{invalidate();setEstimates({});setUsePlan(false);setPage(0)}}>Очистить условия</button>
+   </div>
+   {running&&<p role="status" className="minor">Вычисляется остаток проекта. Можно изменить условия или отменить расчёт.</p>}
+   {error&&<p role="alert" className="atlas-schedule-warning">{error}</p>}
+   {result&&<div className="atlas-execution-result">
+    <p ref={resultHeading} tabIndex={-1} role="status"><strong>{result.available?
+     result.kind==="recorded_only"?"Последний введённый финиш: "+result.finish:"Расчётный финиш остатка: "+result.finish:
+     "Прогноз исполнения недоступен. Уточните исходные сведения."}</strong></p>
+    <p className="minor">{"Действующий календарный финиш: "+(result.currentPlanFinish??"не определён")+". Дата оценки: "+result.asOf+"."}</p>
+    {result.available&&<div className="metric-grid">
+     <div><small>Начало расчётного остатка</small><strong>{result.remainingStart??"Нет остатка"}</strong></div>
+     <div><small>Сдвиг относительно плана</small><strong>{delta(result.finishShiftDays)}</strong></div>
+     <div><small>Превышение контрольной даты</small><strong>{delta(result.deadlineSlipDays)}</strong></div>
+    </div>}
+    {result.globalIssues.map((message:string)=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
+    {result.conditions.map((message:string)=><p className="minor" key={message}>{message}</p>)}
+   </div>}
+   {!result&&inspection.globalIssues.map(message=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
+   <p className="minor" role="status">{"Работ по фильтру прогноза: "+rows.length+" из "+inspection.totals.works+"."}</p>
+   {rows.slice(currentPage*limit,(currentPage+1)*limit).map((r:any)=><article className="atlas-execution-work" key={r.id}>
+    <div className="atlas-portfolio-timeline-title"><strong>{r.title}</strong><button type="button" className="text-link" aria-label={"Открыть работу для прогноза "+r.title} onClick={()=>onOpenWork(r.id)}>Работа</button></div>
+    <small>{"Введённое начало: "+(r.actualStart??"нет даты")+"; финиш: "+(r.actualFinish??"нет даты")+". "+source(r)+"."}</small>
+    {!r.completed&&<div className="atlas-network-controls">
+     <label>{"Остаток, "+(r.durationUnit==="working_days"?"рабочих":"календарных")+" дней"}<input type="number" min={0} max={36500} step={1} aria-label={"Остаток работы "+r.title}
+      value={estimates[r.id]?.days??""} placeholder={r.remainingDays===null?"Укажите":String(r.remainingDays)} onChange={e=>changeEstimate(r.id,"days",e.target.value)}/></label>
+     <label>Не ранее<input type="date" aria-label={"Готовность работы "+r.title} value={estimates[r.id]?.readyDate??""} onChange={e=>changeEstimate(r.id,"readyDate",e.target.value)}/></label>
+    </div>}
+    {r.issues.map((message:string,i:number)=><small className="atlas-execution-issue" key={i}>{message}</small>)}
+    {result?.available&&!r.completed&&<small>{"Остаток: "+r.projectedStart+" → "+r.projectedFinish+(r.critical?" · критический":"")}</small>}
+   </article>)}
+   {!rows.length&&<p className="minor">По выбранному фильтру работ нет.</p>}
+   {rows.length>limit&&<div className="button-row">
+    <button type="button" className="action-button" disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>Предыдущие работы исполнения</button>
+    <small>{currentPage*limit+1}–{Math.min((currentPage+1)*limit,rows.length)} из {rows.length}</small>
+    <button type="button" className="action-button" disabled={(currentPage+1)*limit>=rows.length} onClick={()=>setPage(currentPage+1)}>Следующие работы исполнения</button>
+   </div>}
+  </>}
+ </section>
+}

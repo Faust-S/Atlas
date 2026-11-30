@@ -39,6 +39,7 @@ import {ProjectGantt,ProjectDependencyDiagram,PortfolioNetworkMap} from "./Proje
 import {AtlasDashboard} from "./AtlasDashboard";
 import {PortfolioTimeline} from "./PortfolioTimeline";
 import {PlanFactTimeline} from "./PlanFactTimeline";
+import {ExecutionForecast} from "./ExecutionForecast";
 import {filterPlanFactRows} from "./scenario-timeline.mjs";
 import {AtlasSettings} from "./AtlasSettings";
 import {AtlasInspectorPreview} from "./AtlasInspectorPreview";
@@ -3740,6 +3741,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       </>}
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}
+    {tab==="reality"&&<ExecutionForecast key={project.id} snapshot={data} project={project} onOpenWork={openWorkContext}/>}
     {tab==="reality"&&<section className="surface"><div className="section-heading"><div><h2>Что известно о результате</h2>
      <p>Посмотрите, что подтверждено записями, какие сведения устарели и что ещё нужно проверить.</p></div>
      <div className="button-row"><Action onClick={()=>openEditor("target")}>＋ Требование</Action><Action onClick={()=>openEditor("finding")} disabled={!project.targets?.length}>＋ Наблюдение</Action></div></div>

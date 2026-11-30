@@ -1923,3 +1923,8 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-gantt-page-tools{align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}
 .atlas-gantt-page-tools .atlas-range{font-size:10px}
 .atlas-gantt-page-tools select{max-width:100px}
+
+.atlas-execution-forecast{min-width:0}
+.atlas-execution-work{display:flex;flex-direction:column;gap:4px;padding:7px 0;border-top:1px solid #8795a944;min-width:0;overflow-wrap:anywhere}
+.atlas-execution-work .atlas-network-controls{margin:2px 0}.atlas-execution-issue{color:var(--muted,#b45309);font-weight:600}
+.atlas-execution-result{border-top:1px solid #8795a944;margin-top:8px;padding-top:6px;overflow-wrap:anywhere}

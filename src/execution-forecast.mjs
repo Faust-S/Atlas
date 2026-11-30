@@ -1,0 +1,138 @@
+// A conditional, read-only estimate of remaining project work. The one
+// canonical CPM is reused on the remaining DAG; no Task execution, actual
+// acceptance, persisted scenario, or automatic change to the source plan.
+import {validate,isUnstartedWork} from "./core.mjs";
+import {scheduleProject,ScheduleProjectionMemo} from "./planning.mjs";
+import {portfolioSchedule} from "./portfolio-schedule.mjs";
+
+const DAY=86400000;
+function validDate(v){
+ return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&
+  Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
+}
+const day=v=>Date.parse(v+"T00:00:00Z")/DAY;
+const maxDate=(...dates)=>dates.filter(validDate).sort().at(-1)??null;
+const difference=(a,b)=>a&&b?day(a)-day(b):null;
+const validDays=n=>Number.isSafeInteger(n)&&n>=0&&n<=36500;
+
+/**
+ * @param {any} project
+ * @param {{asOf?:string,remaining?:{workId:string,days?:number|null,readyDate?:string|null}[],usePlanForUnstarted?:boolean}} [options]
+ */
+export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForUnstarted=false}={}){
+ if(!project||!Array.isArray(project.items)||!Array.isArray(project.dependencies))throw Error("Проект не найден");
+ if(typeof usePlanForUnstarted!=="boolean"||!Array.isArray(remaining)||remaining.length>project.items.length)
+  throw Error("Некорректные условия прогноза");
+ const dateValid=validDate(asOf),byId=new Map(project.items.map(w=>[w.id,w])),overrides=new Map();
+ const globalIssues=[];
+ if(!dateValid)globalIssues.push("Укажите действительную дату оценки.");
+ if(!project.items.length)globalIssues.push("В проекте нет работ.");
+ for(const entry of remaining){
+  if(!entry||typeof entry.workId!=="string"||!byId.has(entry.workId)||overrides.has(entry.workId))
+   throw Error("Неизвестная или повторная работа в оценке остатка");
+  if(Object.keys(entry).some(k=>!["workId","days","readyDate"].includes(k)))throw Error("Некорректные поля оценки остатка");
+  overrides.set(entry.workId,entry);
+ }
+ const rows=project.items.map(w=>{
+  const issues=[],actualStart=w.actualStartDate||null,actualFinish=w.actualFinishDate||null,manual=overrides.get(w.id);
+  const completed=actualFinish!==null;
+  if(actualStart&&!validDate(actualStart)||actualFinish&&!validDate(actualFinish)||
+     actualStart&&actualFinish&&actualStart>actualFinish)issues.push("Некорректные фактические даты.");
+  if(dateValid&&(actualStart&&actualStart>asOf||actualFinish&&actualFinish>asOf))
+   issues.push("Фактическая дата позже даты оценки.");
+  let remainingDays=null,estimateSource=null,readyDate=manual?.readyDate??null;
+  if(completed){
+   if(manual)issues.push("Для работы с введённым финишем удалите оценку остатка.");
+  }else{
+   if(manual?.days!=null){
+    if(validDays(manual.days)){remainingDays=manual.days;estimateSource="entered_remaining"}
+    else issues.push("Остаток должен быть целым числом от 0 до 36500.");
+   }else if(usePlanForUnstarted&&isUnstartedWork(w)){
+    remainingDays=w.estimateDays??1;estimateSource="assumed_full_plan";
+   }else issues.push("Укажите оставшуюся длительность.");
+   if(w.state==="done")issues.push("Выполнение заявлено без фактического финиша. Уточните дату или состояние работы.");
+   if(readyDate!==null&&!validDate(readyDate))issues.push("Некорректная дата доступности.");
+   if(w.state==="blocked"&&(!validDate(readyDate)||dateValid&&readyDate<asOf))
+    issues.push("Для заблокированной работы укажите дату возможного возобновления не ранее даты оценки.");
+  }
+  return {id:w.id,title:w.title,state:w.state,actualStart,actualFinish,completed,remainingDays,estimateSource,readyDate,
+   durationUnit:w.durationUnit??"elapsed_days",calendarBasis:w.calendarBasis??null,plannedDays:w.estimateDays??1,issues};
+ });
+ const index=new Map(rows.map(r=>[r.id,r]));
+ // Preserve the recorded facts even when today's plan has incompatible
+ // dependencies. No made-up historical start or implied predecessor finish.
+ const conflictCounts=new Map();
+ for(const edge of project.dependencies){
+  const before=index.get(edge.from),after=index.get(edge.to);
+  if(!before||!after)throw Error("Связь с отсутствующей работой");
+  const recordedBoundary=after.actualStart??after.actualFinish;
+  if(recordedBoundary&&(!before.actualFinish||before.actualFinish>recordedBoundary)){
+   const count=conflictCounts.get(after.id)??0;conflictCounts.set(after.id,count+1);
+   if(count<3)after.issues.push("Введённая дата не согласуется с предшественником: "+before.title+".");
+  }
+ }
+ for(const row of rows){const count=conflictCounts.get(row.id)??0;if(count>3)row.issues.push("Других несогласованных предшественников: "+(count-3)+".")}
+ return {asOf,dateValid,globalIssues,rows,totals:{works:rows.length,
+  recordedFinish:rows.filter(r=>r.completed).length,remaining:rows.filter(r=>!r.completed).length,
+  issues:rows.filter(r=>r.issues.length>0).length,assumed:rows.filter(r=>r.estimateSource==="assumed_full_plan").length}};
+}
+/**
+ * The snapshot is validated once. Only unfinished Work and their original
+ * interdependencies enter the residual CPM. Recorded finishes are preserved
+ * as facts, never treated as evidence of accepted deliverables.
+ * @param {any} snapshot @param {string} projectId
+ * @param {Parameters<typeof inspectExecutionInputs>[1]} [options]
+ */
+export function forecastProjectExecution(snapshot,projectId,options={}){
+ validate(snapshot);
+ const project=snapshot.projects.find(p=>p.id===projectId);
+ if(!project)throw Error("Проект не найден");
+ const input=inspectExecutionInputs(project,options);
+ const memo=new ScheduleProjectionMemo(),portfolio=portfolioSchedule(snapshot,{scheduleMemo:memo}),current=portfolio.byId.get(projectId);
+ const conditions=[];
+ if(current.incoming.length)conditions.push("Межпроектная готовность взята из действующего календарного плана, а не подтверждённых поставок предшественников.");
+ if(input.totals.assumed)conditions.push("Для работ без введённого начала использована полная плановая длительность по вашему условию.");
+ conditions.push("Ресурсная доступность и приёмка результата отдельно не подтверждаются.");
+ const result={...input,projectId,projectName:project.name,sourceRevision:snapshot.revision,
+  currentPlanFinish:current.projectedFinish,deadline:current.deadline,conditions,
+  available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,
+  rows:input.rows.map(r=>({...r,projectedStart:null,projectedFinish:null,critical:null}))};
+ if(input.globalIssues.length||input.totals.issues)return result;
+ const recordedFinish=maxDate(...input.rows.map(r=>r.actualFinish));
+ if(input.totals.remaining===0){
+  return {...result,available:true,kind:"recorded_only",finish:recordedFinish,
+   finishShiftDays:difference(recordedFinish,current.projectedFinish),deadlineSlipDays:current.deadline?Math.max(0,difference(recordedFinish,current.deadline)):null};
+ }
+ if(project.status==="paused"||project.status==="cancelled"||project.status==="completed"){
+  result.globalIssues.push("Состояние проекта не допускает прогноз продолжения. Сначала уточните состояние.");return result;
+ }
+ if(!current.projectedStart||current.unavailableOrigins.length||current.missingParents.length){
+  result.globalIssues.push("Нет действующей даты готовности проекта. Уточните начало и межпроектные зависимости.");return result;
+ }
+ const remainingStart=maxDate(input.asOf,current.projectedStart);
+ const byId=new Map(result.rows.map(r=>[r.id,r])),items=[];
+ for(const w of project.items){
+  const row=byId.get(w.id);
+  if(row.completed)continue;
+  const notBeforeDate=maxDate(w.notBeforeDate,row.readyDate);
+  items.push({...w,estimateDays:row.remainingDays,notBeforeDate});
+ }
+ const ids=new Set(items.map(w=>w.id));
+ // Finished predecessor dates are <= asOf by validation, so the common
+ // residual start already respects every known completed boundary.
+ const dependencies=project.dependencies.filter(d=>ids.has(d.from)&&ids.has(d.to));
+ let plan;
+ try{plan=scheduleProject({...project,items,dependencies},{calendarLibrary:snapshot.calendarLibrary??[],startDate:remainingStart});}
+ catch(error){result.globalIssues.push("Расчёт остатка недоступен: "+(error instanceof Error?error.message:String(error)));return result;}
+ if(!plan.estimatedFinish||plan.rows.some(r=>!r.startDate||!r.finishDate)){
+  result.globalIssues.push("Остаток выходит за поддерживаемый календарный горизонт.");return result;
+ }
+ const rowsById=new Map(plan.rows.map(r=>[r.id,r]));
+ const finish=maxDate(recordedFinish,plan.estimatedFinish);
+ return {...result,available:true,kind:"remaining",remainingStart,finish,
+  finishShiftDays:difference(finish,current.projectedFinish),deadlineSlipDays:current.deadline?Math.max(0,difference(finish,current.deadline)):null,
+  rows:result.rows.map(row=>{
+   const projected=rowsById.get(row.id);
+   return projected?{...row,projectedStart:projected.startDate,projectedFinish:projected.finishDate,critical:projected.critical}:row;
+  })};
+}

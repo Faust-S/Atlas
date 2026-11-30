@@ -125,6 +125,20 @@ def qualify():
     assert base.stored_project(saved,'load-project-118')==original['projects'][118]
     v.capture('atlas-unified-dense-gantt-820')
     print('ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS',flush=True)
+    # The dense project is still entirely unstarted. Explicitly choose
+    # full planned duration and verify the conditional residual CPM.
+    from datetime import date,timedelta
+    native.click_named('План / факт','Button')
+    click('Открыть прогноз исполнения')
+    choice=find('Использовать плановую длительность не начатых работ',role='CheckBox')
+    choice.click_input()
+    assert choice.get_toggle_state()==1
+    expected=(max(date.today(),date(2026,11,7))+timedelta(days=3)).isoformat()
+    click('Рассчитать прогноз исполнения')
+    d.wait_text('Расчётный финиш остатка: '+expected,45)
+    assert d.head()==saved
+    v.capture('atlas-unified-execution-forecast-820')
+    print('ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

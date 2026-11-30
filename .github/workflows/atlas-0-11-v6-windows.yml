@@ -336,6 +336,7 @@ jobs:
           Write-Host 'ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS'
+          Write-Host 'ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS'
 
       - name: Preserve accepted development installer and SHA-256
         if: success()
