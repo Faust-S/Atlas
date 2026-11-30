@@ -2,6 +2,7 @@ import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
 import {inspectResourceConflictResolution} from "../../src/resource-conflict-resolution.mjs";
 import {createPlanningJobController} from "./planning-worker-client.mjs";
 import {AmendmentAnalysis} from "./PlanAlternativesComparison";
+import {ScenarioTimeline} from "./ScenarioTimeline";
 import {ConflictPeriodPage} from "./ResourceAlternatives";
 
 const labels:Record<string,string>={assignment:"Переназначение",work_shift:"Резерв работ",sequence:"Порядок",project_shift:"Старт проектов"};
@@ -268,7 +269,8 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
        (chosen.changes.search.exact?"":" Поиск ограничен, глобальный оптимум не гарантируется.")}</small>}
       {chosen.tradeoff&&<p role="status">Есть новые ограничения, перенос конфликта или ухудшение известных сроков. Сравните последствия для всего портфеля.</p>}
       {chosen.blocker&&<p role="alert">{chosen.blocker}</p>}
-      <details><summary>Последствия для всего портфеля</summary><AmendmentAnalysis result={chosen.preview} compact/></details>
+      <ScenarioTimeline key={chosen.id} result={chosen.preview} initialOpen/>
+      <details><summary>Последствия для всего портфеля</summary><AmendmentAnalysis result={chosen.preview} compact showTimeline={false}/></details>
       {chosen.canDraft&&<>
        <label className="atlas-recovery-reason">Обоснование выбранного решения<textarea rows={2} maxLength={2000}
         aria-label="Обоснование решения конфликта" value={rationale} onChange={e=>setRationale(e.target.value)}/></label>

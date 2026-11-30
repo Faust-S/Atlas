@@ -1,4 +1,5 @@
 import React,{useMemo,useState} from "react";
+import {ScenarioTimeline} from "./ScenarioTimeline";
 import {comparePlanAmendments,planAmendmentReviewAction,comparePlanRevisions} from "../../src/plan-amendment.mjs";
 
 const date=(value:any)=>value??"не определён";
@@ -15,7 +16,7 @@ function workLine(w:any){
 }
 
 /** The full existing amendment preview, with bounded detail lists. */
-export function AmendmentAnalysis({result,compact=false}:{result:any;compact?:boolean}){
+export function AmendmentAnalysis({result,compact=false,showTimeline=true}:{result:any;compact?:boolean;showTimeline?:boolean}){
  const [projects,setProjects]=useState(8);
  const [works,setWorks]=useState(8);
  const [resources,setResources]=useState(8);
@@ -71,6 +72,7 @@ export function AmendmentAnalysis({result,compact=false}:{result:any;compact?:bo
   <p>{'Изменены контрольные даты: проектов '+result.projectSummary.controlChanged+', работ '+result.workSummary.controlChanged+
    '. Неизвестны даты: проектов '+result.projectSummary.unknown+', работ '+result.workSummary.unknown+
    '. Без плановой привязки: '+result.resourceBefore.unlinked+' → '+result.resourceAfter.unlinked+'.'}</p>
+  {showTimeline&&<ScenarioTimeline result={result}/>}
   {compact&&<button type="button" className="action-button" aria-expanded={expanded}
    onClick={()=>setExpanded(v=>!v)}>{expanded?"Скрыть подробности сценария":"Подробности сценария"}</button>}
   {expanded&&<>
