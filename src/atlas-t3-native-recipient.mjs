@@ -73,6 +73,56 @@ const originalAccepted=(row,ref)=>{
  const archiveSha256=sha(row.archiveSha256,"ATLAS_T3_ARCHIVE_DIGEST_REQUIRED");
  return {work,taskId,resultId,acceptedDigest,archiveSha256};
 };
+// All original source profiles use the same signed-file recipient,
+// native U05 Decision and readback. Historic Agent decisions have no
+// sourceKind; do not migrate them or reject their previously valid shape.
+const corporateIdentity=["organizationId","workspaceId","executorId","managerId",
+ "atlasGrantId","signedTaskRevisionId","signedTaskPackageSha256"];
+const appliedOnly=["acceptanceId","applicationEffectKey","appliedEventId"];
+const workspaceOnly=["taskObjectId","taskEventId","resultEventId"];
+const appliedFields=[...corporateIdentity,...appliedOnly];
+const workspaceFields=[...corporateIdentity,...workspaceOnly];
+const corporateFields=[...corporateIdentity,...appliedOnly,...workspaceOnly];
+const corporateResult=kind=>["ADMIN_APPLIED_RESULT","ADMIN_WORKSPACE_RESULT"].includes(kind);
+function signedSource(row,ref,operationId){
+ if(/^agent:t3:atlas:[a-f0-9]{64}$/.test(operationId??"")){
+  if(row.sourceKind!==undefined&&row.sourceKind!=="AGENT_ACCEPTED_RESULT")
+   fail("ATLAS_T3_SIGNED_SOURCE_KIND_INVALID");
+  if(corporateFields.some(k=>Object.hasOwn(row,k)&&
+    !["signedTaskRevisionId","signedTaskPackageSha256"].includes(k)))
+   fail("ATLAS_T3_SIGNED_SOURCE_KIND_INVALID");
+  return {sourceKind:"AGENT_ACCEPTED_RESULT"};
+ }
+ if(row.sourceKind==="ADMIN_WORKSPACE_RESULT"){
+  if(!/^admin:t3:atlas:[a-f0-9]{64}$/.test(operationId??"")||
+    !["organizationId","workspaceId","executorId","managerId","atlasGrantId",
+      "taskEventId","resultEventId","resultId","taskId"].every(k=>typeof row[k]==="string"&&ID.test(row[k]))||
+    !["signedTaskRevisionId","signedTaskPackageSha256"].every(k=>typeof row[k]==="string"&&SHA.test(row[k]))||
+    !/^company:work:[a-f0-9]{64}$/.test(row.taskObjectId??"")||
+    ref.workspace_id!==row.workspaceId||ref.schema_id!=="iwxa.t3.company-work-record"||
+    !/^company:work:[a-f0-9]{64}$/.test(ref.object_id)||ref.revision!==1||
+    row.taskObjectId===ref.object_id||row.taskEventId===row.resultEventId||
+    appliedOnly.some(k=>Object.hasOwn(row,k))||
+    row.acceptedDigest!==row.selectedSummarySha256)
+   fail("ATLAS_T3_SIGNED_CORPORATE_PROVENANCE_INVALID");
+  return {sourceKind:"ADMIN_WORKSPACE_RESULT",
+   ...Object.fromEntries(workspaceFields.map(k=>[k,row[k]]))};
+ }
+ if(!/^admin:t3:atlas:[a-f0-9]{64}$/.test(operationId??"")||
+    row.sourceKind!=="ADMIN_APPLIED_RESULT"||
+    workspaceOnly.some(k=>Object.hasOwn(row,k))||
+    !["organizationId","workspaceId","executorId","managerId","appliedEventId","atlasGrantId"]
+     .every(k=>typeof row[k]==="string"&&ID.test(row[k]))||
+    !["acceptanceId","applicationEffectKey","signedTaskRevisionId","signedTaskPackageSha256","resultId"]
+     .every(k=>typeof row[k]==="string"&&SHA.test(row[k]))||
+    ref.schema_id!=="iwxa.admin.applied-results"||
+    ref.object_id!=="result:applied:"+row.applicationEffectKey||ref.revision!==1||
+    row.acceptedDigest!==row.selectedSummarySha256)
+  fail("ATLAS_T3_SIGNED_CORPORATE_PROVENANCE_INVALID");
+ return {sourceKind:"ADMIN_APPLIED_RESULT",
+  ...Object.fromEntries(appliedFields.map(k=>[k,row[k]]))};
+}
+const sameSignedSource=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const decisionRecord=(d)=>{
  if(typeof d?.text!=="string"||!d.text.startsWith(PREFIX))return null;
  try{
@@ -84,9 +134,81 @@ const decisionRecord=(d)=>{
      !SHA.test(row.archiveSha256)||!SHA.test(row.acceptedDigest))return null;
   const ref=objectRef(row.sourceObjectRef);
   portableSummary(row);
+  if(row.signedFileMode===true)signedSource(row,ref,row.sourceOperationId);
   return {...row,sourceObjectRef:ref};
  }catch{return null;}
 };
+// Historical native readback for Center's exact accepted Result. This is
+// a saved link, not an original signature, current grant or delivery proof.
+// Compare the signed corporate provenance, not titles or adjacent results.
+export function recordedCorporateAtlasResult(snapshot,source){
+ const work=source?.workRef,workspace=source?.sourceKind==="ADMIN_WORKSPACE_RESULT";
+ if(!source||!work||!ID.test(source.organizationId??"")||
+    !ID.test(source.workspaceId??"")||!ID.test(source.taskId??"")||
+    !SHA.test(source.taskRevisionId??"")||
+    !ID.test(work.projectId??"")||!ID.test(work.workId??"")||typeof work.revision!=="string"||
+    !/^(0|[1-9][0-9]*)$/.test(work.revision)||
+    !Number.isSafeInteger(Number(work.revision))||
+    (workspace?(
+      !ID.test(source.resultId??"")||!SHA.test(source.taskPackageSha256??"")||
+      !/^company:work:[a-f0-9]{64}$/.test(source.taskObjectId??"")||
+      !/^company:work:[a-f0-9]{64}$/.test(source.resultObjectId??"")||
+      source.taskObjectId===source.resultObjectId||
+      !ID.test(source.taskEventId??"")||!ID.test(source.resultEventId??"")||
+      source.taskEventId===source.resultEventId||
+      !/^admin:t3:atlas:[a-f0-9]{64}$/.test(source.sourceOperationId??"")||
+      !SHA.test(source.archiveSha256??"")||!SHA.test(source.resultSha256??"")||
+      typeof source.selectedText!=="string"||!source.selectedText.trim()||
+      new TextEncoder().encode(source.selectedText).byteLength>65536||
+      Object.hasOwn(source,"acceptanceId")
+    ):(
+      source.sourceKind!==undefined&&source.sourceKind!=="ADMIN_APPLIED_RESULT"||
+      !SHA.test(source.resultRevisionId??"")||!SHA.test(source.acceptanceId??"")
+    )))
+  fail("ATLAS_T3_CORPORATE_RESULT_REFERENCE_INVALID");
+ const revision=String(snapshot.revision);
+ const project=snapshot.projects.find(p=>p.id===work.projectId);
+ if(!project?.items.some(item=>item.id===work.workId))
+  return {status:"WORK_MISSING",revision};
+ const matches=[];
+ for(const decision of project.decisions){
+  const row=decisionRecord(decision);
+  if(!row||row.sourceKind!==(workspace?"ADMIN_WORKSPACE_RESULT":"ADMIN_APPLIED_RESULT")||
+     row.signedFileMode!==true||row.originalKernelEventVerified!==false||
+     row.projectId!==work.projectId||row.workId!==work.workId||
+     String(row.sourceRevision)!==work.revision||
+     row.organizationId!==source.organizationId||row.workspaceId!==source.workspaceId||
+     row.taskId!==source.taskId||row.signedTaskRevisionId!==source.taskRevisionId)continue;
+  if(workspace){
+   // Correlate the exact published carrier with the actual persisted
+   // Decision. Similar text, an adjacent Result or an earlier grant
+   // must not be reported as receipt of this publication.
+   if(row.resultId!==source.resultId||row.signedTaskPackageSha256!==source.taskPackageSha256||
+      row.taskObjectId!==source.taskObjectId||row.taskEventId!==source.taskEventId||
+      row.resultEventId!==source.resultEventId||row.sourceObjectRef.object_id!==source.resultObjectId||
+      row.sourceOperationId!==source.sourceOperationId||row.archiveSha256!==source.archiveSha256||
+      row.acceptedDigest!==source.resultSha256||row.selectedSummarySha256!==source.resultSha256||
+      row.portableSelectedSummary!==true||row.selectedAcceptedSummary!==source.selectedText)continue;
+  }else if(row.resultId!==source.resultRevisionId||row.acceptanceId!==source.acceptanceId)continue;
+  if(!/^atlas:t3:[a-f0-9]{64}$/.test(row.operationId)||
+     !ID.test(decision.id??"")||!(snapshot.revision>Number(work.revision)))
+   return {status:"AMBIGUOUS",revision};
+  matches.push({row,decisionId:decision.id});
+ }
+ if(matches.length>1)return {status:"AMBIGUOUS",revision};
+ if(!matches.length)return {status:"NOT_RECORDED",revision};
+ const entry=matches[0];
+ // The same operation or exact publication may not appear twice even
+ // across projects. This read-only projection does not attest current rights.
+ let count=0;
+ for(const p of snapshot.projects)for(const d of p.decisions){
+  const other=decisionRecord(d);
+  if(other?.operationId===entry.row.operationId||
+     workspace&&other?.sourceOperationId===source.sourceOperationId)count++;
+ }
+ if(count!==1)return {status:"AMBIGUOUS",revision};
+ return {status:"RECORDED",revision,decisionId:entry.decisionId};
+}
 // Pure UI projection only: a stored Atlas Decision is not proof that the
 // current Agent/Exchange permission remains valid. Verification occurs only
 // via the original T3/Atlas Host ports at receipt/readback time.
@@ -94,7 +216,9 @@ export function atlasT3DecisionSummary(text){
  if(typeof text!=="string"||!text.startsWith(PREFIX))return null;
  const record=decisionRecord({text});
  if(!record)return "Повреждена запись связи Atlas с T3. Требуется проверка.";
- return "Связь с результатом Agent: работа "+record.workId+
+ return (corporateResult(record.sourceKind)
+  ?"Связь с корпоративным результатом Admin Center: работа "
+  :"Связь с результатом Agent: работа ")+record.workId+
   ", Task "+record.taskId+", Result "+record.resultId+
   (record.signedFileMode===true
     ?". В Atlas сохранён текст, помеченный как полученный из подписанного файла. "+
@@ -125,11 +249,51 @@ export function atlasT3RecordedWorkLinks(project){
   links.get(row.workId).push(Object.freeze({
    taskId:row.taskId,resultId:row.resultId,decisionId:decision.id,
    operationId:row.operationId,sourceObjectRef:row.sourceObjectRef,
+   sourceRevision:String(row.sourceRevision),receivedAt:decision.at,
    portableSelectedSummary:row.portableSelectedSummary===true,
    signedFileMode:row.signedFileMode===true,
+   sourceKind:corporateResult(row.sourceKind)?row.sourceKind:"AGENT_ACCEPTED_RESULT",
   }));
  }
  return links;
+}
+// Existing Decision and finding references are the only persisted links.
+// These are historical records, not proof of a current T3 grant or completion.
+/** @param {any} project
+ * @param {{corporateScope?:{organizationId:string,workspaceId:string|null}|null}} [options] */
+export function atlasT3ProjectResultLinks(project,{corporateScope=null}={}){
+ if(!project||!Array.isArray(project.items)||!Array.isArray(project.decisions))return [];
+ const byWork=atlasT3RecordedWorkLinks(project);
+ const targets=new Map((project.targets??[]).map(target=>[target.id,target]));
+ const decisions=new Map(project.decisions.map(d=>[d.id,d]));
+ const counts=new Map(),operationCounts=new Map();
+ for(const rows of byWork.values())for(const link of rows){
+  operationCounts.set(link.operationId,(operationCounts.get(link.operationId)??0)+1);
+ }
+ for(const finding of project.findings??[]){
+  if(typeof finding.reference!=="string"||!finding.reference.startsWith("atlas:decision:"))continue;
+  const key=JSON.stringify([finding.workId,finding.targetId,finding.reference]);
+  counts.set(key,(counts.get(key)??0)+1);
+ }
+ const out=[];
+ for(const work of project.items)for(const link of byWork.get(work.id)??[]){
+  if(!/^atlas:t3:[a-f0-9]{64}$/.test(link.operationId)||
+     !ID.test(link.decisionId??"")||operationCounts.get(link.operationId)!==1)continue;
+  const reference="atlas:decision:"+link.decisionId;
+  const decision=decisions.get(link.decisionId);
+  if(corporateResult(link.sourceKind)&&corporateScope!==null){
+   const row=decisionRecord(decision);
+   if(!row||row.organizationId!==corporateScope.organizationId||
+      row.workspaceId!==corporateScope.workspaceId)continue;
+  }
+  const targetLinks=(work.targetIds??[]).filter(id=>targets.has(id)).map(id=>({
+   id,title:targets.get(id).title,
+   observationCount:counts.get(JSON.stringify([work.id,id,reference]))??0
+  }));
+  out.push({...link,workId:work.id,workTitle:work.title,reference,targetLinks,
+   selectedText:atlasT3PortableResultText(decision?.text)});
+ }
+ return out;
 }
 async function hashOperation(ref,accepted){
  const input=JSON.stringify([ref.workspace_id,ref.object_id,ref.schema_id,
@@ -367,11 +531,14 @@ export function createAtlasT3NativeRecipient({
 export function createAtlasT3SignedFileRecipient({
  readSaved,commitSaved,inspectOriginalSignedFile,
  readVerifiedSignedArchive,verifyAtlasWrite,isHostActive,
+ readSavedRevision=null,
 }={}){
  if([readSaved,commitSaved,inspectOriginalSignedFile,
    readVerifiedSignedArchive,verifyAtlasWrite,isHostActive]
      .some(fn=>typeof fn!=="function"))
   fail("ATLAS_T3_ORIGINAL_SIGNED_FILE_OWNER_REQUIRED");
+ if(readSavedRevision!==null&&typeof readSavedRevision!=="function")
+  fail("ATLAS_T3_ORIGINAL_HISTORY_PORT_INVALID");
  const recipientId="iwxa.atlas";
  const active=()=>{if(isHostActive()!==true)
   fail("ATLAS_T3_SIGNED_FILE_HOST_DISPOSED");};
@@ -390,10 +557,10 @@ export function createAtlasT3SignedFileRecipient({
      row.originalManifestVerified!==true||row.recipientGrantVerified!==true||
      row.originalKernelEventVerified!==false||
      row.disclosureScope!=="ORIGINAL_RESULT_ONLY"||
-     row.portableSelectedSummary!==true||
-     !/^agent:t3:atlas:[a-f0-9]{64}$/.test(row.operationId??""))
+     row.portableSelectedSummary!==true)
    fail("ATLAS_T3_ORIGINAL_SIGNED_FILE_VERIFICATION_REQUIRED");
   const ref=objectRef(row.sourceObjectRef),work=workRef(row.workRef);
+  const source=signedSource(row,ref,row.operationId);
   const portable=portableSummary(row);
   if(!portable)fail("ATLAS_T3_ORIGINAL_SIGNED_FILE_CONTENT_REQUIRED");
   await verifySummaryDigest(portable);active();
@@ -405,12 +572,13 @@ export function createAtlasT3SignedFileRecipient({
   };
   const originalProofKeyId=id(row.proofKeyId,"ATLAS_T3_SIGNED_KEY_REQUIRED");
   const op=await hashOperation(ref,accepted);active();
-  return {ref,accepted,op,portable,
+  return {ref,accepted,op,portable,source,
    sourceOperationId:row.operationId,originalProofKeyId};
  }
  const identical=(a,b)=>a.op===b.op&&
   a.sourceOperationId===b.sourceOperationId&&
   a.originalProofKeyId===b.originalProofKeyId&&
+  sameSignedSource(a.source,b.source)&&
   a.portable.selectedAcceptedSummary===b.portable.selectedAcceptedSummary&&
   a.portable.selectedSummarySha256===b.portable.selectedSummarySha256;
  async function inspectOriginal(archive){
@@ -471,6 +639,7 @@ export function createAtlasT3SignedFileRecipient({
   if(row.operationId!==confirmed.op||
     row.sourceOperationId!==confirmed.sourceOperationId||
     row.originalProofKeyId!==confirmed.originalProofKeyId||
+    !sameSignedSource(signedSource(row,row.sourceObjectRef,row.sourceOperationId),confirmed.source)||
     !sameRef(row.sourceObjectRef,confirmed.ref)||
     row.projectId!==w.projectId||row.workId!==w.workId||
     String(row.sourceRevision)!==w.revision||
@@ -482,6 +651,7 @@ export function createAtlasT3SignedFileRecipient({
     row.selectedAcceptedSummary!==confirmed.portable.selectedAcceptedSummary||
     row.selectedSummarySha256!==confirmed.portable.selectedSummarySha256||
     row.originalKernelEventVerified!==false||
+    !saved.snapshot.projects.find(p=>p.id===w.projectId)?.items.some(item=>item.id===w.workId)||
     !(saved.snapshot.revision>Number(w.revision)))
    fail("ATLAS_T3_SIGNED_FILE_PERSISTED_PROOF_CHANGED");
   await permitted(confirmed,"atlas.work.result.readback");
@@ -497,31 +667,72 @@ export function createAtlasT3SignedFileRecipient({
    resultRef:"atlas:decision:"+entry.decisionId,
    originalKernelEventVerified:false};
  }
+ // Accept corporate evidence for a historical issued WorkRef only through
+ // the original retained U05 edition, tied to the exact current generation.
+ // Older embedded/Agent routes keep their existing exact-edition behavior.
+ async function reviewedWorkEdition(saved,state){
+  const w=state.accepted.work,current=saved.snapshot;
+  const project=current.projects.find(p=>p.id===w.projectId);
+  if(!project?.items.some(item=>item.id===w.workId))
+   deny("ATLAS_T3_WORK_NOT_FOUND");
+  const historyEnabled=corporateResult(state.source.sourceKind)&&
+   typeof readSavedRevision==="function";
+  if(current.revision<Number(w.revision)||
+     (!historyEnabled&&String(current.revision)!==w.revision))
+   deny("ATLAS_T3_SOURCE_REVISION_CHANGED");
+  if(!historyEnabled)return {};
+  let issued=current;
+  if(String(current.revision)!==w.revision){
+   let original;
+   try{
+    original=await readSavedRevision({
+     expectedGeneration:saved.generation,revision:Number(w.revision)
+    });
+   }catch(error){
+    const code=String(error?.code??error?.message??error);
+    if(code.includes("ATLAS_HISTORY_HEAD_CHANGED"))
+     deny("ATLAS_T3_REVIEWED_PLAN_CHANGED");
+    throw error;
+   }
+   active();
+   if(original===null)deny("ATLAS_T3_SOURCE_EDITION_UNAVAILABLE");
+   if(!original||typeof original.generation!=="string"||!original.generation||
+      original.generation==="none"||original.generation===saved.generation||
+      original.needsConfirmation!==false||original.restoredFromBackup!==false)
+    fail("ATLAS_T3_SOURCE_EDITION_INVALID");
+   issued=original.snapshot;validate(issued);
+   if(String(issued.revision)!==w.revision)
+    fail("ATLAS_T3_SOURCE_EDITION_INVALID");
+  }
+  const issuedProject=issued.projects.find(p=>p.id===w.projectId);
+  const issuedWork=issuedProject?.items.find(item=>item.id===w.workId);
+  if(!issuedWork||issuedProject.createdAt!==project.createdAt)
+   deny("ATLAS_T3_SOURCE_WORK_NOT_FOUND");
+  return {reviewedGeneration:saved.generation,
+   currentRevision:String(current.revision),
+   issuedProjectName:issuedProject.name,issuedWorkTitle:issuedWork.title};
+ }
  async function inspectArchive({archive,recipientId:to}={}){
   if(to!==recipientId)deny("ATLAS_T3_RECIPIENT_MISMATCH");
   const state=await inspectOriginal(archive),saved=await load();
   const existing=find(saved.snapshot,state.op);
+  let edition={};
   if(existing)await verifyExisting(existing,saved,state);
   else{
-   const w=state.accepted.work;
-   if(String(saved.snapshot.revision)!==w.revision)
-    deny("ATLAS_T3_SOURCE_REVISION_CHANGED");
-   const project=saved.snapshot.projects.find(p=>p.id===w.projectId);
-   if(!project?.items.some(item=>item.id===w.workId))
-    deny("ATLAS_T3_WORK_NOT_FOUND");
+   edition=await reviewedWorkEdition(saved,state);
    await permitted(state,"atlas.work.result.preview");
   }
   // Preview MUST expose the exact original signed selected text for human
   // review; a digest alone cannot support meaningful recipient consent.
   return {status:"SIGNED_FILE_READY",recipientId,operationId:state.op,
-   workRef:state.accepted.work,
+   sourceKind:state.source.sourceKind,workRef:state.accepted.work,
    archiveSha256:state.accepted.archiveSha256,
    selectedAcceptedSummary:state.portable.selectedAcceptedSummary,
    selectedSummarySha256:state.portable.selectedSummarySha256,
-   originalKernelEventVerified:false,alreadyReceived:Boolean(existing)};
+   originalKernelEventVerified:false,alreadyReceived:Boolean(existing),...edition};
  }
  async function receiveArchive({archive,recipientId:to,operationId,
-   confirmed=false,archiveSha256,selectedSummarySha256}={}){
+   confirmed=false,archiveSha256,selectedSummarySha256,reviewedGeneration=null}={}){
   active();
   if(to!==recipientId)deny("ATLAS_T3_RECIPIENT_MISMATCH");
   if(confirmed!==true)deny("ATLAS_T3_SIGNED_FILE_HUMAN_REVIEW_REQUIRED");
@@ -539,16 +750,18 @@ export function createAtlasT3SignedFileRecipient({
    return; // Exactly one original native CAS; no resend after lost ACK.
   }
   const w=state.accepted.work;
-  if(String(before.snapshot.revision)!==w.revision)
-   deny("ATLAS_T3_SOURCE_REVISION_CHANGED");
-  const project=before.snapshot.projects.find(p=>p.id===w.projectId);
-  if(!project?.items.some(item=>item.id===w.workId))
-   deny("ATLAS_T3_WORK_NOT_FOUND");
+  // Consent must cover the exact head shown in the preview. A later plan
+  // save requires fresh review, never automatic replay or a stale write.
+  if(corporateResult(state.source.sourceKind)&&
+     typeof readSavedRevision==="function"&&reviewedGeneration!==before.generation)
+   deny("ATLAS_T3_REVIEWED_PLAN_CHANGED");
+  await reviewedWorkEdition(before,state);
   const record={
    schema:"T3_RESULT_LINK/1",operationId:state.op,
    signedFileMode:true,originalKernelEventVerified:false,
    sourceOperationId:state.sourceOperationId,
    originalProofKeyId:state.originalProofKeyId,
+   ...state.source,
    projectId:w.projectId,workId:w.workId,sourceRevision:w.revision,
    sourceObjectRef:state.ref,taskId:state.accepted.taskId,
    resultId:state.accepted.resultId,
@@ -593,6 +806,8 @@ export async function verifiedAtlasSignedFilePreview(row){
     !/^atlas:t3:[a-f0-9]{64}$/.test(row.operationId??"")||
     row.originalKernelEventVerified!==false||
     typeof row.alreadyReceived!=="boolean"||
+    (row.sourceKind!==undefined&&
+      !(row.sourceKind==="AGENT_ACCEPTED_RESULT"||corporateResult(row.sourceKind)))||
     !SHA.test(row.archiveSha256??""))
   fail("ATLAS_T3_SIGNED_PREVIEW_INVALID");
  const work=workRef(row.workRef),selected=portableSummary({
@@ -601,13 +816,28 @@ export async function verifiedAtlasSignedFilePreview(row){
   selectedSummarySha256:row.selectedSummarySha256
  });
  await verifySummaryDigest(selected);
+ const editionFields=["reviewedGeneration","currentRevision","issuedProjectName","issuedWorkTitle"];
+ let edition={};
+ if(editionFields.some(key=>Object.hasOwn(row,key))){
+  if(!corporateResult(row.sourceKind)||row.alreadyReceived||
+     !ID.test(row.reviewedGeneration??"")||
+     typeof row.currentRevision!=="string"||
+     !/^(0|[1-9][0-9]*)$/.test(row.currentRevision)||
+     !Number.isSafeInteger(Number(row.currentRevision))||
+     Number(row.currentRevision)<Number(work.revision)||
+     typeof row.issuedProjectName!=="string"||!row.issuedProjectName.trim()||
+     typeof row.issuedWorkTitle!=="string"||!row.issuedWorkTitle.trim())
+   fail("ATLAS_T3_SIGNED_PREVIEW_INVALID");
+  edition=Object.fromEntries(editionFields.map(key=>[key,row[key]]));
+ }
  return Object.freeze({
   status:"SIGNED_FILE_READY",recipientId:"iwxa.atlas",
   operationId:row.operationId,workRef:work,
+  sourceKind:row.sourceKind??"AGENT_ACCEPTED_RESULT",
   archiveSha256:row.archiveSha256,
   selectedAcceptedSummary:selected.selectedAcceptedSummary,
   selectedSummarySha256:selected.selectedSummarySha256,
-  originalKernelEventVerified:false,alreadyReceived:row.alreadyReceived
+  originalKernelEventVerified:false,alreadyReceived:row.alreadyReceived,...edition
  });
 }
 

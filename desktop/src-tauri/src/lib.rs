@@ -80,11 +80,14 @@ fn check_file_size(size: usize, label: &str) -> Result<(), String> {
 // The pinned IWXA Setup Core owns the user's selected data folder. Previous
 // NSIS installations have no Setup Core registry key and keep their own store.
 #[cfg(windows)]
-fn setup_core_data_root() -> Result<Option<PathBuf>, String> {
+fn atlas_setup_product_data_root(product:&str) -> Result<Option<PathBuf>, String> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
-    let key: Vec<u16> = "Software\\IWXA\\SetupCore\\Products\\iwxa.atlas\0".encode_utf16().collect();
+    if !matches!(product,"iwxa.atlas"|"iwxa.admin-center"){
+        return Err("ATLAS_SETUP_PRODUCT_NOT_SUPPORTED".into());
+    }
+    let key: Vec<u16> = format!("Software\\IWXA\\SetupCore\\Products\\{product}\0").encode_utf16().collect();
     let value: Vec<u16> = "DataLocation\0".encode_utf16().collect();
     let mut bytes = 0u32;
     let status = unsafe {
@@ -115,6 +118,11 @@ fn setup_core_data_root() -> Result<Option<PathBuf>, String> {
         return Err("Некорректный абсолютный путь данных IWXA Setup Core".into());
     }
     Ok(Some(root))
+}
+
+#[cfg(windows)]
+fn setup_core_data_root() -> Result<Option<PathBuf>, String> {
+    atlas_setup_product_data_root("iwxa.atlas")
 }
 
 fn path_for(app: &AppHandle) -> Result<PathBuf, String> {
@@ -364,14 +372,61 @@ fn backup_open(root:&Path)->Result<OpenResult,String>{
 // Unlike lock(), this does not create directories, lock files, a manifest,
 // project blocks or any second store. The shared file lock coordinates with
 // Atlas Desktop's exclusive writer lock on the very same existing file.
-fn read_root_readonly(root: &Path) -> Result<OpenResult, String> {
+fn lock_readonly(root: &Path) -> Result<File, String> {
     if !root.join("head.json").is_file() {
         return Err("ATLAS_PUBLIC_SOURCE_NOT_FOUND".into());
     }
     let lock_file = File::open(root.join("atlas.lock"))
         .map_err(|_| "ATLAS_PUBLIC_LOCK_NOT_FOUND".to_string())?;
     FileExt::lock_shared(&lock_file).map_err(|e| err("Блокировка чтения Atlas", e))?;
+    Ok(lock_file)
+}
+fn read_root_readonly(root: &Path) -> Result<OpenResult, String> {
+    let _guard=lock_readonly(root)?;
     load_root(root)
+}
+// Read the exact historical owner edition without restoring or rewriting it.
+// Both the observed head and archived manifest are checked under one existing
+// shared lock. A caller cannot select a path, and a damaged matching archive
+// is not replaced by a neighbouring revision.
+fn read_revision_readonly(root:&Path,expected_generation:&str,revision:u64)
+    ->Result<Option<OpenResult>,String>{
+    if revision>9_007_199_254_740_991 || Uuid::parse_str(expected_generation).is_err(){
+        return Err("ATLAS_HISTORY_REQUEST_INVALID".into());
+    }
+    let _guard=lock_readonly(root)?;
+    let head=load_root(root)?;
+    if head.needs_confirmation{return Err("ATLAS_PUBLIC_RECOVERY_REQUIRED".into());}
+    if head.generation!=expected_generation{return Err("ATLAS_HISTORY_HEAD_CHANGED".into());}
+    let current_revision=head.snapshot.get("revision").and_then(Value::as_u64)
+        .ok_or("ATLAS_HISTORY_HEAD_INVALID")?;
+    if revision==current_revision{return Ok(Some(head));}
+    if revision>current_revision{return Ok(None);}
+    let prefix=format!("{:020}-",revision);
+    let mut found=None;
+    for path in backup_candidates(root)? {
+        let Some(name)=path.file_name().and_then(|name|name.to_str()) else{continue};
+        if !name.starts_with(&prefix){continue;}
+        let manifest=read_manifest(&path)
+            .map_err(|_|"ATLAS_HISTORY_EDITION_DAMAGED".to_string())?;
+        if manifest.revision!=revision ||
+            name!=format!("{:020}-{}.json",manifest.revision,manifest.generation) {
+            return Err("ATLAS_HISTORY_EDITION_DAMAGED".into());
+        }
+        if found.is_some(){return Err("ATLAS_HISTORY_EDITION_AMBIGUOUS".into());}
+        let snapshot=decode(root,&manifest)
+            .map_err(|_|"ATLAS_HISTORY_EDITION_DAMAGED".to_string())?;
+        found=Some(OpenResult{generation:manifest.generation,snapshot,
+            restored_from_backup:false,needs_confirmation:false});
+    }
+    Ok(found)
+}
+// The standalone signed Result recipient uses the same original read-only
+// U05 history reader. No caller-provided file path and no restore.
+#[tauri::command]
+fn atlas_read_revision(app:AppHandle,expected_generation:String,revision:u64)
+    ->Result<Option<OpenResult>,String>{
+    read_revision_readonly(&path_for(&app)?,&expected_generation,revision)
 }
 fn load_root(root:&Path)->Result<OpenResult,String>{
     match current(root) {
@@ -477,10 +532,18 @@ fn atlas_export_json(app:AppHandle, expected_generation:String)->Result<String,S
 fn atlas_export_iwxa(
     app: AppHandle, expected_generation: String, archive_base64: String
 )->Result<Option<String>,String>{
+    export_iwxa_from_root(&app,&path_for(&app)?,&expected_generation,&archive_base64)
+}
+// The same owner implementation also exports a Center-owned preparation
+// root. The caller resolves its own native scope; the picker and generation
+// check remain here. No caller can change the Atlas plan through export.
+fn export_iwxa_from_root(
+    app:&AppHandle,root:&Path,expected_generation:&str,archive_base64:&str
+)->Result<Option<String>,String>{
     if archive_base64.len() > (MAX_IWXA_BYTES / 3 + 1) * 4 + 4 {
         return Err("Архив IWXA слишком большой (максимум 32 МБ)".into());
     }
-    let bytes=BASE64.decode(&archive_base64).map_err(|_|"Некорректные данные архива IWXA")?;
+    let bytes=BASE64.decode(archive_base64).map_err(|_|"Некорректные данные архива IWXA")?;
     if bytes.len() < 22 || bytes.len() > MAX_IWXA_BYTES || !bytes.starts_with(b"PK\x03\x04") {
         return Err("Некорректный контейнер IWXA".into());
     }
@@ -494,14 +557,13 @@ fn atlas_export_iwxa(
     if selected.extension().and_then(|x|x.to_str()).map(|x|x.to_ascii_lowercase())
       !=Some("iwxa".into()) {return Err("Разрешён только файл .iwxa".into());}
     // The picker may stay open while another window saves a newer generation.
-    let root=path_for(&app)?;
     {
-        let _guard=lock(&root)?;
-        let head=current(&root)?.ok_or("Сначала сохраните портфель")?;
+        let _guard=lock(root)?;
+        let head=current(root)?.ok_or("Сначала сохраните портфель")?;
         if head.generation!=expected_generation{
             return Err("Портфель на диске изменился. Экспорт отменён.".into());
         }
-        decode(&root,&head)?;
+        decode(root,&head)?;
     }
     write_export_atomic(&selected,&bytes)?;
     Ok(Some(format!("Архив IWXA сохранён: {}",selected.display())))
@@ -874,6 +936,28 @@ mod persistence_tests{
         assert_eq!(undone.snapshot["projects"][0]["name"],"After import");
         assert_eq!(load_root(&root.0).unwrap().generation,undone.generation);
     }
+    #[test]fn exact_history_read_is_non_mutating_and_bound_to_current_head(){
+        let root=scratch();
+        let first=commit_root(&root.0,"none",snapshot(1,&["Before"])).unwrap();
+        let second=commit_root(&root.0,&first.generation,snapshot(3,&["After"])).unwrap();
+        let head_path=root.0.join("head.json");
+        let before=fs::read(&head_path).unwrap();
+        let archive=backup_candidates(&root.0).unwrap().into_iter()
+            .find(|p|p.to_string_lossy().contains(&first.generation)).unwrap();
+        let archive_before=fs::read(&archive).unwrap();
+        let original=read_revision_readonly(&root.0,&second.generation,1).unwrap().unwrap();
+        assert_eq!(original.generation,first.generation);
+        assert_eq!(original.snapshot["projects"][0]["name"],"Before");
+        assert_eq!(read_revision_readonly(&root.0,&second.generation,3).unwrap().unwrap().generation,second.generation);
+        assert!(read_revision_readonly(&root.0,&second.generation,2).unwrap().is_none());
+        assert!(read_revision_readonly(&root.0,&second.generation,4).unwrap().is_none());
+        assert_eq!(read_revision_readonly(&root.0,&first.generation,1).err().unwrap(),"ATLAS_HISTORY_HEAD_CHANGED");
+        assert_eq!(fs::read(&head_path).unwrap(),before);
+        assert_eq!(fs::read(&archive).unwrap(),archive_before);
+        fs::write(&archive,b"corrupt").unwrap();
+        assert_eq!(read_revision_readonly(&root.0,&second.generation,1).err().unwrap(),"ATLAS_HISTORY_EDITION_DAMAGED");
+        assert_eq!(fs::read(&head_path).unwrap(),before);
+    }
     #[test]fn damaged_archive_cannot_replace_healthy_portfolio(){
         let root=scratch();
         let first=commit_root(&root.0,"none",snapshot(1,&["Keep"])).unwrap();
@@ -1006,13 +1090,470 @@ mod persistence_tests{
         assert_eq!(fs::read(root.0.join("head.json")).unwrap(),b"{broken");
     }
 }
+// Optional local launch argument for the existing WorkRef. It carries no
+// grant and never changes the native Store. Atlas validates its own saved
+// snapshot before navigating. Older consumers may simply launch the GUI.
+fn launch_work_ref(args:&[String])->Result<Option<Value>,String>{
+    if args.first().map(String::as_str)!=Some("--iwxa-open-work"){
+        return Ok(None);
+    }
+    let valid_id=|s:&str| !s.is_empty()&&s.len()<=256&&!s.chars().any(char::is_control);
+    if args.len()!=4 || !valid_id(&args[1]) || !valid_id(&args[2]){
+        return Err("ATLAS_WORK_REFERENCE_INVALID".into());
+    }
+    let revision=&args[3];
+    if revision.is_empty()||!revision.bytes().all(|b|b.is_ascii_digit())||
+        (revision.len()>1&&revision.starts_with('0'))||
+        !revision.parse::<u64>().is_ok_and(|n|n<=9_007_199_254_740_991){
+        return Err("ATLAS_WORK_REFERENCE_INVALID".into());
+    }
+    Ok(Some(serde_json::json!({"projectId":args[1],"workId":args[2],"revision":revision})))
+}
+#[tauri::command]
+fn atlas_launch_work_ref()->Result<Option<Value>,String>{
+    let args=std::env::args_os().skip(1).map(|arg|arg.into_string()
+        .map_err(|_|"ATLAS_WORK_REFERENCE_INVALID".to_string()))
+        .collect::<Result<Vec<_>,_>>()?;
+    if args.first().map(String::as_str)==Some("--iwxa-open-result"){
+        if args.len()!=3{return Err("ATLAS_RESULT_HANDOFF_INVALID".into());}
+        return Ok(Some(result_handoff_ref(&args[1],&args[2])?));
+    }
+    launch_work_ref(&args)
+}
+// A direct handoff uses a transient copy of the SAME original signed
+// .iwxa carrier, not a new Result transport, data model or write authority.
+// Neither a filesystem path nor Result content enters the window message.
+fn result_handoff_ref(handoff_id:&str,archive_sha256:&str)->Result<Value,String>{
+    if !Uuid::parse_str(handoff_id).is_ok_and(|id|id.to_string()==handoff_id)||
+       archive_sha256.len()!=64||!archive_sha256.bytes().all(|b|
+         b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
+        return Err("ATLAS_RESULT_HANDOFF_INVALID".into());
+    }
+    Ok(serde_json::json!({"handoffId":handoff_id,"archiveSha256":archive_sha256}))
+}
+// A local Windows navigation request carries ONLY an existing WorkRef.
+// It is not a permission, project write, Exchange carrier or network service.
+// The same original saved-head check is used for CLI, pasted and window links.
+fn parse_window_work_ref(bytes:&[u8])->Result<Value,String>{
+    if bytes.is_empty()||bytes.len()>2048{return Err("ATLAS_WORK_REFERENCE_INVALID".into());}
+    let raw:Value=serde_json::from_slice(bytes).map_err(|_|"ATLAS_WORK_REFERENCE_INVALID")?;
+    let obj=raw.as_object().ok_or("ATLAS_WORK_REFERENCE_INVALID")?;
+    if obj.len()!=3{return Err("ATLAS_WORK_REFERENCE_INVALID".into());}
+    let args=vec!["--iwxa-open-work".to_string(),
+        obj.get("projectId").and_then(Value::as_str).ok_or("ATLAS_WORK_REFERENCE_INVALID")?.into(),
+        obj.get("workId").and_then(Value::as_str).ok_or("ATLAS_WORK_REFERENCE_INVALID")?.into(),
+        obj.get("revision").and_then(Value::as_str).ok_or("ATLAS_WORK_REFERENCE_INVALID")?.into()];
+    launch_work_ref(&args)?.ok_or("ATLAS_WORK_REFERENCE_INVALID".into())
+}
+fn parse_window_navigation_ref(bytes:&[u8])->Result<Value,String>{
+    if bytes.is_empty()||bytes.len()>2048{return Err("ATLAS_WORK_REFERENCE_INVALID".into());}
+    let raw:Value=serde_json::from_slice(bytes).map_err(|_|"ATLAS_WORK_REFERENCE_INVALID")?;
+    if let Some(obj)=raw.as_object(){
+        if obj.len()==2&&obj.contains_key("handoffId")&&obj.contains_key("archiveSha256"){
+            return result_handoff_ref(raw["handoffId"].as_str().ok_or("ATLAS_RESULT_HANDOFF_INVALID")?,
+                raw["archiveSha256"].as_str().ok_or("ATLAS_RESULT_HANDOFF_INVALID")?);
+        }
+    }
+    parse_window_work_ref(bytes)
+}
+
+#[cfg(windows)]
+mod work_navigation_windows {
+    use super::{parse_window_navigation_ref,Value};
+    use std::{ffi::c_void,sync::Mutex};
+    use tauri::{AppHandle,Emitter};
+
+    const WM_COPYDATA:u32=0x004a;
+    const WM_NCDESTROY:u32=0x0082;
+    // Property means this window implements the navigation operation, NOT
+    // that a particular product release is required.
+    const PROPERTY:&str="IWXA.Atlas.NavigateWork";
+    const DATA_KIND:usize=0x49575841;
+    const SUBCLASS:usize=0x41544c53;
+    static PENDING:Mutex<Option<Value>>=Mutex::new(None);
+
+    #[repr(C)]
+    struct CopyData {kind:usize,len:u32,data:*mut c_void}
+    type SubclassProc=unsafe extern "system" fn(isize,u32,usize,isize,usize,usize)->isize;
+    #[link(name="comctl32")]
+    unsafe extern "system" {
+        fn SetWindowSubclass(hwnd:isize,proc:Option<SubclassProc>,id:usize,reference:usize)->i32;
+        fn RemoveWindowSubclass(hwnd:isize,proc:Option<SubclassProc>,id:usize)->i32;
+        fn DefSubclassProc(hwnd:isize,msg:u32,w:usize,l:isize)->isize;
+    }
+    #[link(name="user32")]
+    unsafe extern "system" {
+        fn SetPropW(hwnd:isize,name:*const u16,value:isize)->i32;
+        fn GetPropW(hwnd:isize,name:*const u16)->isize;
+        fn RemovePropW(hwnd:isize,name:*const u16)->isize;
+        fn GetWindowThreadProcessId(hwnd:isize,pid:*mut u32)->u32;
+        fn SendMessageTimeoutW(hwnd:isize,msg:u32,w:usize,l:isize,
+            flags:u32,timeout:u32,result:*mut usize)->isize;
+    }
+    fn property()->Vec<u16>{PROPERTY.encode_utf16().chain(Some(0)).collect()}
+    unsafe extern "system" fn receive(hwnd:isize,msg:u32,w:usize,l:isize,
+        _id:usize,reference:usize)->isize{
+        if msg==WM_COPYDATA&&l!=0{
+            // Windows owns the COPYDATA buffer for the lifetime of this
+            // synchronous message. Never keep its pointer after returning.
+            let data=&*(l as *const CopyData);
+            if data.kind==DATA_KIND {
+                if data.data.is_null()||data.len==0||data.len>2048{return 0;}
+                let bytes=std::slice::from_raw_parts(data.data.cast::<u8>(),data.len as usize);
+                let Ok(work)=parse_window_navigation_ref(bytes) else{return 0};
+                let Ok(mut pending)=PENDING.lock() else{return 0};
+                if pending.is_some(){return 0;}
+                *pending=Some(work);
+                drop(pending);
+                let app=&*(reference as *const AppHandle);
+                // The React listener only asks native for the queued WorkRef.
+                // A listener not yet mounted also drains it on startup.
+                let _=app.emit("atlas-work-reference-available",());
+                return 1;
+            }
+        }
+        if msg==WM_NCDESTROY {
+            RemovePropW(hwnd,property().as_ptr());
+            RemoveWindowSubclass(hwnd,Some(receive),SUBCLASS);
+            if let Ok(mut pending)=PENDING.lock(){*pending=None;}
+            drop(Box::from_raw(reference as *mut AppHandle));
+        }
+        DefSubclassProc(hwnd,msg,w,l)
+    }
+    pub(super) fn install(hwnd:isize,app:AppHandle)->Result<(),String>{
+        let reference=Box::into_raw(Box::new(app));
+        unsafe {
+            if SetWindowSubclass(hwnd,Some(receive),SUBCLASS,reference as usize)==0 {
+                drop(Box::from_raw(reference));
+                return Err("ATLAS_WORK_NAVIGATION_WINDOW_UNAVAILABLE".into());
+            }
+            if SetPropW(hwnd,property().as_ptr(),1)==0 {
+                RemoveWindowSubclass(hwnd,Some(receive),SUBCLASS);
+                drop(Box::from_raw(reference));
+                return Err("ATLAS_WORK_NAVIGATION_WINDOW_UNAVAILABLE".into());
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn take()->Result<Option<Value>,String>{
+        Ok(PENDING.lock().map_err(|_|"ATLAS_WORK_NAVIGATION_UNAVAILABLE")?.take())
+    }
+    // The caller supplies only a window and PID already verified by U04.
+    // Recheck the OS window owner and the capability immediately before
+    // sending. No app version allowlist and no arbitrary HWND from React.
+    pub(crate) fn send(hwnd:isize,pid:u32,work:&Value)->&'static str{
+        let Ok(bytes)=serde_json::to_vec(work) else{return "REQUEST_INVALID"};
+        if parse_window_navigation_ref(&bytes).is_err(){return "REQUEST_INVALID";}
+        let mut actual=0u32;
+        unsafe {
+            if GetWindowThreadProcessId(hwnd,&mut actual)==0||actual!=pid{
+                return "WINDOW_NOT_FOUND";
+            }
+            if GetPropW(hwnd,property().as_ptr())!=1{return "NOT_SUPPORTED";}
+            let payload=CopyData{kind:DATA_KIND,len:bytes.len() as u32,
+                data:bytes.as_ptr() as *mut c_void};
+            let mut result=0usize;
+            let delivered=SendMessageTimeoutW(hwnd,WM_COPYDATA,0,
+                (&payload as *const CopyData) as isize,0x0002|0x0020,1000,&mut result);
+            if delivered==0{return "REQUEST_UNCONFIRMED";}
+            if result!=1{return "REQUEST_NOT_QUEUED";}
+        }
+        "REQUEST_QUEUED"
+    }
+}
+#[tauri::command]
+fn atlas_take_work_ref()->Result<Option<Value>,String>{
+    #[cfg(windows)]
+    {work_navigation_windows::take()}
+    #[cfg(not(windows))]
+    {Ok(None)}
+}
+#[cfg(test)]
+mod launch_work_tests {
+    use super::*;
+    #[test]
+    fn window_reference_contains_only_exact_navigation_fields(){
+        let input=serde_json::json!({"projectId":"p","workId":"w","revision":"42"});
+        assert_eq!(parse_window_work_ref(&serde_json::to_vec(&input).unwrap()).unwrap(),input);
+        for invalid in [
+            serde_json::json!({"projectId":"p","workId":"w","revision":42}),
+            serde_json::json!({"projectId":"p","workId":"w","revision":"042"}),
+            serde_json::json!({"projectId":"p","workId":"w","revision":"42","action":"save"}),
+            serde_json::json!({"projectId":"p","workId":"w\n","revision":"42"}),
+            serde_json::json!({"projectId":"p","revision":"42"})
+        ]{
+            assert!(parse_window_work_ref(&serde_json::to_vec(&invalid).unwrap()).is_err());
+        }
+        assert!(parse_window_work_ref(&vec![b'a';2049]).is_err());
+    }
+    #[test]
+    fn startup_work_arguments_are_exact_and_optional(){
+        let args=|values:&[&str]|values.iter().map(|s|s.to_string()).collect::<Vec<_>>();
+        assert_eq!(launch_work_ref(&[]).unwrap(),None);
+        assert_eq!(launch_work_ref(&args(&["--other"])).unwrap(),None);
+        let result=launch_work_ref(&args(&["--iwxa-open-work","p","w","42"])).unwrap().unwrap();
+        assert_eq!(result,serde_json::json!({"projectId":"p","workId":"w","revision":"42"}));
+        for bad in [args(&["--iwxa-open-work","p","w","042"]),
+            args(&["--iwxa-open-work","p","w","9007199254740992"]),
+            args(&["--iwxa-open-work","p","w","42","extra"]),
+            args(&["--iwxa-open-work","p"])]{
+            assert!(launch_work_ref(&bad).is_err());
+        }
+    }
+}
+// Only the original bundled T3 Consumer validates a signed .iwxa Result.
+// A standard public Atlas installation remains fully functional without it.
+// No access engine, signer or new project storage is implemented in Rust.
+#[cfg(windows)]
+fn atlas_t3_original_consumer(app:&AppHandle)->Result<PathBuf,String>{
+    let expected=option_env!("IWXA_T3_CONSUMER_SHA256")
+        .ok_or("ATLAS_T3_ORIGINAL_COMPONENT_NOT_BUNDLED")?;
+    if expected.len()!=64||!expected.bytes().all(|b|b.is_ascii_digit()||
+        (b'a'..=b'f').contains(&b)){
+        return Err("ATLAS_T3_ORIGINAL_COMPONENT_PIN_INVALID".into());
+    }
+    let file=app.path().resource_dir()
+        .map_err(|_|"ATLAS_T3_RESOURCE_ROOT_UNAVAILABLE")?
+        .join("t3").join("iwxa-t3-product-consumer.exe");
+    let meta=fs::symlink_metadata(&file)
+        .map_err(|_|"ATLAS_T3_ORIGINAL_COMPONENT_NOT_BUNDLED")?;
+    if !meta.is_file()||meta.file_type().is_symlink(){
+        return Err("ATLAS_T3_ORIGINAL_COMPONENT_INVALID".into());
+    }
+    let mut stream=File::open(&file).map_err(|_|"ATLAS_T3_ORIGINAL_COMPONENT_UNREADABLE")?;
+    let mut digest=Sha256::new();
+    let mut buf=[0_u8;64*1024];
+    loop{
+        let size=stream.read(&mut buf).map_err(|_|"ATLAS_T3_ORIGINAL_COMPONENT_UNREADABLE")?;
+        if size==0{break;}
+        digest.update(&buf[..size]);
+    }
+    if format!("{:x}",digest.finalize())!=expected{
+        return Err("ATLAS_T3_ORIGINAL_COMPONENT_MISMATCH".into());
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn atlas_t3_local_roots(app:&AppHandle)->Result<(PathBuf,PathBuf),String>{
+    let store=path_for(app)?;
+    let recipient=store.parent().ok_or("ATLAS_T3_DATA_ROOT_UNAVAILABLE")?.join("t3-atlas");
+    // Setup Core may place either product's data outside LocalAppData.
+    // Only the installed original product location, never a UI path.
+    let center=if let Some(root)=atlas_setup_product_data_root("iwxa.admin-center")?{
+        root
+    }else{
+        let original=app.path().app_local_data_dir()
+            .map_err(|_|"ATLAS_T3_DATA_ROOT_UNAVAILABLE")?;
+        if original.file_name().and_then(|n|n.to_str())!=Some("ru.iwxa.atlas"){
+            return Err("ATLAS_T3_DATA_SCOPE_INVALID".into());
+        }
+        original.parent().ok_or("ATLAS_T3_DATA_ROOT_UNAVAILABLE")?.join("ru.iwxa.admin-center")
+    };
+    Ok((recipient,center.join("t3-admin").join("organizations")))
+}
+
+#[cfg(windows)]
+fn atlas_t3_consumer_call(app:&AppHandle,action:&str,file:Option<&str>)->Result<Value,String>{
+    use std::{process::{Command,Stdio},os::windows::process::CommandExt,
+        thread,time::{Duration,Instant}};
+    if !matches!(action,"atlas-capabilities"|"atlas-inspect"|"atlas-readback"){
+        return Err("ATLAS_T3_ORIGINAL_OPERATION_UNSUPPORTED".into());
+    }
+    let binary=atlas_t3_original_consumer(app)?;
+    let (root,center)=atlas_t3_local_roots(app)?;
+    let mut command=Command::new(binary);
+    command.arg(action).arg(root).arg(center);
+    if let Some(path)=file{command.arg(path);}
+    let mut child=command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .creation_flags(0x08000000).spawn().map_err(|_|"ATLAS_T3_ORIGINAL_COMPONENT_START_FAILED")?;
+    let stdout=child.stdout.take().ok_or("ATLAS_T3_ORIGINAL_OUTPUT_UNAVAILABLE")?;
+    let stderr=child.stderr.take().ok_or("ATLAS_T3_ORIGINAL_OUTPUT_UNAVAILABLE")?;
+    let drain=|mut source:Box<dyn Read+Send>|->Result<Vec<u8>,String>{
+        let mut result=Vec::new();let mut buf=[0_u8;8192];let mut overflow=false;
+        loop{
+            let n=source.read(&mut buf).map_err(|_|"ATLAS_T3_ORIGINAL_OUTPUT_INVALID")?;
+            if n==0{break;}
+            if result.len()+n<=512*1024&&!overflow{result.extend_from_slice(&buf[..n]);}
+            else{overflow=true;}
+        }
+        if overflow{return Err("ATLAS_T3_ORIGINAL_OUTPUT_TOO_LARGE".into());}
+        Ok(result)
+    };
+    let out=thread::spawn(move||drain(Box::new(stdout)));
+    let errors=thread::spawn(move||drain(Box::new(stderr)));
+    let start=Instant::now();
+    let status=loop{
+        match child.try_wait(){
+            Ok(Some(status))=>break Ok(status),
+            Ok(None) if start.elapsed()<Duration::from_secs(90)=>thread::sleep(Duration::from_millis(25)),
+            _=>{
+                let _=child.kill();let _=child.wait();
+                break Err("ATLAS_T3_ORIGINAL_COMPONENT_TIMEOUT");
+            }
+        }
+    };
+    let out=out.join().map_err(|_|"ATLAS_T3_ORIGINAL_OUTPUT_INVALID")??;
+    let errors=errors.join().map_err(|_|"ATLAS_T3_ORIGINAL_OUTPUT_INVALID")??;
+    if !status?.success(){
+        let raw=String::from_utf8_lossy(&errors);
+        let code=raw.lines().next().unwrap_or("").trim();
+        if code.starts_with("T3_ATLAS_")&&code.len()<=150&&
+           code.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit()||b==b'_'){
+            return Err(code.to_owned());
+        }
+        return Err("ATLAS_T3_ORIGINAL_COMPONENT_REFUSED".into());
+    }
+    let value:Value=serde_json::from_slice(&out).map_err(|_|"ATLAS_T3_ORIGINAL_OUTPUT_INVALID")?;
+    if value["schema"]!="IWXA_T3_ATLAS_NATIVE_RECIPIENT/1"||value["recipientId"]!="iwxa.atlas"{
+        return Err("ATLAS_T3_ORIGINAL_RECEIPT_INVALID".into());
+    }
+    if action=="atlas-capabilities"{
+        if value["status"]!="ORIGINAL_COMPONENT_AVAILABLE"||value["sameWindowsAccount"]!=true{
+            return Err("ATLAS_T3_ORIGINAL_CAPABILITY_INVALID".into());
+        }
+        return Ok(value);
+    }
+    let row=&value["result"];
+    if row["status"]!="ORIGINAL_SIGNED_SELECTED_RESULT_VERIFIED"||
+       row["recipientId"]!="iwxa.atlas"||
+       !matches!(row["sourceKind"].as_str(),Some("ADMIN_APPLIED_RESULT"|"ADMIN_WORKSPACE_RESULT"))||
+       row["signatureVerified"]!=true||row["archiveBytesVerified"]!=true||
+       row["originalManifestVerified"]!=true||row["recipientGrantVerified"]!=true||
+       row["originalKernelEventVerified"]!=false{
+        return Err("ATLAS_T3_ORIGINAL_RECEIPT_INVALID".into());
+    }
+    Ok(row.clone())
+}
+
+// Read only the explicit local handoff selected by the user. The file is
+// resolved relative to the original Setup Core data location, not from
+// WebView-supplied paths. All signature/authority checks still occur in
+// the unchanged installed T3 Consumer and ordinary Atlas preview.
+#[tauri::command]
+async fn atlas_read_local_signed_result(app:AppHandle,handoff_id:String,archive_sha256:String)->Result<String,String>{
+    result_handoff_ref(&handoff_id,&archive_sha256)?;
+    #[cfg(windows)]
+    {
+        return tauri::async_runtime::spawn_blocking(move||{
+            let (_,organizations)=atlas_t3_local_roots(&app)?;
+            let root=organizations.parent().and_then(Path::parent)
+                .ok_or("ATLAS_T3_DATA_ROOT_UNAVAILABLE")?.join("atlas-handoff");
+            let path=root.join(format!("{}.iwxa",handoff_id));
+            let meta=fs::symlink_metadata(&path).map_err(|_|"ATLAS_RESULT_HANDOFF_UNAVAILABLE")?;
+            if !meta.is_file()||meta.file_type().is_symlink()||
+               meta.len()<22||meta.len()>MAX_IWXA_BYTES as u64{
+                return Err("ATLAS_RESULT_HANDOFF_INVALID".into());
+            }
+            let mut bytes=Vec::with_capacity(meta.len() as usize);
+            File::open(&path).map_err(|_|"ATLAS_RESULT_HANDOFF_UNAVAILABLE")?
+                .take(MAX_IWXA_BYTES as u64+1).read_to_end(&mut bytes)
+                .map_err(|_|"ATLAS_RESULT_HANDOFF_UNAVAILABLE")?;
+            if bytes.len() as u64!=meta.len()||checksum(&bytes)!=archive_sha256{
+                return Err("ATLAS_RESULT_HANDOFF_CHANGED".into());
+            }
+            // Consume only the disposable transport copy. The original
+            // publication remains in T3 and can be explicitly reopened.
+            let _=fs::remove_file(&path);
+            Ok(BASE64.encode(bytes))
+        }).await.map_err(|_|"ATLAS_T3_NATIVE_WORKER_FAILED".to_owned())?;
+    }
+    #[cfg(not(windows))]
+    {let _=app;Err("ATLAS_T3_NATIVE_WINDOWS_REQUIRED".into())}
+}
+
+#[tauri::command]
+async fn atlas_t3_capabilities(app:AppHandle)->Result<Value,String>{
+    #[cfg(windows)]
+    {
+        return tauri::async_runtime::spawn_blocking(move||{
+            if option_env!("IWXA_T3_CONSUMER_SHA256").is_none(){
+                return Ok(serde_json::json!({"available":false}));
+            }
+            let proof=atlas_t3_consumer_call(&app,"atlas-capabilities",None)?;
+            Ok(serde_json::json!({"available":true,"recipientId":"iwxa.atlas",
+                "sameWindowsAccount":proof["sameWindowsAccount"]}))
+        }).await.map_err(|_|"ATLAS_T3_NATIVE_WORKER_FAILED".to_owned())?;
+    }
+    #[cfg(not(windows))]
+    { let _=app;Ok(serde_json::json!({"available":false})) }
+}
+#[tauri::command]
+async fn atlas_t3_inspect(app:AppHandle,archive_base64:String)->Result<Value,String>{
+    #[cfg(windows)]
+    {
+        return tauri::async_runtime::spawn_blocking(move||{
+            if archive_base64.len()>((MAX_IWXA_BYTES+2)/3)*4{
+                return Err("ATLAS_T3_SIGNED_FILE_TOO_LARGE".into());
+            }
+            let bytes=BASE64.decode(&archive_base64).map_err(|_|"ATLAS_T3_SIGNED_FILE_INVALID")?;
+            if bytes.len()<22||bytes.len()>MAX_IWXA_BYTES{
+                return Err("ATLAS_T3_SIGNED_FILE_INVALID".into());
+            }
+            // The native component must read the exact selected bytes. A
+            // fixed app-owned scratch file is removed even on a refusal.
+            let (root,_)=atlas_t3_local_roots(&app)?;
+            let scratch=root.join("temporary");
+            fs::create_dir_all(&scratch).map_err(|_|"ATLAS_T3_TEMPORARY_DIRECTORY_FAILED")?;
+            struct Scratch(PathBuf);
+            impl Drop for Scratch{fn drop(&mut self){let _=fs::remove_file(&self.0);}}
+            let selected=scratch.join(format!("{}.iwxa",Uuid::new_v4()));
+            let mut file=OpenOptions::new().create_new(true).write(true).open(&selected)
+                .map_err(|_|"ATLAS_T3_TEMPORARY_FILE_FAILED")?;
+            let path=Scratch(selected);
+            file.write_all(&bytes).and_then(|_|file.sync_all()).map_err(|_|"ATLAS_T3_TEMPORARY_FILE_FAILED")?;
+            drop(file);
+            let selected=path.0.to_str().ok_or("ATLAS_T3_TEMPORARY_FILE_PATH_INVALID")?;
+            let proof=atlas_t3_consumer_call(&app,"atlas-inspect",Some(selected))?;
+            if proof["archiveSha256"].as_str()!=Some(checksum(&bytes).as_str()){
+                return Err("ATLAS_T3_ORIGINAL_ARCHIVE_MISMATCH".into());
+            }
+            Ok(proof)
+        }).await.map_err(|_|"ATLAS_T3_NATIVE_WORKER_FAILED".to_owned())?;
+    }
+    #[cfg(not(windows))]
+    {let _=(app,archive_base64);Err("ATLAS_T3_NATIVE_WINDOWS_REQUIRED".into())}
+}
+#[tauri::command]
+async fn atlas_t3_readback(app:AppHandle,archive_sha256:String)->Result<Value,String>{
+    if archive_sha256.len()!=64||!archive_sha256.bytes().all(|b|
+        b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
+        return Err("ATLAS_T3_ORIGINAL_ARCHIVE_HASH_INVALID".into());
+    }
+    #[cfg(windows)]
+    {
+        return tauri::async_runtime::spawn_blocking(move||{
+            let proof=atlas_t3_consumer_call(&app,"atlas-readback",Some(&archive_sha256))?;
+            if proof["archiveSha256"].as_str()!=Some(archive_sha256.as_str()){
+                return Err("ATLAS_T3_ORIGINAL_ARCHIVE_MISMATCH".into());
+            }
+            Ok(proof)
+        }).await.map_err(|_|"ATLAS_T3_NATIVE_WORKER_FAILED".to_owned())?;
+    }
+    #[cfg(not(windows))]
+    {let _=app;Err("ATLAS_T3_NATIVE_WINDOWS_REQUIRED".into())}
+}
+
 pub fn run(){
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app|{
+            #[cfg(windows)]
+            if let Some(window)=app.get_webview_window("main"){
+                // Navigation support is optional. A failure does not prevent
+                // Atlas starting or using its existing manual WorkRef route.
+                if let Ok(hwnd)=window.hwnd(){
+                    let _=work_navigation_windows::install(hwnd.0 as isize,app.handle().clone());
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             atlas_open,atlas_commit,atlas_export_json,atlas_select_import,
             atlas_export_iwxa,atlas_select_iwxa,atlas_restore_previous,
-            atlas_list_history,atlas_restore_history
+            atlas_list_history,atlas_restore_history,atlas_launch_work_ref,atlas_take_work_ref,
+            atlas_read_revision,atlas_t3_capabilities,atlas_t3_inspect,atlas_t3_readback,
+            atlas_read_local_signed_result
         ])
         .run(tauri::generate_context!())
         .expect("IWXA Atlas desktop window could not be started");

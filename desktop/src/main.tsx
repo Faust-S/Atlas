@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import atlasPackage from "../package.json";
 import {invoke as nativeInvoke,isTauri} from "@tauri-apps/api/core";
 import {getCurrentWindow} from "@tauri-apps/api/window";
+import {listen} from "@tauri-apps/api/event";
 import {empty,deserialize,serialize,editItem,removeStage,removeItem,disconnect,
  upsertCalendarDraft,removeCalendarDraft,resolveCalendarDraftMissingWorkRefs,
  createWorkCalendar,reviseWorkCalendar,removeProject as dropProject} from "../../src/core.mjs";
@@ -52,18 +53,19 @@ import {planAmendmentKey} from "../../src/core.mjs";
 import {projectSourcePlanWorkContext,projectWorkTableSearch} from "../../src/project-organization.mjs";
 import {repoName} from "../../src/github-public.mjs";
 import {applyPublicProjectPreview} from "../../src/project-onboarding.mjs";
-import {prepareImportedSnapshot} from "./import-snapshot.mjs";
+import {prepareImportedSnapshot,prepareAddedSnapshot} from "./import-snapshot.mjs";
 import {buildIwxaPortfolio,readIwxaPortfolio,toBase64,fromBase64} from "./iwxa-portfolio.mjs";
 import {commitWithReadback,readSavedSnapshotForReference,readExternalAtlasUpdate} from "./native-save.mjs";
 import {projectHistoryRows} from "./history-view.mjs";
 import {sortWorkRows,firstSortedMatchingWorkId,deadlineFocusRows,filterWorkRowsByObservation} from "./work-sorting.mjs";
-import {createAtlasSavedRef} from "../../src/project-host-port.mjs";
+import {createAtlasSavedRef,resolveAtlasWorkNavigation} from "../../src/project-host-port.mjs";
 import {atlasT3DecisionSummary,atlasT3RecordedWorkLinks,
- atlasT3PortableResultText,verifiedAtlasSignedFilePreview}
+ atlasT3PortableResultText,atlasT3ProjectResultLinks,verifiedAtlasSignedFilePreview}
  from "../../src/atlas-t3-native-recipient.mjs";
 import {findConfirmedAtlasT3Decision} from "../../src/atlas-t3-confirmed-projection.mjs";
 import {invokeAtlasHost,type AtlasEmbeddedHost,
- type AtlasT3SignedFilePreview} from "./embedded-host";
+ type AtlasT3SignedFilePreview,type AtlasT3SignedFileRoute} from "./embedded-host";
+import {openStandaloneAtlasSignedFileRoute} from "./atlas-t3-standalone-recipient.mjs";
 
 // Show the same product version that was packaged in Tauri, without leaking
 // a previous release's branding into a development installation.
@@ -73,13 +75,15 @@ const workDurationLabel=(work:{estimateDays?:number;durationUnit?:string})=>
  String(work.estimateDays??1)+(work.durationUnit==="working_days"?" раб. дн.":" кал. дн.");
 type Atlas = any;
 type HistoryEntry = {generation:string;revision:number;projects:number};
-type ImportPreview = {snapshot:Atlas;originalRevision:number;expectedGeneration:string;startedWith:Atlas;summary:any;format:"json"|"iwxa"};
+type ImportPreview = {snapshot:Atlas;originalRevision:number;expectedGeneration:string;startedWith:Atlas;summary:any;format:"json"|"iwxa";
+ addition?:ReturnType<typeof prepareAddedSnapshot>|null;additionError?:string};
 type OpenResult = {generation:string;snapshot:Atlas;restoredFromBackup:boolean;needsConfirmation:boolean};
 type Field = {name:string;label:string;value?:string;required?:boolean;type:string;searchable?:boolean;options?:{value:string;label:string}[]};
 type Editor = {action:string;spec:{title:string;hint?:string;fields:Field[]};
  resourceProposal?:ReturnType<typeof prepareResourceEditorChoice>;
  sequenceProposal?:ReturnType<typeof prepareResourceSequenceChoice>};
 type SavedRefPreview = {label:string;json:string;revision:string;generation:string};
+type LocalResultHandoff={handoffId:string;archiveSha256:string};
 type Tab = "overview"|"work"|"board"|"timeline"|"graph"|"reality"|"changes"|"resources"|"history"|"sources";
 const tabs:{key:Tab;title:string}[]=[
  {key:"overview",title:"Обзор"},{key:"work",title:"Таблица"},{key:"board",title:"Доска"},
@@ -512,13 +516,18 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [signedFileDispatchAttempted,setSignedFileDispatchAttempted]=useState(false);
  const signedFileDispatchAttemptedRef=useRef(false);
  const [savedRefPreview,setSavedRefPreview]=useState<SavedRefPreview|null>(null);
+ const [workLinkText,setWorkLinkText]=useState("");
+ const launchWorkRequested=useRef(false);
+ const [localResultHandoffs,setLocalResultHandoffs]=useState<LocalResultHandoff[]>([]);
  const [t3AgentTask,setT3AgentTask]=useState<{projectId:string;workId:string;taskId:string}|null>(null);
  const savedRefOpenRef=useRef(false);savedRefOpenRef.current=savedRefPreview!==null;
  const savedVersionsOpenRef=useRef(false);savedVersionsOpenRef.current=savedVersions!==null;
  const pendingImportOpenRef=useRef(false);pendingImportOpenRef.current=pendingImport!==null;
  const signedResultOpenRef=useRef(false);signedResultOpenRef.current=signedResultPreview!==null;
- const signedFileOwnerAvailable=Boolean(host?.t3?.inspectSignedFile&&
-  host?.t3?.receiveSignedFile&&host?.t3?.readbackSignedFile);
+ const [standaloneSignedRoute,setStandaloneSignedRoute]=useState<AtlasT3SignedFileRoute|null>(null);
+ const signedRoute=host?.t3??standaloneSignedRoute;
+ const signedFileOwnerAvailable=Boolean(signedRoute?.inspectSignedFile&&
+  signedRoute?.receiveSignedFile&&signedRoute?.readbackSignedFile);
  const [resourceLimit,setResourceLimit]=useState(40);
  const [resourceComparisonId,setResourceComparisonId]=useState<string|null>(null);
  const [resourceResolutionId,setResourceResolutionId]=useState<string|null>(null);
@@ -556,6 +565,27 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    }:null;
   })():null;
  const t3WorkLinks=useMemo(()=>atlasT3RecordedWorkLinks(project),[project]);
+ const t3ProjectResults=useMemo(()=>atlasT3ProjectResultLinks(project),[project]);
+ const [t3ResultLimit,setT3ResultLimit]=useState(20);
+ const [t3ResultJump,setT3ResultJump]=useState<{projectId:string;decisionId:string}|null>(null);
+ const t3ResultCardRef=useRef<HTMLDetailsElement|null>(null);
+ useEffect(()=>setT3ResultLimit(20),[project?.id]);
+ // Open the exact confirmed native Decision in the existing Plan / Fact
+ // view. A historical receipt may be outside the first displayed page.
+ // No work status, dates or requirements are edited by this navigation.
+ useEffect(()=>{
+  if(!t3ResultJump||!ready||active!==t3ResultJump.projectId||tab!=="reality")return;
+  const index=t3ProjectResults.findIndex(link=>link.decisionId===t3ResultJump.decisionId);
+  if(index<0){setT3ResultJump(null);return;}
+  const required=t3ProjectResults.length-index;
+  if(required>t3ResultLimit){setT3ResultLimit(required);return;}
+  const card=t3ResultCardRef.current;
+  if(!card)return;
+  card.open=true;
+  card.scrollIntoView({block:"center",behavior:"auto"});
+  card.querySelector<HTMLElement>("summary")?.focus({preventScroll:true});
+  setT3ResultJump(null);
+ },[t3ResultJump,ready,active,tab,t3ProjectResults,t3ResultLimit]);
  const recentWork=recentWorkId?project?.items.find((item:any)=>item.id===recentWorkId):null;
  const recentStage=recentWork?.stageId?
   project?.stages.find((stage:any)=>stage.id===recentWork.stageId):null;
@@ -569,6 +599,18 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const dataSignature=useMemo(()=>snapshotText(data),[data]);
  const dirty=ready&&dataSignature!==saved.current;
  const persisted=generation!=="none";
+ useEffect(()=>{
+  if(embedded||!isTauri()||!ready||!persisted)return;
+  let mounted=true;
+  void openStandaloneAtlasSignedFileRoute({isActive:()=>mounted}).then(route=>{
+   if(mounted)setStandaloneSignedRoute(route as AtlasT3SignedFileRoute|null);
+  }).catch(error=>{
+   // The normal public product has no T3 component. A missing optional
+   // owner must not prevent Atlas starting or saving its ordinary projects.
+   if(mounted)setStandaloneSignedRoute(null);
+  });
+  return()=>{mounted=false;setStandaloneSignedRoute(null);};
+ },[embedded,ready,persisted]);
  const dirtyRef=useRef(false),busyRef=useRef(false),editorOpenRef=useRef(false);
  const editorDirtyRef=useRef(false);
  const inspectorEditorReturnRef=useRef(false);
@@ -969,7 +1011,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  // mounted by the trusted native Atlas composition. No signer or grant in UI.
  const inspectSignedResultFile=async(file:File|null)=>{
   if(!file)return;
-  const inspect=host?.t3?.inspectSignedFile;
+  const inspect=signedRoute?.inspectSignedFile;
   if(!signedFileOwnerAvailable||typeof inspect!=="function"){
    issue(Error("Оригинальный подписанный получатель T3 не подключён."));return;
   }
@@ -995,8 +1037,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     throw Error("Портфель изменился при выборе подписанного Result. Перечитайте сохранённую редакцию.");
    const p=started.projects.find((item:any)=>item.id===preview.workRef.projectId);
    if(!p||!p.items.some((item:any)=>item.id===preview.workRef.workId)||
-      (!preview.alreadyReceived&&String(started.revision)!==preview.workRef.revision))
-    throw Error("T3 подписал Result для другой редакции проекта. Обновите Atlas перед приёмом.");
+      (!preview.alreadyReceived&&
+       (preview.reviewedGeneration!==undefined?
+        preview.reviewedGeneration!==expectedGeneration||preview.currentRevision!==String(started.revision):
+        String(started.revision)!==preview.workRef.revision)))
+    throw Error("Исходная работа или проверенная редакция плана не подтверждена. Перечитайте Atlas перед приёмом.");
    // The original U05 CAS advances Atlas revision after first receipt.
    // A cold readback of the SAME already-received signed Result must remain
    // possible even when the signed WorkRef predates that native commit.
@@ -1007,12 +1052,49 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setSignedFileDispatchAttempted(false);
    setSignedResultPreview({...preview,archive});
    setMessage("");setError("");
-  }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
+  }catch(e){
+   const code=deepFreezeError(e);
+   if(code.includes("T3_ATLAS_LOCAL_AUTHORITY_NOT_CONNECTED"))
+    issue(Error("В Admin Center этой организации сначала разрешите передачу в Atlas и сохраните подписанный Result. Обе программы должны быть установлены под одной учётной записью Windows."));
+   else if(code.includes("T3_ATLAS_LOCAL_SOURCE_GRANT_NOT_ACTIVE"))
+    issue(Error("Право передачи результата не действует. Проверьте его в Admin Center этой организации."));
+   else if(code.includes("T3_ATLAS_LOCAL_AUTHORITY_CHANGED"))
+    issue(Error("Полномочия изменились во время проверки. Выберите файл снова."));
+   else if(code.includes("ATLAS_T3_SOURCE_EDITION_UNAVAILABLE")||
+           code.includes("ATLAS_T3_SOURCE_EDITION_INVALID")||
+           code.includes("ATLAS_HISTORY_EDITION_"))
+    issue(Error("Исходная сохранённая редакция Atlas недоступна или повреждена. Получение Result не выполнено."));
+   else if(code.includes("ATLAS_T3_SOURCE_WORK_NOT_FOUND")||code.includes("ATLAS_T3_WORK_NOT_FOUND"))
+    issue(Error("Исходная работа не найдена в сохранённых редакциях Atlas. Другая работа не будет выбрана автоматически."));
+   else issue(e);
+  }finally{busyRef.current=false;setBusy(false)}
+ };
+ // The existing native navigation channel can carry the locator of a
+ // disposable original signed .iwxa file. It never authorizes applying it.
+ const readLocalResultHandoff=async()=>{
+  const selected=localResultHandoffs[0];
+  if(!selected||!native||embedded||!ready||!signedFileOwnerAvailable||!persisted||
+     busyRef.current||dirtyRef.current||editorOpenRef.current||
+     signedResultOpenRef.current||pendingImportOpenRef.current||
+     savedVersionsOpenRef.current||savedRefOpenRef.current)return;
+  let file:File|null=null;
+  busyRef.current=true;setBusy(true);
+  try{
+   const encoded=await nativeInvoke<string>("atlas_read_local_signed_result",selected);
+   const bytes=fromBase64(encoded);
+   file=new File([new Uint8Array(bytes).buffer],"Result.iwxa",{type:"application/octet-stream"});
+   setLocalResultHandoffs(old=>old.filter(row=>row.handoffId!==selected.handoffId));
+  }catch(e){
+   issue(Error("Переданный файл не удалось прочитать. "+deepFreezeError(e)+
+    ". Можно открыть исходный Result повторно из Center или сохранить .iwxa отдельно."));
+   setLocalResultHandoffs(old=>old.filter(row=>row.handoffId!==selected.handoffId));
+  }finally{busyRef.current=false;setBusy(false);}
+  if(file)await inspectSignedResultFile(file);
  };
  // Only original Reconciliation and current Atlas authorization can verify
  // a received file. A persisted Decision alone is NEVER the current grant.
  const verifyReceivedSignedResult=async(p:AtlasT3SignedFilePreview)=>{
-  const read=host?.t3?.readbackSignedFile;
+  const read=signedRoute?.readbackSignedFile;
   if(typeof read!=="function")
    throw Error("ATLAS_T3_SIGNED_RECEIPT_OWNER_UNAVAILABLE");
   const receipt=await read(p.operationId);
@@ -1023,17 +1105,24 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      typeof receipt.resultRef!=="string"||
      !receipt.resultRef.startsWith("atlas:decision:"))
    throw Error("ATLAS_T3_SIGNED_RECEIPT_NOT_CONFIRMED");
-  await displayConfirmedAtlasResult({
+  const confirmed=await displayConfirmedAtlasResult({
    projectId:p.workRef.projectId,workId:p.workRef.workId,
    operationId:p.operationId,resultRef:receipt.resultRef
   });
   setSignedResultPreview(null);setError("");
+  if(!embedded){
+   // Navigate only after both original T3 receipt and actual U05 Decision
+   // are confirmed. The user's selected signed result stays in view.
+   selectProject(confirmed.link.projectId,true);
+   setTab("reality");
+   setT3ResultJump({projectId:confirmed.link.projectId,decisionId:confirmed.link.decisionId});
+  }
   setMessage("Выбранный подписанный Result сохранён в Atlas и заново прочитан из его нативного Store. "+
    "T3 подтвердил оригинальную подпись и полномочия получателя. "+
    "Событие Kernel отправителя на этом компьютере не проверялось.");
  };
  const acceptSignedResultFile=async()=>{
-  const p=signedResultPreview,apply=host?.t3?.receiveSignedFile;
+  const p=signedResultPreview,apply=signedRoute?.receiveSignedFile;
   if(!p||typeof apply!=="function"||busyRef.current||
      signedFileDispatchAttemptedRef.current)return;
   if(dirtyRef.current||editorOpenRef.current||pendingImportOpenRef.current){
@@ -1050,11 +1139,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    await apply({
     archive:p.archive,recipientId:"iwxa.atlas",
     operationId:p.operationId,archiveSha256:p.archiveSha256,
-    selectedSummarySha256:p.selectedSummarySha256,confirmed:true
+    selectedSummarySha256:p.selectedSummarySha256,
+    ...(p.reviewedGeneration!==undefined?{reviewedGeneration:p.reviewedGeneration}:{}),
+    confirmed:true
    });
    await verifyReceivedSignedResult(p);
   }catch(e){
-   if(!showOriginalT3Denial(e)){
+   if((e as {code?:string;outcome?:string})?.code==="ATLAS_T3_REVIEWED_PLAN_CHANGED"&&
+      (e as {outcome?:string})?.outcome==="DENIED"){
+    setSignedResultPreview(null);
+    issue(Error("План изменился после просмотра. Записи не было. Откройте актуальную редакцию и выберите Result заново."));
+   }else if(!showOriginalT3Denial(e)){
     // The original U05 CAS may have committed before its reply was lost.
     // NEVER redispatch the same signed Result from this error handler.
     setError("Получение Result не подтверждено. Повторно применять нельзя. "+
@@ -1283,7 +1378,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     if(active&&!checked.projects.some((p:any)=>p.id===active))setActive(null);
     setRecentWorkId(null);setRecentPlanBefore(null);
     workNavigationContext.current=null;
-    setMessage("Перечитана новая сохранённая редакция Atlas. Ссылки на Agent Result показаны у работ; права проверяются отдельно через T3.");
+    setMessage("Перечитана новая сохранённая редакция Atlas. Ссылки на Result показаны у работ; права проверяются отдельно через T3.");
    }
    setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
@@ -1361,11 +1456,92 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   setSourceJump(null);setMapSearchReturn(null);setGraphJump(null);setWorkReturnId(null);
   setRecentWorkId(null);setRecentPlanBefore(null);setWorkImpactOnly(false);setWorkCriticalOnly(false);
   setPreviewWorkRequest(null);
-  setShowProjectRelations(false);setRelationLimit(12);setRequirementJump(null);setChangeJump(null);
+  setShowProjectRelations(false);setRelationLimit(12);setRequirementJump(null);setChangeJump(null);setT3ResultJump(null);setT3ResultLimit(20);
   if(!afterSubmit)setMessage("");
   setWorkDependencyFilter("all");setWorkDeadlineFilter("all");setWorkFilter("all");setWorkTargetFilter("all");setWorkObservationFilter("all");setWorkHistoryLimits({});setWorkQuery("");setWorkSort("title");setWorkLimit(200);setRealityLimit(8);
   setHistoryQuery("");setHistoryType("all");setHistoryLimit(120);setRecheckLimit(25);
  };
+ // Both a native launch argument and a pasted existing WorkRef use the same
+ // saved-head check. This is navigation, never a write or permission grant.
+ const openSavedWorkReference=async(raw:unknown)=>{
+  if(!native||embedded||!ready||!persisted||busyRef.current||
+    dirtyRef.current||editorOpenRef.current||pendingImportOpenRef.current||
+    savedVersionsOpenRef.current||savedRefOpenRef.current||signedResultOpenRef.current){
+   issue(Error("Сначала сохраните портфель и закройте открытые формы."));return;
+  }
+  const started=latestSnapshot.current,expectedGeneration=generation;
+  busyRef.current=true;setBusy(true);
+  try{
+   const checked=await readSavedSnapshotForReference({
+    invoke,expectedGeneration,snapshot:started,signature:snapshotText,
+    readValidated:(value:Atlas)=>deserialize(JSON.stringify(value))
+   });
+   if(latestSnapshot.current!==started||dirtyRef.current||editorOpenRef.current||
+      pendingImportOpenRef.current||savedVersionsOpenRef.current||savedRefOpenRef.current||
+      signedResultOpenRef.current)
+    throw Error("Портфель изменился во время открытия ссылки.");
+   const selection=resolveAtlasWorkNavigation(checked,raw);
+   selectProject(selection.ref.projectId,true);
+   setTab("work");setWorkReturnId(selection.ref.workId);
+   setPreviewWorkRequest(previous=>({id:selection.ref.workId,serial:(previous?.serial??0)+1}));
+   setInspector(true);
+   if(window.innerWidth<1150)setNavPanelOpen(false);
+   fileMenuRef.current?.removeAttribute("open");setWorkLinkText("");
+   setError("");setMessage("Открыта сохранённая работа: "+selection.workTitle);
+  }catch(e){
+   const code=e instanceof Error?(e as Error&{code?:string}).code??e.message:String(e);
+   const labels:Record<string,string>={
+    ATLAS_SOURCE_REVISION_CHANGED:"Редакция по ссылке устарела. Перечитайте план и выберите актуальную ссылку.",
+    ATLAS_PROJECT_NOT_FOUND:"Проект по ссылке не найден.",
+    ATLAS_WORK_NOT_FOUND:"Работа по ссылке не найдена.",
+    ATLAS_WORK_REFERENCE_INVALID:"Вставьте точную ссылку на работу Atlas.",
+    ATLAS_REF_INVALID:"Вставьте точную ссылку на работу Atlas."
+   };
+   issue(Error(labels[code]??code));
+  }finally{busyRef.current=false;setBusy(false)}
+ };
+ const openNativeNavigation=async(raw:unknown)=>{
+  if(raw&&typeof raw==="object"&&"handoffId" in raw){
+   const request=raw as Partial<LocalResultHandoff>;
+   if(typeof request.handoffId!=="string"||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(request.handoffId)||
+      typeof request.archiveSha256!=="string"||!/^[0-9a-f]{64}$/.test(request.archiveSha256)){
+    issue(Error("Недействительная ссылка на переданный Result."));return;
+   }
+   const selected:LocalResultHandoff={handoffId:request.handoffId,archiveSha256:request.archiveSha256};
+   setLocalResultHandoffs(old=>old.some(row=>row.handoffId===selected.handoffId)?old:
+    [...old,selected]);
+   return;
+  }
+  await openSavedWorkReference(raw);
+ };
+ useEffect(()=>{
+  if(!native||embedded||!ready||launchWorkRequested.current)return;
+  launchWorkRequested.current=true;
+  void invoke<unknown>("atlas_launch_work_ref").then(raw=>{
+   if(raw!==null&&raw!==undefined)void openNativeNavigation(raw);
+  }).catch(issue);
+ },[native,embedded,ready]);
+ // Already open Atlas: the existing native channel queues WorkRef or signed file locator.
+ // Use the latest original saved-head navigation handler, never a stale
+ // React closure or a native write. Drain once after subscription so an
+ // early native notification cannot disappear during renderer startup.
+ const currentWorkNavigation=useRef(openNativeNavigation);
+ currentWorkNavigation.current=openNativeNavigation;
+ useEffect(()=>{
+  if(!native||embedded||!ready)return;
+  let active=true,release:(()=>void)|undefined;
+  const drain=()=>{
+   void nativeInvoke<unknown>("atlas_take_work_ref").then(raw=>{
+    if(active&&raw!==null&&raw!==undefined)void currentWorkNavigation.current(raw);
+   }).catch(e=>{if(active)issue(e);});
+  };
+  void listen("atlas-work-reference-available",drain).then(unlisten=>{
+   if(!active){unlisten();return;}
+   release=unlisten;drain();
+  }).catch(e=>{if(active)issue(e);});
+  return ()=>{active=false;release?.();};
+ },[native,embedded,ready]);
  // Back/forward preserve UI navigation but never bypass a pending editor.
  useEffect(()=>{
   if(embedded)return;
@@ -1734,8 +1910,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     throw Error("Сохранённый портфель изменился. Откройте актуальную редакцию.");
    const {snapshot:next,originalRevision,summary}=prepareImportedSnapshot(
     startedWith,imported.snapshot,undefined,"iwxa.atlas.portfolio/1.0.0");
+   let addition:ReturnType<typeof prepareAddedSnapshot>|null=null,additionError="";
+   try{addition=prepareAddedSnapshot(startedWith,imported.snapshot);}
+   catch(e){additionError=e instanceof Error?e.message:String(e);}
    setPendingImport({snapshot:next,originalRevision,summary,startedWith,expectedGeneration,
-    format:"iwxa"});
+    format:"iwxa",addition,additionError});
    setMessage("");setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
@@ -1760,9 +1939,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setMessage("");setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
- const applyPendingImport=async()=>{
+ const applyPendingImport=async(mode:"replace"|"add"="replace")=>{
   const candidate=pendingImport;
   if(!candidate)return;
+  if(mode==="add"&&!candidate.addition)return;
   if(busyRef.current||dirtyRef.current||editorOpenRef.current){
    issue(Error("Импорт пока нельзя применить: завершите текущее действие или закройте открытую форму."));
    return;
@@ -1778,8 +1958,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setPendingImport(null);
    setResourceResolutionId(null);setResourceResolutionFocus(null);setResourceComparisonId(null);
    setPortfolioPlanSelection(emptyPortfolioPlanSelection());
-   mutate(candidate.snapshot,"Импортированная редакция "+candidate.originalRevision+
-    " применена к черновику. Для записи на диск нажмите «Сохранить».");
+   if(mode==="add"&&candidate.addition){
+    mutate(candidate.addition.snapshot,"Добавлено проектов: "+candidate.addition.addedProjects+
+     ". Прежние проекты сохранены в черновике. Для записи на диск нажмите «Сохранить».");
+   }else{
+    mutate(candidate.snapshot,"Импортированная редакция "+candidate.originalRevision+
+     " применена к черновику. Для записи на диск нажмите «Сохранить».");
+   }
    selectProject(null,true);
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
@@ -1956,6 +2141,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  };
  const view=(tabId:Tab)=>{
   if(!requireClosedForm())return;
+  setT3ResultJump(null);
   resetWorkspaceScroll();
   // Returning from a linked source restores the selected work's search
   // context. Ordinary tab changes leave no retained search.
@@ -2306,6 +2492,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         disabled={busy||dirty||!!editor||pendingImport!==null||signedResultPreview!==null||!persisted}
         title="Только оригинальный T3 и действующие полномочия получателя">
         Принять подписанный Result .iwxa</Action>}
+       {!embedded&&<form onSubmit={event=>{event.preventDefault();void openSavedWorkReference(workLinkText);}}>
+        <label>Ссылка на работу Atlas
+         <textarea rows={3} value={workLinkText} maxLength={2048}
+          aria-label="Ссылка на работу Atlas"
+          placeholder='{"projectId":"…","workId":"…","revision":"…"}'
+          onChange={event=>setWorkLinkText(event.target.value)}/>
+        </label>
+        <button type="submit" className="action-button" disabled={busy||dirty||!!editor||!persisted||!workLinkText.trim()}>
+         Открыть работу по ссылке
+        </button>
+       </form>}
        <Action onClick={()=>{fileMenuRef.current?.removeAttribute("open");void showNativeHistory()}}
         disabled={busy||dirty||!!editor||!persisted||savedVersions!==null}>История сохранений</Action>
        <p className="atlas-file-menu-note">{signedFileOwnerAvailable
@@ -2321,6 +2518,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    </header>
    {error&&<div className="alert error" role="alert">{error}<button onClick={()=>setError("")} aria-label="Закрыть сообщение">×</button></div>}
    {message&&<div className="alert notice" role="status">{message}<button onClick={()=>setMessage("")} aria-label="Закрыть сообщение">×</button></div>}
+   {!embedded&&localResultHandoffs.length>0&&<div className="alert notice" role="status">
+    <div><strong>Result передан из Center{localResultHandoffs.length>1?` (${localResultHandoffs.length})`:""}.</strong>
+     <p className="minor">{!signedFileOwnerAvailable?"Оригинальный получатель T3 пока недоступен. Сохранение не выполнено.":
+       !persisted||dirty||editor?"Сохраните портфель и закройте открытые формы, чтобы проверить Result.":
+       "Откройте подписанный файл для проверки и обычного подтверждения в Atlas."}</p>
+     <Action primary disabled={!signedFileOwnerAvailable||!persisted||busy||dirty||Boolean(editor)||
+       Boolean(signedResultPreview)||pendingImport!==null||savedVersions!==null||savedRefPreview!==null}
+       onClick={()=>void readLocalResultHandoff()}>Открыть переданный Result</Action>
+    </div>
+   </div>}
    {settingsOpen&&!embedded?<AtlasSettings key={settingsSection} initialSection={settingsSection}
     version={atlasPackage.version}
     projectCount={data.projects.length}
@@ -3157,7 +3364,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         {(t3WorkLinks.get(w.id)||[]).slice(-2).map((link:any)=>
          <small key={link.decisionId} className="atlas-work-evidence-note">
           {link.portableSelectedSummary
-           ?<>Agent Result {link.resultId}. Выбранный текст сохранён в Atlas; доступ к источнику проверяется в T3.</>
+           ?<>{link.sourceKind==="ADMIN_APPLIED_RESULT"||link.sourceKind==="ADMIN_WORKSPACE_RESULT"?"Корпоративный Result":"Agent Result"} {link.resultId}. Выбранный текст сохранён в Atlas; доступ к источнику проверяется в T3.</>
            :<>Agent Result {link.resultId}. Сохранена ссылка; доступ проверяется в T3.</>}
          </small>)}
         {(t3WorkLinks.get(w.id)||[]).length>2&&<small className="atlas-work-evidence-note">
@@ -3466,6 +3673,24 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     {tab==="reality"&&<section className="surface"><div className="section-heading"><div><h2>Что известно о результате</h2>
      <p>Посмотрите, что подтверждено записями, какие сведения устарели и что ещё нужно проверить.</p></div>
      <div className="button-row"><Action onClick={()=>openEditor("target")}>＋ Требование</Action><Action onClick={()=>openEditor("finding")} disabled={!project.targets?.length}>＋ Наблюдение</Action></div></div>
+     {t3ProjectResults.length>0&&<div className="surface" aria-label="Полученные результаты работ">
+      <div className="section-heading"><div><h3>Полученные результаты работ ({t3ProjectResults.length})</h3>
+       <p>Сохранённые связи T3. Запишите фактическую оценку по конкретному требованию. Получение Result само по себе не завершает работу и не изменяет даты.</p></div></div>
+      {t3ProjectResults.slice(-t3ResultLimit).reverse().map(link=><details className="atlas-technical-details" key={link.decisionId}
+       ref={t3ResultJump!==null&&t3ResultJump.projectId===project.id&&t3ResultJump.decisionId===link.decisionId?t3ResultCardRef:undefined}>
+       <summary>{link.workTitle} · Result {link.resultId}</summary>
+       <p className="minor">Исходная редакция плана: {link.sourceRevision}. Task: {link.taskId}.</p>
+       {link.selectedText!==null?<p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{link.selectedText}</p>:<p className="minor">Сохранена только ссылка на исходный Result.</p>}
+       <p className="minor">Локальная запись не подтверждает текущие полномочия T3.{link.signedFileMode?" Событие Kernel отправителя не проверялось.":""}</p>
+       {link.targetLinks.length>0?link.targetLinks.map(target=><div className="attention-row" key={target.id}>
+        <div><strong>{target.title}</strong><small>{target.observationCount?"Записано наблюдений: "+target.observationCount:"Факт по этому Result ещё не записан"}</small></div>
+        <Action disabled={busy||!!editor}
+         onClick={()=>openEditor("finding-result:"+[link.workId,target.id,link.decisionId].map(encodeURIComponent).join(":"))}>Зафиксировать факт</Action>
+       </div>):<div className="button-row"><small>Работа не связана с ожидаемым результатом.</small>
+        <Action disabled={busy||!!editor} onClick={()=>openEditor("work:"+link.workId)}>Указать требование</Action></div>}
+      </details>)}
+      {t3ProjectResults.length>t3ResultLimit&&<Action onClick={()=>setT3ResultLimit(n=>n+20)}>Показать ещё результаты</Action>}
+     </div>}
      <div className="table-scroll"><table><thead><tr><th>Ожидаемый результат</th><th>Что известно</th><th>Состояние источника</th><th></th></tr></thead>
       <tbody>{(reality?.rows||[]).map((r:any)=><tr key={r.id}><td><strong><button type="button" className="text-link" onClick={()=>{
         if(!requireClosedForm())return;
@@ -3603,7 +3828,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
        <details className="atlas-technical-details">
         <summary>Исходная запись связи T3</summary>
         <code>{entry.text}</code>
-        <p className="minor">Связь с Agent Result не предоставляет прав доступа.
+        <p className="minor">Связь с Result не предоставляет прав доступа.
          Актуальность источника и подписанные полномочия проверяются оригинальным T3.</p>
        </details>}
       {entry.revision&&<details className="atlas-technical-details"><summary>Версия источника</summary><code>{entry.revision}</code></details>}
@@ -3874,10 +4099,19 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      aria-modal="true" aria-labelledby="atlas-t3-signed-result-title">
      <div className="atlas-import-body">
       <h2 id="atlas-t3-signed-result-title">Принять подписанный Result</h2>
+      <p>Источник: {signedResultPreview.sourceKind==="ADMIN_WORKSPACE_RESULT"?"Admin Center, результат из корпоративной Workspace":signedResultPreview.sourceKind==="ADMIN_APPLIED_RESULT"?"Admin Center, принятый корпоративный Result":"Personal Agent"}.</p>
       <p>Оригинальный T3 проверил подпись .iwxa, получателя, действующие полномочия и точный текст. Отдельно подтвердите запись в проект Atlas.</p>
       <p className="minor">Проект: {data.projects.find((p:any)=>p.id===signedResultPreview.workRef.projectId)?.name||signedResultPreview.workRef.projectId}.
        {" "}Работа: {data.projects.find((p:any)=>p.id===signedResultPreview.workRef.projectId)?.items.find((w:any)=>w.id===signedResultPreview.workRef.workId)?.title||signedResultPreview.workRef.workId}.
-       {" "}Редакция: {signedResultPreview.workRef.revision}.</p>
+       {" "}Редакция при выдаче: {signedResultPreview.workRef.revision}.</p>
+      {signedResultPreview.currentRevision!==undefined&&
+       signedResultPreview.currentRevision!==signedResultPreview.workRef.revision&&
+       <div className="notice warning" role="status">
+        <strong>План изменился с момента выдачи поручения.</strong>
+        <p>Исходная работа: {signedResultPreview.issuedProjectName} / {signedResultPreview.issuedWorkTitle}.
+         {" "}Текущая редакция: {signedResultPreview.currentRevision}.</p>
+        <p>Запись сохранит результат прежнего поручения в этой же работе. Текущий план и фактические даты не меняются.</p>
+       </div>}
       <label className="atlas-ref-label">Выбранный подписанный текст Result
        <textarea className="atlas-ref-text" rows={6} readOnly
         aria-label="Оригинальный подписанный текст Result"
@@ -3910,17 +4144,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     <section className="atlas-close-dialog atlas-import-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-import-preview-title">
      <div className="atlas-import-body">
       <h2 id="atlas-import-preview-title">{pendingImport.format==="iwxa"?"Открыть архив .iwxa":"Открыть резервную копию JSON"}</h2>
-     <p>Проверьте содержимое копии. При подтверждении она заменит текущие проекты, но пока ничего не изменено.</p>
+     <p>Проверьте содержимое копии. При замене портфеля она заменит текущие проекты, но пока ничего не изменено.</p>
      {pendingImport.format==="iwxa"&&<p className="minor">Этот архив можно восстановить в Atlas. В совместимом Admin Center он доступен как копия для просмотра, без синхронизации и передачи прав.</p>}
      <p className="minor">Редакция архива: {pendingImport.originalRevision}. Подтверждение изменит только черновик.</p>
-     <div className="table-scroll"><table><thead><tr><th>Показатель</th><th>Сейчас</th><th>После импорта</th></tr></thead><tbody>
+     <div className="table-scroll"><table><thead><tr><th>Показатель</th><th>Сейчас</th><th>В архиве</th></tr></thead><tbody>
       {([["projects","Проекты"],["works","Работы"],["findings","Факты"],["decisions","Решения"],["changes","Предложения"],["sources","Источники"],["links","Связи проектов"]] as const).map(([key,label])=>
        <tr key={key}><td>{label}</td><td>{pendingImport.summary.current[key]}</td><td>{pendingImport.summary.incoming[key]}</td></tr>)}
      </tbody></table></div>
-     <p><strong>Исключено:</strong> {pendingImport.summary.removed} проектов.
+     <p><strong>При замене исключается:</strong> {pendingImport.summary.removed} проектов.
       <strong> Добавлено:</strong> {pendingImport.summary.added}.
       <strong> Найдены в обоих портфелях:</strong> {pendingImport.summary.matchingIds} (их данные будут заменены содержимым копии).</p>
-     {pendingImport.summary.removed>0&&<p className="atlas-schedule-warning">Будут исключены:
+     {pendingImport.summary.removed>0&&<p className="atlas-schedule-warning">При замене будут исключены:
       {pendingImport.summary.removedExamples.join(", ")}
       {pendingImport.summary.removed>pendingImport.summary.removedExamples.length?" и другие.":"."}
      </p>}
@@ -3930,11 +4164,18 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       Внимание: архив пуст. После сохранения все текущие проекты исчезнут из активного портфеля.
      </p>}
      <p className="minor">Предыдущие данные останутся в истории сохранений после того, как вы сохраните импортированный портфель.</p>
+     {pendingImport.format==="iwxa"&&<section aria-label="Добавление проектов без замены">
+      {pendingImport.addition?
+       <p><strong>Можно добавить проекты без замены:</strong> {pendingImport.addition.addedProjects} проектов,
+        {" "}{pendingImport.addition.addedWorks} работ. Все текущие проекты останутся, всего будет {pendingImport.addition.snapshot.projects.length}.</p>:
+       <p className="minor">Добавление без замены недоступно: {pendingImport.additionError}</p>}
+     </section>}
      {error&&<p className="alert error" role="alert">Не удалось подтвердить импорт: {error}</p>}
      </div>
      <div className="button-row atlas-import-actions">
       <Action autoFocus disabled={busy} onClick={()=>setPendingImport(null)}>Отменить импорт</Action>
-      <Action primary disabled={busy} onClick={()=>void applyPendingImport()}>Заменить портфель в черновике</Action>
+      {pendingImport.addition&&<Action primary disabled={busy} onClick={()=>void applyPendingImport("add")}>Добавить проекты в черновик</Action>}
+      <Action primary={!pendingImport.addition} disabled={busy} onClick={()=>void applyPendingImport("replace")}>Заменить портфель в черновике</Action>
      </div>
     </section>
    </div>}

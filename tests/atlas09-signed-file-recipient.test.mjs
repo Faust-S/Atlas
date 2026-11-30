@@ -3,9 +3,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {empty,createProject,createItem,validate} from "../src/core.mjs";
+import {empty,createProject,createItem,editItem,validate} from "../src/core.mjs";
 import {createAtlasT3SignedFileRecipient,createAtlasT3NativeRecipient,
- atlasT3DecisionSummary,atlasT3PortableResultText,verifiedAtlasSignedFilePreview}
+ atlasT3DecisionSummary,atlasT3PortableResultText,verifiedAtlasSignedFilePreview,
+ recordedCorporateAtlasResult,atlasT3ProjectResultLinks}
  from "../src/atlas-t3-native-recipient.mjs";
 
 const sha=text=>createHash("sha256").update(text,"utf8").digest("hex");
@@ -13,7 +14,7 @@ const text="Original Human-accepted selected Result, portable in one signed file
 const ref=Object.freeze({workspace_id:"ws:original",object_id:"result:original",
  schema_id:"iwxa.agent.accepted-result",revision:1});
 function fixture({weakSignature=false,badDigest=false,missingStoredArchive=false,
- lostAck=false,rejectBeforeWrite=false,revokeAfterWrite=false}={}){
+ lostAck=false,rejectBeforeWrite=false,revokeAfterWrite=false,historyEnabled=false}={}){
  let snapshot=empty(),generation="u05:initial",writes=0,attempts=0,authorized=true;
  const project=createProject(snapshot,{name:"Independent Atlas signed-file receipt"});
  snapshot=project.state;
@@ -34,7 +35,17 @@ function fixture({weakSignature=false,badDigest=false,missingStoredArchive=false
   selectedSummarySha256:badDigest?"0".repeat(64):sha(text)
  };
  const actual=Buffer.from("opaque ORIGINAL signed .iwxa read by original T3");
+ const history=new Map();
+ const retain=()=>history.set(snapshot.revision,{generation,snapshot:structuredClone(snapshot),
+  needsConfirmation:false,restoredFromBackup:false});
+ retain();
+ let editions=0;
+ const advance=next=>{retain();validate(next);snapshot=structuredClone(next);generation="u05:plan:"+(++editions);};
  const make=()=>createAtlasT3SignedFileRecipient({
+  ...(historyEnabled?{readSavedRevision:async({expectedGeneration,revision})=>{
+   if(expectedGeneration!==generation)throw Error("ATLAS_HISTORY_HEAD_CHANGED");
+   return structuredClone(history.get(revision)??null);
+  }}:{}),
   isHostActive:()=>true,
   readSaved:async()=>({generation,snapshot:structuredClone(snapshot),
    needs_confirmation:false}),
@@ -42,7 +53,7 @@ function fixture({weakSignature=false,badDigest=false,missingStoredArchive=false
    attempts++;
    assert.equal(expected,generation,"Only original Atlas generation CAS");
    if(rejectBeforeWrite)throw Error("NATIVE_COMMIT_ACK_LOST_BEFORE_WRITE");
-   validate(next);snapshot=structuredClone(next);generation="u05:"+(++writes);
+   retain();validate(next);snapshot=structuredClone(next);generation="u05:"+(++writes);
    if(revokeAfterWrite)authorized=false;
    if(lostAck)throw Error("NATIVE_COMMIT_ACK_LOST");
    return {generation,revision:next.revision};
@@ -61,7 +72,7 @@ function fixture({weakSignature=false,badDigest=false,missingStoredArchive=false
    workId:workRef.workId,revision:workRef.revision
   })
  });
- return {make,actual,original,read:()=>snapshot,
+ return {make,actual,original,read:()=>snapshot,advance,history,
   writes:()=>writes,attempts:()=>attempts,revoke:()=>{authorized=false;}};
 }
 
@@ -69,6 +80,7 @@ const reviewed=(plan,archive)=>({
  archive,recipientId:"iwxa.atlas",operationId:plan.operationId,
  confirmed:true,archiveSha256:plan.archiveSha256,
  selectedSummarySha256:plan.selectedSummarySha256,
+ ...(plan.reviewedGeneration===undefined?{}:{reviewedGeneration:plan.reviewedGeneration}),
 });
 
 test("one native U05 CAS survives two cold independent signed-file readbacks",async()=>{
@@ -238,4 +250,179 @@ test("a signed file cannot be promoted to original Kernel native receipt",async(
  await assert.rejects(fakeOriginalConnectedOwner.receipt(ready.operationId),
   {code:"ATLAS_T3_SIGNED_FILE_NOT_KERNEL_RECEIPT"});
  assert.equal(f.writes(),1);
+});
+
+function corporateFixture(options={}){
+ const f=fixture(options);
+ const effect=sha("original D3 effect");
+ Object.assign(f.original,{
+  sourceKind:"ADMIN_APPLIED_RESULT",
+  operationId:"admin:t3:atlas:"+sha("corporate publication"),
+  organizationId:"org:original",workspaceId:"ws:original",
+  executorId:"person:worker",managerId:"person:manager",
+  acceptanceId:sha("D3 acceptance"),applicationEffectKey:effect,
+  appliedEventId:"event:original",atlasGrantId:"grant:atlas-data",
+  signedTaskRevisionId:sha("Task revision"),
+  signedTaskPackageSha256:sha("Task carrier"),
+  resultId:sha("Result revision"),acceptedDigest:sha(text),
+  sourceObjectRef:{workspace_id:"ws:private-receipts",
+   object_id:"result:applied:"+effect,schema_id:"iwxa.admin.applied-results",revision:1}
+ });
+ return f;
+}
+function workspaceFixture(options={}){
+ const f=corporateFixture(options),o=f.original;
+ delete o.acceptanceId;delete o.applicationEffectKey;delete o.appliedEventId;
+ Object.assign(o,{sourceKind:"ADMIN_WORKSPACE_RESULT",
+  operationId:"admin:t3:atlas:"+sha("Workspace publication"),
+  resultId:"result:workspace",taskObjectId:"company:work:"+sha("Task record"),
+  taskEventId:"event:task",resultEventId:"event:result",
+  sourceObjectRef:{workspace_id:o.workspaceId,object_id:"company:work:"+sha("Result record"),
+   schema_id:"iwxa.t3.company-work-record",revision:1}});
+ return f;
+}
+test("corporate D3 signed Result uses the existing U05 Decision and cold readback",async()=>{
+ const f=corporateFixture({lostAck:true}),owner=f.make();
+ const preview=await owner.inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"});
+ assert.equal(preview.sourceKind,"ADMIN_APPLIED_RESULT");
+ assert.equal((await verifiedAtlasSignedFilePreview(preview)).sourceKind,"ADMIN_APPLIED_RESULT");
+ await owner.receiveArchive(reviewed(preview,f.actual));
+ const row=f.read().projects[0].decisions.at(-1);
+ assert.match(atlasT3DecisionSummary(row.text),/Admin Center/);
+ assert.equal(atlasT3PortableResultText(row.text),text);
+ const data=JSON.parse(row.text.slice("T3_RESULT_LINK/1 ".length));
+ assert.equal(data.acceptanceId,f.original.acceptanceId);
+ assert.equal(data.appliedEventId,f.original.appliedEventId);
+ assert.equal(data.sourceOperationId,f.original.operationId);
+ assert.equal(data.originalKernelEventVerified,false);
+ const source={
+  organizationId:f.original.organizationId,workspaceId:f.original.workspaceId,
+  taskId:f.original.taskId,taskRevisionId:f.original.signedTaskRevisionId,
+  resultRevisionId:f.original.resultId,acceptanceId:f.original.acceptanceId,
+  workRef:f.original.workRef
+ };
+ const snapshot=f.read();
+ assert.deepEqual(recordedCorporateAtlasResult(snapshot,source),{
+  status:"RECORDED",revision:String(snapshot.revision),decisionId:row.id
+ });
+ for(const change of [
+  {organizationId:"org:other"},{workspaceId:"ws:other"},
+  {taskId:"TASK:other"},{taskRevisionId:sha("other Task revision")},
+  {resultRevisionId:sha("other Result")},{acceptanceId:sha("other acceptance")},
+  {workRef:{...source.workRef,revision:"0"}}
+ ]){
+  assert.equal(recordedCorporateAtlasResult(snapshot,{...source,...change}).status,"NOT_RECORDED");
+ }
+ const duplicate=structuredClone(snapshot);
+ duplicate.projects[0].decisions.push({...row,id:"duplicate:decision"});
+ assert.equal(recordedCorporateAtlasResult(duplicate,source).status,"AMBIGUOUS");
+ const project=snapshot.projects[0];
+ assert.equal(atlasT3ProjectResultLinks(project,{corporateScope:source}).length,1);
+ assert.equal(atlasT3ProjectResultLinks(project,{corporateScope:{...source,organizationId:"org:other"}}).length,0);
+ assert.equal(atlasT3ProjectResultLinks(project,{corporateScope:{...source,workspaceId:"ws:other"}}).length,0);
+ assert.equal((await f.make().readback(preview.operationId)).state,"SIGNED_FILE_PERSISTED");
+ await f.make().receiveArchive(reviewed(preview,f.actual));
+ assert.equal(f.writes(),1);
+ f.original.appliedEventId="event:changed";
+ await assert.rejects(f.make().readback(preview.operationId),
+  {code:"ATLAS_T3_SIGNED_FILE_PERSISTED_PROOF_CHANGED"});
+});
+test("corporate historical Result remains usable after unrelated plan saves; confirmation binds current head",async()=>{
+ for(const f of [corporateFixture({historyEnabled:true}),workspaceFixture({historyEnabled:true})]){
+ const owner=f.make(),ref=f.original.workRef;
+ const issueRevision=Number(ref.revision);
+ // A later unrelated project must not invalidate completed work.
+ f.advance(createProject(f.read(),{name:"Other current project"}).state);
+ const old=await owner.inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"});
+ assert.equal(old.currentRevision,String(f.read().revision));
+ assert.equal(old.workRef.revision,String(issueRevision));
+ assert.equal(old.issuedWorkTitle,"Receive original result");
+ assert.equal((await verifiedAtlasSignedFilePreview(old)).reviewedGeneration,old.reviewedGeneration);
+ // A change to this work is shown as the new current plan; original result
+ // still concerns the retained issued work. Consent must be collected again.
+ f.advance(editItem(f.read(),ref.projectId,ref.workId,{title:"Current renamed work",estimateDays:4}));
+ await assert.rejects(owner.receiveArchive(reviewed(old,f.actual)),{code:"ATLAS_T3_REVIEWED_PLAN_CHANGED"});
+ assert.equal(f.attempts(),0);
+ const fresh=await owner.inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"});
+ const before=structuredClone(f.read());
+ await owner.receiveArchive(reviewed(fresh,f.actual));
+ assert.equal(f.writes(),1);
+ assert.equal(f.read().revision,before.revision+1);
+ assert.deepEqual(f.read().projects[0].items,before.projects[0].items);
+ assert.deepEqual(f.read().projects[1],before.projects[1]);
+ const row=JSON.parse(f.read().projects[0].decisions.at(-1).text.slice("T3_RESULT_LINK/1 ".length));
+ assert.equal(row.sourceRevision,ref.revision);
+ assert.equal((await f.make().readback(fresh.operationId)).state,"SIGNED_FILE_PERSISTED");
+ const cold=await f.make().inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"});
+ assert.equal(cold.alreadyReceived,true);
+ await f.make().receiveArchive(reviewed(fresh,f.actual));
+ assert.equal(f.writes(),1);
+ assert.equal(row.sourceKind,f.original.sourceKind);
+ if(f.original.sourceKind==="ADMIN_WORKSPACE_RESULT"){
+  assert.equal(row.acceptanceId,undefined);
+  assert.equal(row.resultEventId,f.original.resultEventId);
+  const snapshot=f.read(),decision=snapshot.projects[0].decisions.at(-1);
+  const source={sourceKind:"ADMIN_WORKSPACE_RESULT",
+   organizationId:f.original.organizationId,workspaceId:f.original.workspaceId,
+   taskId:f.original.taskId,taskRevisionId:f.original.signedTaskRevisionId,
+   taskPackageSha256:f.original.signedTaskPackageSha256,
+   resultId:f.original.resultId,taskObjectId:f.original.taskObjectId,
+   taskEventId:f.original.taskEventId,resultObjectId:f.original.sourceObjectRef.object_id,
+   resultEventId:f.original.resultEventId,sourceOperationId:f.original.operationId,
+   archiveSha256:f.original.archiveSha256,resultSha256:f.original.acceptedDigest,
+   selectedText:text,workRef:ref};
+  assert.deepEqual(recordedCorporateAtlasResult(snapshot,source),{
+   status:"RECORDED",revision:String(snapshot.revision),decisionId:decision.id});
+  assert.equal(recordedCorporateAtlasResult(before,source).status,"NOT_RECORDED");
+  for(const change of [{organizationId:"org:other"},{workspaceId:"ws:other"},
+    {taskPackageSha256:sha("other Task")},{resultEventId:"event:other"},
+    {resultObjectId:"company:work:"+sha("other record")},{archiveSha256:sha("other carrier")},
+    {sourceOperationId:"admin:t3:atlas:"+sha("other publication")},{selectedText:"Changed text"}]){
+   assert.equal(recordedCorporateAtlasResult(snapshot,{...source,...change}).status,"NOT_RECORDED");
+  }
+  const duplicate=structuredClone(snapshot);
+  duplicate.projects[0].decisions.push({...decision,id:"decision:duplicate"});
+  assert.equal(recordedCorporateAtlasResult(duplicate,source).status,"AMBIGUOUS");
+  assert.equal(atlasT3ProjectResultLinks(f.read().projects[0],{corporateScope:{
+    organizationId:f.original.organizationId,workspaceId:f.original.workspaceId}}).length,1);
+  assert.equal(atlasT3ProjectResultLinks(f.read().projects[0],{corporateScope:{
+    organizationId:"org:other",workspaceId:f.original.workspaceId}}).length,0);
+ }
+ }
+});
+test("corporate historical receipt refuses unavailable history, wrong issued work and future revision",async()=>{
+ const cases=[
+  ["ATLAS_T3_SOURCE_EDITION_UNAVAILABLE",f=>f.history.delete(Number(f.original.workRef.revision))],
+  ["ATLAS_T3_SOURCE_EDITION_INVALID",f=>f.history.get(Number(f.original.workRef.revision)).needsConfirmation=true],
+  ["ATLAS_T3_SOURCE_WORK_NOT_FOUND",f=>{const h=f.history.get(Number(f.original.workRef.revision));h.snapshot.projects[0].items=[];}],
+  ["ATLAS_T3_SOURCE_REVISION_CHANGED",f=>{f.original.workRef.revision=String(f.read().revision+1);}],
+  ["ATLAS_T3_WORK_NOT_FOUND",f=>{const next=structuredClone(f.read());next.projects[0].items=[];next.revision++;f.advance(next);}]
+ ];
+ for(const [code,change] of cases){
+  const f=corporateFixture({historyEnabled:true});
+  f.advance(createProject(f.read(),{name:"Unrelated saved plan"}).state);
+  change(f);
+  await assert.rejects(f.make().inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"}),{code});
+  assert.equal(f.attempts(),0);
+ }
+ // The older Agent and unextended embedded ports keep exact-edition checks.
+ for(const f of [fixture({historyEnabled:true}),corporateFixture()]){
+  f.advance(createProject(f.read(),{name:"Other plan"}).state);
+  await assert.rejects(f.make().inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"}),
+   {code:"ATLAS_T3_SOURCE_REVISION_CHANGED"});
+  assert.equal(f.attempts(),0);
+ }
+});
+test("corporate profile cannot substitute another content hash or applied reference",async()=>{
+ for(const change of [
+  {sourceKind:"AGENT_ACCEPTED_RESULT"},
+  {acceptedDigest:sha("different content")},
+  {applicationEffectKey:sha("unrelated effect")},
+  {acceptanceId:"not-a-signed-revision"},
+ ]){
+  const f=corporateFixture();Object.assign(f.original,change);
+  await assert.rejects(f.make().inspectArchive({archive:f.actual,recipientId:"iwxa.atlas"}),
+   {code:"ATLAS_T3_SIGNED_CORPORATE_PROVENANCE_INVALID"});
+  assert.equal(f.writes(),0);
+ }
 });
