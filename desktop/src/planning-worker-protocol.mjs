@@ -10,7 +10,7 @@ export function calculatePlanningRequest(request){
   if(!Number.isSafeInteger(requestId)||requestId<1||!["resource-conflict","project-execution","execution-recovery"].includes(request.kind))
    throw Error("Неизвестный запрос планирования");
   const value=request.kind==="project-execution"?forecastProjectExecution(request.snapshot,request.projectId,request.options):
-   request.kind==="execution-recovery"?compareExecutionRecovery(request.snapshot,request.projectId,request.options,request.changeIds):
+   request.kind==="execution-recovery"?compareExecutionRecovery(request.snapshot,request.projectId,request.options,request.changeIds,{includeCombined:request.includeCombined??false}):
    compareResourceConflictResolution(request.snapshot,request.resourceId,request.selection);
   return {type:PLANNING_RESULT,requestId,ok:true,value};
  }catch(e){

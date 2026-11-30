@@ -173,8 +173,15 @@ def qualify():
     second=find('Вторая заявка восстановления исполнения',role='ComboBox',require_hit=True)
     second.click_input()
     keyboard.send_keys('{END}{ENTER}')
+    joint=find('Рассчитать совместный вариант A + B',role='CheckBox',require_hit=True)
+    joint.click_input()
+    assert joint.get_toggle_state()==1
     click('Рассчитать варианты исполнения')
     d.wait_text('Сравнение вариантов исполнения готово',45)
+    d.wait_text('Сопоставление вариантов исполнения',35)
+    d.wait_text('Совместный вариант A + B',35)
+    d.wait_text('Расчётный финиш A + B: '+(assessed+timedelta(days=2)).isoformat(),35)
+    d.wait_text('Конфликтующих работ: 0; без ресурса: 328',35)
     recovered=(max(date.today(),date(2026,11,7))+timedelta(days=2)).isoformat()
     d.wait_text('Финиш при условии: '+recovered,35)
     d.wait_text('Работ с конфликтами остатка: 2 → 0.',35)
@@ -258,6 +265,102 @@ def qualify():
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-118')==original['projects'][118]
     print('ATLAS_UNIFIED_NATIVE_RESIDUAL_RESOURCE_ROUTE_PASS',flush=True)
+    # The combined choice is a new ordinary proposal, not an automatic
+    # application of two separately selected proposals. Save and restore
+    # it, approve it through the normal decision form, then explicitly apply.
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    enter_search('Найти проект в графике портфеля','Project 118')
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    native.click_named('План / факт (раздел Atlas)','Button')
+    click('Открыть прогноз исполнения')
+    choice=find('Использовать плановую длительность не начатых работ',role='CheckBox',require_hit=True)
+    choice.click_input()
+    assert choice.get_toggle_state()==1
+    resource_check=find('Проверить ресурсы остатка',role='CheckBox',require_hit=True)
+    resource_check.click_input()
+    assert resource_check.get_toggle_state()==1
+    click('Рассчитать прогноз исполнения')
+    d.wait_text('Выявлены ресурсные ограничения остатка',45)
+    click('Сравнить варианты восстановления исполнения')
+    second=find('Вторая заявка восстановления исполнения',role='ComboBox',require_hit=True)
+    second.click_input()
+    keyboard.send_keys('{END}{ENTER}')
+    joint=find('Рассчитать совместный вариант A + B',role='CheckBox',require_hit=True)
+    joint.click_input()
+    assert joint.get_toggle_state()==1
+    click('Рассчитать варианты исполнения')
+    d.wait_text('Сравнение вариантов исполнения готово',45)
+    d.wait_text('Расчётный финиш A + B: '+recovered,35)
+    click('Подготовить составную заявку')
+    title='Совместное восстановление исполнения'
+    reason='The owner reviewed sequence and resource allocation together.'
+    enter_search('Обоснование составной заявки',reason)
+    v.capture('atlas-unified-execution-combined-820')
+    click('Создать составную заявку в черновике')
+    d.wait_text('Составная заявка подготовлена в черновике.',35)
+    d.wait_text('Изменение: '+title,35)
+    assert d.head()==saved
+    native.click_named('Сохранить','Button')
+    drafted=v.await_saved(saved)
+    original_project=original['projects'][118]
+    p=base.stored_project(drafted,'load-project-118')
+    proposal=p['changes'][-1]
+    assert proposal['title']==title and proposal['status']=='proposed' and not proposal.get('planAppliedAt')
+    assert p['items']==original_project['items'] and p['dependencies']==original_project['dependencies']
+    assert p['changes'][:-1]==original_project['changes'] and p['decisions']==original_project['decisions']
+    assert all(c['id'] in proposal['description'] for c in original_project['changes'])
+    assert len(proposal['planAmendments'])==2
+    seq=next(a for a in proposal['planAmendments'] if a['kind']=='dependency')
+    assign=next(a for a in proposal['planAmendments'] if a['kind']=='work')
+    assert seq==original_project['changes'][0]['planAmendments'][0]
+    assert assign==original_project['changes'][1]['planAmendments'][0]
+    assert base.stored_project(drafted,'load-project-119')==original['projects'][119]
+    print('ATLAS_UNIFIED_NATIVE_COMBINED_DRAFT_SAVE_PASS',flush=True)
+    d.stop()
+    launch()
+    assert d.head()==drafted and base.stored_project(drafted,'load-project-118')==p
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    enter_search('Найти проект в графике портфеля','Project 118')
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    native.click_named('Изменения и решения','Button')
+    d.wait_text('Предложения и утверждённые изменения',35)
+    # Newest proposal is first in the ordinary changes list. The actual
+    # editor title is checked before any approval is entered.
+    click('Сценарий до / после')
+    d.wait_text('Корректировок: 2',35)
+    click('Решение')
+    d.window_title_contains('Форма: Решение: '+title,25)
+    v.set_editor_text('Почему принято это решение?',reason)
+    v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
+    v.await_no_form()
+    assert d.head()==drafted
+    click('Применить утверждённый план')
+    keyboard.send_keys('{ENTER}')
+    d.wait_text('План изменён в черновике.',35)
+    assert d.head()==drafted
+    native.click_named('Сохранить','Button')
+    committed=v.await_saved(drafted)
+    applied=base.stored_project(committed,'load-project-118')
+    expected_items=json.loads(json.dumps(original_project['items']))
+    for w in expected_items:
+        if w['id']==assign['itemId']:w.update(assign['after'])
+    expected_edges=[e for e in original_project['dependencies'] if not (e['from']==seq['from'] and e['to']==seq['to'])]
+    assert applied['items']==expected_items and applied['dependencies']==expected_edges
+    assert applied['dueDate']==original_project['dueDate']
+    assert applied['changes'][:-1]==original_project['changes'] and applied['changes'][-1]['planAppliedAt']
+    assert any(x.get('kind')=='plan_application' and x.get('changeId')==proposal['id'] for x in applied['decisions'])
+    assert base.stored_project(committed,'load-project-119')==original['projects'][119]
+    v.capture('atlas-unified-execution-combined-applied-820')
+    d.stop()
+    launch()
+    assert d.head()==committed and base.stored_project(committed,'load-project-118')==applied
+    print('ATLAS_UNIFIED_NATIVE_COMBINED_APPROVE_APPLY_COLD_RESTORE_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

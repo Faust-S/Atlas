@@ -30,7 +30,7 @@ import {createWorkResourceLevelingProposals} from "../../src/work-resource-level
 import {createDeadlineRecoveryProposal} from "../../src/plan-recovery.mjs";
 import {planReviewQueue,planReviewAction,planProposalAction} from "../../src/plan-review.mjs";
 import {revisionReview,recheckAction} from "../../src/revision-review.mjs";
-import {previewPlanAmendment,applyPlanAmendment,applyPortfolioPlanSet,removePlanAmendment,inspectPlanAmendment} from "../../src/plan-amendment.mjs";
+import {previewPlanAmendment,applyPlanAmendment,applyPortfolioPlanSet,removePlanAmendment,inspectPlanAmendment,createCombinedExecutionAmendment} from "../../src/plan-amendment.mjs";
 import {planPublicRefresh,reconcilePublicSources,publicSourceQueue} from "../../src/public-refresh.mjs";
 import {sourceReview,sourceFreshnessLabel} from "../../src/source-review.mjs";
 import {githubPortfolioCatalog,createProjectFromGitHubCatalog,githubPortfolioOverview,
@@ -2216,6 +2216,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setPortfolioJump("resources");
   }catch(e){issue(e)}
  };
+ const prepareCombinedExecution=(source:Atlas,projectId:string,ids:string[],details:{title:string;rationale:string})=>{
+  if(!ready||busyRef.current||!requireClosedForm())return false;
+  try{
+   if(latestSnapshot.current!==source||active!==projectId)throw Error("Проект изменился. Рассчитайте совместный вариант заново.");
+   const result=createCombinedExecutionAmendment(source,projectId,ids,details);
+   mutate(result.state,"Составная заявка подготовлена в черновике.");
+   openProjectTab(projectId,"changes",result.changeId);
+   setMessage("Составная заявка подготовлена в черновике. Сохраните и рассмотрите её отдельно.");
+   return true;
+  }catch(e){issue(e);return false}
+ };
  const openExecutionResource=(resourceId:string)=>{
   if(!requireClosedForm()||busyRef.current)return;
   const group=resources.byId.get(resourceId);
@@ -3752,7 +3763,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       </>}
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}
-    {tab==="reality"&&<ExecutionForecast key={project.id} snapshot={data} project={project} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)}/>}
+    {tab==="reality"&&<ExecutionForecast key={project.id} snapshot={data} project={project} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details)=>prepareCombinedExecution(source,project.id,ids,details)}/>}
     {tab==="reality"&&<section className="surface"><div className="section-heading"><div><h2>Что известно о результате</h2>
      <p>Посмотрите, что подтверждено записями, какие сведения устарели и что ещё нужно проверить.</p></div>
      <div className="button-row"><Action onClick={()=>openEditor("target")}>＋ Требование</Action><Action onClick={()=>openEditor("finding")} disabled={!project.targets?.length}>＋ Наблюдение</Action></div></div>

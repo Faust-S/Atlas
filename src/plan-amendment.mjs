@@ -704,13 +704,114 @@ export function comparePlanAmendments(snapshot,projectId,firstId,secondId){
  * proposal or a separate editable plan. Never send it to the UI.
  * @param {any} snapshot @param {string} projectId @param {string[]} changeIds
  */
-export function previewPlanAmendmentScenarios(snapshot,projectId,changeIds){
+export function previewPlanAmendmentScenarios(snapshot,projectId,changeIds,{includeCombined=false}={}){
  if(!Array.isArray(changeIds)||!changeIds.length||changeIds.length>2||
     changeIds.some(id=>typeof id!=="string"||!id)||new Set(changeIds).size!==changeIds.length)
   throw Error("Выберите одну или две разные заявки");
- return planAmendmentOptions(snapshot,projectId,changeIds,true);
+ if(typeof includeCombined!=="boolean"||includeCombined&&changeIds.length!==2)
+  throw Error("Для совместного варианта выберите две заявки");
+ return planAmendmentOptions(snapshot,projectId,changeIds,true,includeCombined);
 }
-function planAmendmentOptions(snapshot,projectId,changeIds,withCandidate){
+
+// A combined recovery stays one ordinary amendment in one project. Merge
+// only independent explicit field edits against the same live Work pin.
+// Never discard a guard, copy an already allocated new Work ID, or detach
+// a source-bound proposal from its authoritative review.
+function combinedExecutionActions(snapshot,projectId,changeIds){
+ if(!Array.isArray(changeIds)||changeIds.length!==2||
+    changeIds.some(id=>typeof id!=="string"||!id)||new Set(changeIds).size!==2)
+  throw Error("Выберите две разные заявки для совместного варианта");
+ const {project}=find(snapshot,projectId,changeIds[0]);
+ const fields=["estimateDays","assignee","dueDate","resourceId","allocationPct","notBeforeDate"];
+ const members=[],merged=new Map(),editsByWork=new Map();
+ for(const id of changeIds){
+  const {change,actions}=checkPlanAmendment(snapshot,projectId,id);
+  if(!["proposed","deferred","approved","in_progress"].includes(change.status)||
+    change.planReviewDecisionId||change.causeKey)
+   throw Error("Заявка связана с отдельным решением или причиной либо недоступна. Рассмотрите её отдельно.");
+  members.push(change);
+  for(const action of actions){
+   if(action.kind!=="work"&&action.kind!=="dependency")
+    throw Error("Совместный вариант не переносит даты проекта и не копирует новые работы. Подготовьте обычную составную заявку вручную.");
+   const k=key(action);
+   if(action.kind==="dependency"){
+    if(merged.has(k)&&!same(merged.get(k),action))throw Error("Заявки по-разному меняют одну зависимость");
+    if(!merged.has(k))merged.set(k,structuredClone(action));
+    continue;
+   }
+   const item=project.items.find(w=>w.id===action.itemId);
+   if(!pendingWork(item)||action.before.dueDate!==action.after.dueDate)
+    throw Error("Совместный вариант затрагивает начатую работу или её контрольный срок");
+   if(Object.keys(action.after).some(f=>!fields.includes(f)))
+    throw Error("Заявка содержит нестандартные поля. Рассмотрите её отдельно.");
+   const previous=merged.get(k);
+   if(previous&&(previous.levelingGuard||action.levelingGuard))
+    throw Error("Ограничения ресурсного переноса одной работы нельзя объединять с другой корректировкой");
+   const edits=editsByWork.get(k)??new Map();
+   for(const field of fields){
+    if(!Object.hasOwn(action.after,field)||same(action.before[field],action.after[field]))continue;
+    if(edits.has(field)&&!same(edits.get(field),action.after[field]))
+     throw Error("Заявки противоречат друг другу: "+item.title+" / "+(REVIEW_LABELS[field]??field));
+    edits.set(field,structuredClone(action.after[field]));
+   }
+   editsByWork.set(k,edits);
+   if(!edits.size)throw Error("В заявке нет действительного изменения работы");
+   const before=workFields(item),after=amendableWorkFields(item);
+   if(edits.has("notBeforeDate")){
+    before.notBeforeDate=item.notBeforeDate??null;after.notBeforeDate=before.notBeforeDate;
+   }
+   for(const [field,value] of edits)after[field]=value;
+   merged.set(k,{kind:"work",itemId:item.id,before,after,
+    ...(action.levelingGuard?{levelingGuard:structuredClone(action.levelingGuard)}:{})});
+  }
+ }
+ const actions=[...merged.values()];
+ if(actions.some(a=>a.levelingGuard?.sourceStart)&&actions.some(a=>!a.levelingGuard?.sourceStart))
+  throw Error("Перенос работ в пределах резервов требует отдельного состава заявок без других корректировок.");
+ if(!actions.length||actions.length>60)throw Error("В составной заявке допустимо от 1 до 60 корректировок");
+ // The source IDs are retained only as provenance. No new stored scenario.
+ const targetIds=[...new Set(members.flatMap(c=>c.targetIds??[]))];
+ const candidate=structuredClone(snapshot),entry=find(candidate,projectId,changeIds[0]);
+ applyToProject(entry.project,entry.change,actions);
+ for(const id of changeIds)find(candidate,projectId,id).change.planAmendments=[];
+ validate(candidate);
+ return {members,actions,targetIds,candidate};
+}
+function combinedExecutionScenario(snapshot,projectId,changeIds,context){
+ const identity={id:"combined",combined:true,changeIds:[...changeIds],title:"Совместный вариант A + B",status:null};
+ try{
+  const {candidate,actions}=combinedExecutionActions(snapshot,projectId,changeIds);
+  const scoped=actions.map(action=>({projectId,action})),scheduleMemo=context.scheduleMemo;
+  const after=portfolioSchedule(candidate,{scheduleMemo});
+  const afterResources=portfolioResources(candidate,{schedule:after,scheduleMemo});
+  const preview=forecastCandidate(snapshot,candidate,context,{roots:new Set([projectId]),
+   affected:affectedPlanProjects(snapshot,projectId),actions:scoped,after,afterResources});
+  return {...identity,valid:true,candidate,actions,
+   preview:markResourceShiftApplication(snapshot,candidate,preview,scoped,context,after,afterResources)};
+ }catch(error){return {...identity,valid:false,reason:error instanceof Error?error.message:"Совместный вариант недоступен"};}
+}
+
+/** Create a NEW ordinary proposed amendment from checked source actions.
+ * Only a human explicit draft action calls this. Source statuses, facts and
+ * the live plan are untouched; normal approval and apply revalidate it.
+ * @param {any} snapshot @param {string} projectId @param {string[]} changeIds
+ * @param {{title:string,rationale:string}} details
+ */
+export function createCombinedExecutionAmendment(snapshot,projectId,changeIds,{title,rationale}){
+ if(typeof rationale!=="string"||rationale.trim().length<8||rationale.trim().length>2000)
+  throw Error("Укажите обоснование составной заявки (от 8 до 2000 символов)");
+ const {members,actions,targetIds}=combinedExecutionActions(snapshot,projectId,changeIds);
+ const description=rationale.trim()+"\nИсходные заявки (статусы не перенесены):\n"+
+  members.map(c=>c.title+" ["+c.id+"]"+(c.reference?" · "+c.reference:"")).join("\n")+
+  "\nИсходная редакция: "+snapshot.revision+". Оценка остатка не изменяет фактические данные.";
+ const created=planChange(snapshot,projectId,{title:text(title,"название заявки"),description,targetIds});
+ const {state}=mutableDraft(created.state,projectId,created.id,(_project,change)=>{
+  for(const action of actions)upsert(change,structuredClone(action));
+ });
+ checkPlanAmendment(state,projectId,created.id);
+ return {state,changeId:created.id};
+}
+function planAmendmentOptions(snapshot,projectId,changeIds,withCandidate,includeCombined=false){
  const project=snapshot.projects.find(p=>p.id===projectId);
  if(!project)throw Error("Проект не найден");
  const context=amendmentPlanningContext(snapshot);
@@ -724,7 +825,8 @@ function planAmendmentOptions(snapshot,projectId,changeIds,withCandidate){
    return {...identity,valid:true,preview,...(withCandidate?{candidate}:{})};
   }catch(error){return {...identity,valid:false,reason:error instanceof Error?error.message:"Сценарий недоступен"};}
  });
- return {projectId,revision:snapshot.revision,options};
+ return {projectId,revision:snapshot.revision,options,
+  ...(includeCombined?{combined:combinedExecutionScenario(snapshot,projectId,changeIds,context)}:{})};
 }
 
 // Coordinated scenarios are a projection of ordinary existing proposals.

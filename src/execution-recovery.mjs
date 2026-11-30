@@ -17,11 +17,14 @@ const delta=(before,after)=>before&&after?day(after)-day(before):null;
  * @param {any} snapshot @param {string} projectId
  * @param {NonNullable<Parameters<typeof forecastProjectExecution>[2]>} options
  * @param {string[]} changeIds
+ * @param {{includeCombined?:boolean}} [comparison]
  */
-export function compareExecutionRecovery(snapshot,projectId,options,changeIds){
+export function compareExecutionRecovery(snapshot,projectId,options,changeIds,{includeCombined=false}={}){
  if(!Array.isArray(changeIds)||changeIds.length<1||changeIds.length>2||
     changeIds.some(id=>typeof id!=="string"||!id)||new Set(changeIds).size!==changeIds.length)
   throw Error("Выберите одну или две разные заявки");
+ if(typeof includeCombined!=="boolean"||includeCombined&&changeIds.length!==2)
+  throw Error("Для совместного варианта выберите две заявки");
  const reference=forecastProjectExecution(snapshot,projectId,options);
  if(!reference.available||reference.kind!=="remaining")
   throw Error("Сначала получите действительный прогноз оставшихся работ");
@@ -32,7 +35,7 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds){
  const result={kind:"ATLAS_EXECUTION_RECOVERY",projectId,revision:snapshot.revision,
   asOf:reference.asOf,deadline:reference.deadline,beforeFinish:reference.finish,
   beforeSlip:reference.deadlineSlipDays,beforeImpact:reference.portfolioImpact,
-  warning:"Это сравнение условного остатка, не утверждение заявки. Введённые оценки остатка сохраняются; предлагаемая полная длительность используется только при разрешённой плановой оценке. Ресурсные показатели относятся к обычному календарному плану, а не подтверждённой доступности на дату исполнения.",
+  warning:"Это сравнение условного остатка, не утверждение заявки. Введённые оценки остатка сохраняются; предлагаемая полная длительность используется только при разрешённой плановой оценке. Ресурсы обычного плана и остатка оцениваются отдельно; фактическая доступность не подтверждается.",
   options:[]};
  // A selected proposal uses the same current checks, validated candidate,
  // resource comparison and application blocker as its ordinary plan view.
@@ -51,14 +54,11 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds){
   }
  }
  const allowed=changeIds.filter(id=>!rejected.has(id));
- const scenarios=allowed.length?previewPlanAmendmentScenarios(snapshot,projectId,allowed).options:[];
- const byId=new Map(scenarios.map(s=>[s.id,s]));
+ const scenarios=allowed.length?previewPlanAmendmentScenarios(snapshot,projectId,allowed,{includeCombined:includeCombined&&allowed.length===2}):{options:[]};
+ const byId=new Map(scenarios.options.map(s=>[s.id,s]));
  const memo=options.includePortfolioImpact?createScheduleProjectionMemo():null;
  const portfolio=memo?portfolioSchedule(snapshot,{scheduleMemo:memo}):null;
- result.options=changeIds.map(id=>{
-  const change=(project.changes??[]).find(c=>c.id===id),identity={id,title:change?.title??"Заявка не найдена",status:change?.status??null};
-  const scenario=byId.get(id);
-  if(rejected.has(id))return {...identity,valid:false,reason:rejected.get(id)};
+ const evaluate=(identity,scenario,actions)=>{
   if(!scenario?.valid)return {...identity,valid:false,reason:scenario?.reason??"Заявка недоступна"};
   const {preview,candidate}=scenario;
   if(preview.applicationBlocker)return {...identity,valid:false,reason:preview.applicationBlocker};
@@ -69,9 +69,9 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds){
    return {...identity,valid:false,reason:[...value.globalIssues,...issues].join(" ")||"Остаток по заявке не определён"};
   }
   const after=portfolio?previewPortfolioExecutionImpact(snapshot,portfolio,{projectId,finish:value.finish,asOf:value.asOf,kind:value.kind},{scheduleMemo:memo}):null;
-  const retainedManual=(change.planAmendments??[]).filter(a=>a.kind==="work"&&
+  const retainedManual=actions.filter(a=>a.kind==="work"&&
    a.before.estimateDays!==a.after.estimateDays&&manual.get(a.itemId)?.days!=null).length;
-  const newWorks=(change.planAmendments??[]).filter(a=>a.kind==="new_work").length;
+  const newWorks=actions.filter(a=>a.kind==="new_work").length;
   const own=preview.rows.find(r=>r.id===projectId);
   const oldCapacity=reference.resourceAssessment,newCapacity=value.resourceAssessment;
   let resourceExecution=null;
@@ -104,6 +104,17 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds){
   }catch(error){
    return {...identity,valid:false,reason:error instanceof Error?error.message:"Расчёт варианта недоступен"};
   }
+ };
+ result.options=changeIds.map(id=>{
+  const change=(project.changes??[]).find(c=>c.id===id),identity={id,title:change?.title??"Заявка не найдена",status:change?.status??null};
+  if(rejected.has(id))return {...identity,valid:false,reason:rejected.get(id)};
+  return evaluate(identity,byId.get(id),change?.planAmendments??[]);
  });
+ if(includeCombined){
+  const identity={id:"combined",combined:true,changeIds:[...changeIds],title:"Совместный вариант A + B",status:null};
+  const denied=changeIds.find(id=>rejected.has(id));
+  result.combined=denied?{...identity,valid:false,reason:rejected.get(denied)}:
+   evaluate(identity,scenarios.combined,scenarios.combined?.actions??[]);
+ }
  return result;
 }
