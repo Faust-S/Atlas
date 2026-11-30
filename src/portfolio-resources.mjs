@@ -11,7 +11,7 @@ const date = value => new Date(value*DAY).toISOString().slice(0,10);
 const show = value => value||"—";
 const names = value => value.trim().replace(/\s+/g," ");
 // One sweep for the aggregate and (only on request) its exact conflict periods.
-const dayEvents=(group,onConflict=null,withParticipants=Boolean(onConflict))=>{
+const dayEvents=(group,onConflict=null,withParticipants=Boolean(onConflict),onInterval=null)=>{
  const events=new Map();
  const active=withParticipants?new Map():null;
  const append=(day,load,count,work=null)=>{
@@ -58,6 +58,8 @@ const dayEvents=(group,onConflict=null,withParticipants=Boolean(onConflict))=>{
    overloadDays+=length;overloadPctDays+=excess*length;
    peakExcessPct=Math.max(peakExcessPct,excess);
   }
+  if(onInterval)onInterval({from:boundaries[i],until:boundaries[i+1],loadPct:load,
+   capacityPct:group.capacityPct,concurrent,available:!outOfWindow});
   if(onConflict&&(outOfWindow||load>group.capacityPct))
    onConflict({from:boundaries[i],until:boundaries[i+1],
     kind:outOfWindow?"availability":"overload",loadPct:load,
@@ -66,6 +68,44 @@ const dayEvents=(group,onConflict=null,withParticipants=Boolean(onConflict))=>{
  return {overlapDays,maxConcurrent,maxLoadPct,overloadDays,unavailableDays,
   overloadPctDays,unavailablePctDays,peakExcessPct};
 };
+
+// Bounded date viewport from the SAME interval sweep used by conflict
+// totals. No new resource calculation, persistence or invented load.
+function civilDay(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error("Укажите дату начала карты загрузки");
+ const n=day(value);
+ if(!Number.isFinite(n)||date(n)!==value)throw Error("Укажите действительную дату карты загрузки");
+ return n;
+}
+export function resourceLoadWindow(group,{startDate,days=7}={}){
+ if(!group||!Array.isArray(group.work))throw Error("Плановый ресурс не найден");
+ if(!Number.isSafeInteger(days)||days<1||days>31)throw Error("Карта загрузки: от 1 до 31 дня");
+ const start=civilDay(startDate),end=start+days;
+ if(new Date((end-1)*DAY).getUTCFullYear()>9999)throw Error("Карта выходит за допустимые даты");
+ const from=day(group.availableFrom),until=day(group.availableUntil);
+ const cells=Array.from({length:days},(_,i)=>{
+  const n=start+i,available=!(from!==null&&n<from||until!==null&&n>until);
+  return {date:date(n),loadPct:0,capacityPct:group.capacityPct,workCount:0,available,
+   kind:available?"empty":"outside"};
+ });
+ dayEvents(group,null,false,segment=>{
+  for(let n=Math.max(start,segment.from);n<Math.min(end,segment.until);n++){
+   const cell=cells[n-start];
+   cell.loadPct=segment.loadPct;cell.workCount=segment.concurrent;
+   cell.kind=!segment.available?"unavailable":segment.loadPct>group.capacityPct?"overload":
+    segment.loadPct===group.capacityPct?"full":"load";
+  }
+ });
+ return {resourceId:group.id,resourceLabel:group.label,capacityPct:group.capacityPct,
+  undatedWork:group.work.filter(w=>w.startDay===null).length,cells};
+}
+/** Exact participants of a selected day; project-scoped Work identity. */
+export function resourceLoadDayWorks(group,value){
+ const n=civilDay(value);
+ if(!group||!Array.isArray(group.work))throw Error("Плановый ресурс не найден");
+ return group.work.filter(w=>(w.activeRanges??[]).some(([from,until])=>from<=n&&n<until))
+  .map(w=>({projectId:w.projectId,projectName:w.projectName,workId:w.id,title:w.title,allocationPct:w.allocationPct}));
+}
 
 /**
  * Exact conflict segments on one resource, with a bounded page of participating

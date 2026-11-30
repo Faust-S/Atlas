@@ -46,6 +46,7 @@ import {ProjectConnect} from "./ProjectConnect";
 import {ProjectOrganizationGuide} from "./ProjectOrganizationGuide";
 import {ResourceAlternatives} from "./ResourceAlternatives";
 import {ResourceConflictResolution} from "./ResourceConflictResolution";
+import {ResourceLoadHeatmap} from "./ResourceLoadHeatmap";
 import {createResourceConflictProposals,resourceConflictEntry,resourceConflictPage} from "../../src/resource-conflict-resolution.mjs";
 import {prepareResourceEditorChoice,assertResourceEditorChoiceCurrent} from "../../src/resource-alternatives.mjs";
 import {prepareResourceSequenceChoice,assertResourceSequenceChoiceCurrent} from "../../src/resource-sequence-alternatives.mjs";
@@ -2790,6 +2791,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       <Fallback message="Плановые ресурсы пока не добавлены. Назначения ответственных в текстовых полях не считаются подтверждёнными ресурсами."/>}
      {resources.people.length>0&&<p className="minor">Показано {Math.min(resourceLimit,resources.people.length)} из {resources.people.length} ресурсов.</p>}
      {resources.people.length>resourceLimit&&<Action onClick={()=>setResourceLimit(n=>Math.min(resources.people.length,n+40))}>Показать ещё ресурсы</Action>}
+     <ResourceLoadHeatmap resources={resources} disabled={busy||!!editor}
+      onOpenConflict={openResourceConflict} onOpenWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)}/>
      {resources.totals.unlinked>0&&<div className="atlas-resource-unlinked">
       <div><strong>Работы без планового ресурса: {resources.totals.unlinked}</strong>
        <p>Введённый ответственный не заменяет плановую привязку. Эти работы не включены в нагрузку конкретного ресурса.</p></div>

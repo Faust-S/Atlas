@@ -1846,3 +1846,23 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 /* Independent, keyboard-reachable resource decision surface. */
 .atlas-conflict-resolution{margin:8px 0 12px;min-width:0;max-width:100%;box-sizing:border-box}
 .atlas-conflict-resolution .atlas-resource-alternatives-header h3{font-size:12px;color:inherit;margin:0;overflow-wrap:anywhere}
+
+/* Bounded resource-day viewport: text and symbols convey the same status as colour. */
+.atlas-resource-heatmap{margin:12px 0;min-width:0;max-width:100%}
+.atlas-resource-heatmap .section-heading h3,.atlas-heatmap-detail h4{margin:0;font-size:12px}
+.atlas-heatmap-controls{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:8px 0}
+.atlas-heatmap-controls label{display:flex;flex-direction:column;gap:3px;font-size:11px;min-width:0;max-width:100%}
+.atlas-heatmap-controls input,.atlas-heatmap-controls select{min-height:30px;max-width:100%;font:inherit}
+.atlas-heatmap-scroll{max-width:100%;overflow-x:auto}
+.atlas-heatmap-scroll table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:2px}
+.atlas-heatmap-scroll td,.atlas-heatmap-scroll th{padding:2px;text-align:center;font-size:10px;white-space:nowrap}
+.atlas-heatmap-scroll th:first-child{min-width:120px;max-width:180px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.atlas-heatmap-scroll th small{display:block;font-size:10px;font-weight:400}
+.atlas-heat-cell{display:flex;align-items:center;justify-content:center;gap:2px;min-width:49px;min-height:33px;padding:3px;border:1px solid #8795a966;border-radius:4px;font:inherit;color:inherit;background:transparent}
+.atlas-heat-cell.load{background:#2563eb22}.atlas-heat-cell.full{background:#d9770633}
+.atlas-heat-cell.overload,.atlas-heat-cell.unavailable{background:#dc262633;border-color:#dc2626}
+.atlas-heat-cell.outside{border-style:dashed}
+.atlas-heat-cell[aria-pressed="true"],.atlas-heat-cell:focus-visible{outline:2px solid #3b82f6;outline-offset:1px}
+.atlas-heatmap-legend{display:flex;gap:10px;flex-wrap:wrap;margin:7px 0;font-size:10px}
+.atlas-heatmap-detail{margin:8px 0;padding:9px;border:1px solid #8795a966;border-radius:6px;min-width:0;overflow-wrap:anywhere}
+.atlas-heatmap-detail .attention-row{padding:5px 0}

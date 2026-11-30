@@ -75,6 +75,14 @@ def qualify():
     click('Устранить конфликт ресурса Монтажный участок')
     d.wait_text('Устранение конфликта: Монтажный участок',35)
     click('Закрыть устранение конфликта')
+    # Use the actual day cell and exact Work on the same native surface.
+    click('Показать карту загрузки')
+    click('Монтажный участок, 2026-11-23: нагрузка 120%, мощность 100%. Перегрузка.')
+    d.wait_text('Перегрузка: 120% из 100%; работ: 2.',35)
+    click('Устранить конфликт с карты: Сборка заказов: Монтаж Б')
+    d.wait_text('Устранение конфликта: Монтажный участок',35)
+    assert d.head()==saved
+    click('Закрыть устранение конфликта')
     # Now open the exact second Work from its project resource list.
     native.click_named('Портфель','Button')
     native.click_named('Показать или скрыть левую панель','Button')
