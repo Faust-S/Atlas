@@ -528,6 +528,13 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     </button>
    </div>
   </section>}
+  {pageView.pages>1&&<div className="button-row atlas-gantt-page-tools">
+   <span role="status" className="atlas-range">{"Работы графика: "+(pageView.offset+1)+"–"+(pageView.offset+displayed.length)+" из "+candidates.length+"."}</span>
+   <button type="button" className="action-button" disabled={!pageView.page} onClick={()=>changeRowPage(pageView.page-1)}>Предыдущие работы графика</button>
+   <label>Страница <select aria-label="Страница работ графика" value={pageView.page}
+    onChange={e=>changeRowPage(Number(e.target.value))}>{Array.from({length:pageView.pages},(_,i)=><option value={i} key={i}>{i+1} из {pageView.pages}</option>)}</select></label>
+   <button type="button" className="action-button" disabled={pageView.page+1>=pageView.pages} onClick={()=>changeRowPage(pageView.page+1)}>Следующие работы графика</button>
+  </div>}
   <div ref={ganttScroller} className="atlas-gantt-scroller" role="region" aria-label="График работ с прокруткой" tabIndex={0}>
    <div className="atlas-gantt-axis">
     <strong className="atlas-gantt-name">Работа</strong><div className="atlas-gantt-track atlas-gantt-scale">
@@ -562,13 +569,8 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
      onClick={()=>{setOffset(Math.min(view.maxOffset,Math.max(0,nearest.earlyStart)));resetRowPage()}}>
      Перейти к ближайшей работе
     </button></p>}
-  {candidates.length>0&&<p className="minor" role="status">{"Работы графика: "+(pageView.offset+1)+"–"+(pageView.offset+displayed.length)+" из "+candidates.length+"."} Остальные доступны на соседних страницах и через поиск.</p>}
-  {pageView.pages>1&&<div className="button-row">
-   <button type="button" className="action-button" disabled={!pageView.page} onClick={()=>changeRowPage(pageView.page-1)}>Предыдущие работы графика</button>
-   <label>Страница <select aria-label="Страница работ графика" value={pageView.page}
-    onChange={e=>changeRowPage(Number(e.target.value))}>{Array.from({length:pageView.pages},(_,i)=><option value={i} key={i}>{i+1} из {pageView.pages}</option>)}</select></label>
-   <button type="button" className="action-button" disabled={pageView.page+1>=pageView.pages} onClick={()=>changeRowPage(pageView.page+1)}>Следующие работы графика</button>
-  </div>}
+  {candidates.length>0&&pageView.pages===1&&<p className="minor" role="status">{"Работы графика: "+(pageView.offset+1)+"–"+(pageView.offset+displayed.length)+" из "+candidates.length+"."}</p>}
+
   <p className="minor">Расчёт не распределяет загрузку сотрудников, не подтверждает фактическое исполнение и не переносит автоматически сроки. Изменение плана оформляется отдельно через вкладку «Изменения».</p>
  </section>;
 }

@@ -730,9 +730,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const reality=useMemo(()=>project?compareProject(project):null,[project]);
  const controlPlans=project?.planBaselines??[];
  const selectedControlPlan=controlPlans.some((b:any)=>b.id===controlPlanId)?controlPlanId:null;
- const controlPlanComparison=useMemo(()=>project&&controlPlans.length&&(tab==="reality"||inspector)?
+ const controlPlanVisible=tab==="reality"||inspector;
+ const controlPlanComparison=useMemo(()=>project&&controlPlans.length&&controlPlanVisible?
   comparePlanBaseline(data,project.id,selectedControlPlan,{portfolio:dates,scheduleMemo:planningProjection.memo}):null,
-  [data,project,selectedControlPlan,dates,planningProjection,tab,inspector]);
+  [data,project,selectedControlPlan,dates,planningProjection,controlPlanVisible]);
  const controlPlanRows=useMemo(()=>controlPlanComparison&&tab==="reality"?
   filterPlanFactRows(controlPlanComparison.rows,{filter:controlPlanFilter,query:controlPlanQuery}):[],
   [controlPlanComparison,tab,controlPlanFilter,controlPlanQuery]);

@@ -1919,3 +1919,7 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-scenario-bar.actual.partial{background:transparent;border:2px solid #0f766e;box-sizing:border-box}
 .atlas-plan-fact-timeline .atlas-scenario-track{margin:0 5px}
 .atlas-plan-fact-timeline .atlas-scenario-work small{overflow-wrap:anywhere}
+
+.atlas-gantt-page-tools{align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}
+.atlas-gantt-page-tools .atlas-range{font-size:10px}
+.atlas-gantt-page-tools select{max-width:100px}

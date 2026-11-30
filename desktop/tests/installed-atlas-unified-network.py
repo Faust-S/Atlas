@@ -98,6 +98,7 @@ def qualify():
     d.wait_text('Работ в сравнении: 1 из 10.',35)
     click('Открыть работу план-факт Work 119-1')
     d.wait_text('Изменить работу',35)
+    assert native.visible_named('Work 119-1','Text')
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-119')==original['projects'][119]
     print('ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS',flush=True)
@@ -119,6 +120,7 @@ def qualify():
     d.wait_text('Работы графика: 321–330 из 330.',35)
     click('Выбрать работу Dense Work 0329')
     d.wait_text('Изменить работу',35)
+    assert native.visible_named('Dense Work 0329','Text')
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-118')==original['projects'][118]
     v.capture('atlas-unified-dense-gantt-820')
