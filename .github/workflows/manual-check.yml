@@ -32,6 +32,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install pinned desktop frontend
+        id: frontend_dependencies
         working-directory: desktop
         run: npm ci --no-audit --no-fund
       - name: Atlas 0.9 with original T3 and project regression suite
@@ -81,10 +82,16 @@ jobs:
           persist-credentials: false
       - name: Qualify Atlas project/work and stale revision with real Center sources
         run: node tests/atlas-center-interop.mjs
+      # Build diagnostics are independent of source-regression failures.
+      # No continue-on-error: both the tests and the real build must pass
+      # before the overall job can qualify the installed Windows candidate.
       - name: Verify production desktop build
+        id: production_build
+        if: ${{ !cancelled() && steps.frontend_dependencies.outcome == 'success' }}
         working-directory: desktop
         run: npm run build
       - name: Confirm single dist includes importable signed T3 Host
+        if: ${{ !cancelled() && steps.production_build.outcome == 'success' }}
         run: node tests/verify-atlas09-host-dist.mjs
 
       - name: Archive exact qualified source
