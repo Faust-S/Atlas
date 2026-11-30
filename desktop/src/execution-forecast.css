@@ -6,3 +6,8 @@
 .atlas-execution-impact{min-width:0;margin:9px 0;padding:8px 0;border-top:1px solid #8795a944}
 .atlas-execution-impact h3{margin:3px 0 6px;font-size:13px}
 .atlas-execution-impact .atlas-network-controls{margin:5px 0}
+
+.atlas-execution-recovery{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px 0;border-top:1px solid #8795a944}
+.atlas-execution-recovery>.action-button,.atlas-execution-recovery>.text-link{align-self:flex-start}
+.atlas-execution-options{display:grid;gap:6px;min-width:0}
+.atlas-execution-options>.atlas-amendment-row{min-width:0;overflow-wrap:anywhere}

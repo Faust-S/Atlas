@@ -676,12 +676,15 @@ function forecastCandidate(snapshot,candidate,context,{roots,affected,actions,af
  return {rows,resourceRows,resourceBefore,resourceAfter,resourceScope,projectSummary,dependencyRows,...work,
   changed:rows.filter(r=>r.changed).length,affected:rows.length,actions:actions.length};
 }
-function forecastAmendment(snapshot,projectId,changeId,context){
+function forecastAmendmentScenario(snapshot,projectId,changeId,context){
  const {actions,candidate,after,afterResources}=amendmentScenario(snapshot,projectId,changeId,context.scheduleMemo);
  const scoped=actions.map(action=>({projectId,action}));
  const preview=forecastCandidate(snapshot,candidate,context,{roots:new Set([projectId]),
   affected:affectedPlanProjects(snapshot,projectId),actions:scoped,after,afterResources});
- return markResourceShiftApplication(snapshot,candidate,preview,scoped,context,after,afterResources);
+ return {candidate,preview:markResourceShiftApplication(snapshot,candidate,preview,scoped,context,after,afterResources)};
+}
+function forecastAmendment(snapshot,projectId,changeId,context){
+ return forecastAmendmentScenario(snapshot,projectId,changeId,context).preview;
 }
 export function previewPlanAmendment(snapshot,projectId,changeId) {
  return forecastAmendment(snapshot,projectId,changeId,amendmentPlanningContext(snapshot));
@@ -694,16 +697,31 @@ export function previewPlanAmendment(snapshot,projectId,changeId) {
  */
 export function comparePlanAmendments(snapshot,projectId,firstId,secondId){
  if(!firstId||!secondId||firstId===secondId)throw Error("Выберите две разные заявки");
+ return planAmendmentOptions(snapshot,projectId,[firstId,secondId],false);
+}
+/** Internal read-only scenarios for comparison with an execution forecast.
+ * The candidate is the exact ordinary amendment candidate, not an applied
+ * proposal or a separate editable plan. Never send it to the UI.
+ * @param {any} snapshot @param {string} projectId @param {string[]} changeIds
+ */
+export function previewPlanAmendmentScenarios(snapshot,projectId,changeIds){
+ if(!Array.isArray(changeIds)||!changeIds.length||changeIds.length>2||
+    changeIds.some(id=>typeof id!=="string"||!id)||new Set(changeIds).size!==changeIds.length)
+  throw Error("Выберите одну или две разные заявки");
+ return planAmendmentOptions(snapshot,projectId,changeIds,true);
+}
+function planAmendmentOptions(snapshot,projectId,changeIds,withCandidate){
  const project=snapshot.projects.find(p=>p.id===projectId);
  if(!project)throw Error("Проект не найден");
  const context=amendmentPlanningContext(snapshot);
- const options=[firstId,secondId].map(id=>{
+ const options=changeIds.map(id=>{
   const change=(project.changes??[]).find(c=>c.id===id);
   const identity={id,title:change?.title??"Заявка не найдена",status:change?.status??null};
   try{
    if(!change||change.planAppliedAt||!["proposed","deferred","approved","in_progress"].includes(change.status))
     throw Error("Заявка больше недоступна для сравнения");
-   return {...identity,valid:true,preview:forecastAmendment(snapshot,projectId,id,context)};
+   const {candidate,preview}=forecastAmendmentScenario(snapshot,projectId,id,context);
+   return {...identity,valid:true,preview,...(withCandidate?{candidate}:{})};
   }catch(error){return {...identity,valid:false,reason:error instanceof Error?error.message:"Сценарий недоступен"};}
  });
  return {projectId,revision:snapshot.revision,options};

@@ -17,6 +17,26 @@ spec.loader.exec_module(base)
 native,v,d,click,find=base.native,base.v,base.d,base.click,base.find
 ARCHIVE=Path(os.environ['ATLAS_UNIFIED_NETWORK_IWXA'])
 
+def enter_search(name,value):
+    # An Edit can be geometrically inside the window yet under a sticky
+    # navigation layer. Require a real hit and read back the native value
+    # before checking the product's actual filtered result.
+    field=find(name,role='Edit',require_hit=True)
+    field.set_focus()
+    keyboard.send_keys('^a')
+    keyboard.send_keys(value,with_spaces=True)
+    until=time.monotonic()+5
+    while time.monotonic()<until:
+        controls=d.window().descendants(control_type='Edit')
+        named=[e for e in controls if str(e.window_text() or '')==name and e.is_enabled()]
+        if len(named)==1:
+            current=named[0].get_value()
+            if current==value:return
+        time.sleep(.2)
+    print('ATLAS_UNIFIED_SEARCH_VALUE_FAIL',repr(name),repr(value),[(e.window_text(),e.get_value()) for e in named],flush=True)
+    raise AssertionError('Native search did not receive the intended input: '+name)
+
+
 def launch():
     d.launch()
     win32gui.MoveWindow(d.handle,0,0,820,650,True)
@@ -47,9 +67,7 @@ def qualify():
     click('Связи проектов')
     d.wait_text('На карте: 48 из 120 проектов, связей: 47 из 119.',35)
     d.wait_text('Связей за границей карты: 72.',35)
-    field=find('Найти проект на карте связей',role='Edit')
-    field.click_input()
-    keyboard.send_keys('Project 119',with_spaces=True)
+    enter_search('Найти проект на карте связей','Project 119')
     time.sleep(.4)
     select=find('Центр карты связей',role='ComboBox')
     select.click_input()
@@ -73,9 +91,7 @@ def qualify():
     native.click_named('Портфель','Button')
     click('График портфеля')
     d.wait_text('Проектов в графике: 120 из 120.',35)
-    field=find('Найти проект в графике портфеля',role='Edit')
-    field.click_input()
-    keyboard.send_keys('Project 119',with_spaces=True)
+    enter_search('Найти проект в графике портфеля','Project 119')
     d.wait_text('Проектов в графике: 1 из 120.',35)
     d.wait_text('2026-11-03 → 2026-11-06',35)
     d.wait_text('2026-11-07 → 2026-11-10',35)
@@ -92,9 +108,7 @@ def qualify():
     d.wait_text('Начало не указано; завершение: 2026-11-12',35)
     assert d.head()==saved
     v.capture('atlas-unified-plan-fact-820')
-    field=find('Поиск работ план-факт',role='Edit')
-    field.click_input()
-    keyboard.send_keys('Work 119-1',with_spaces=True)
+    enter_search('Поиск работ план-факт','Work 119-1')
     d.wait_text('Работ в сравнении: 1 из 10.',35)
     click('Открыть работу план-факт Work 119-1')
     d.wait_text('Изменить работу',35)
@@ -106,9 +120,7 @@ def qualify():
     # reach the actual late-page Work without adding hundreds of DOM rows.
     native.click_named('Портфель','Button')
     click('График портфеля')
-    field=find('Найти проект в графике портфеля',role='Edit')
-    field.click_input()
-    keyboard.send_keys('Project 118',with_spaces=True)
+    enter_search('Найти проект в графике портфеля','Project 118')
     d.wait_text('Проектов в графике: 1 из 120.',35)
     click('Открыть график проекта Project 118')
     d.window_title_contains('Project 118',25)
@@ -139,9 +151,15 @@ def qualify():
     assert d.head()==saved
     d.wait_text('Текущий план, факт и остаток',35)
     v.capture('atlas-unified-execution-forecast-820')
-    field=find('Поиск работы для прогноза исполнения',role='Edit')
-    field.click_input()
-    keyboard.send_keys('Dense Work 0329',with_spaces=True)
+    click('Сравнить варианты восстановления исполнения')
+    click('Рассчитать варианты исполнения')
+    d.wait_text('Сравнение вариантов исполнения готово',45)
+    recovered=(max(date.today(),date(2026,11,7))+timedelta(days=2)).isoformat()
+    d.wait_text('Финиш при условии: '+recovered,35)
+    assert d.head()==saved
+    v.capture('atlas-unified-execution-recovery-820')
+    click('Скрыть варианты восстановления исполнения')
+    enter_search('Поиск работы для прогноза исполнения','Dense Work 0329')
     d.wait_text('Работ по фильтру прогноза: 1 из 330.',35)
     click('Скрыть график исполнения')
     click('Показать график исполнения')
@@ -152,12 +170,19 @@ def qualify():
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-118')==original['projects'][118]
     print('ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS',flush=True)
+    click('Сравнить варианты восстановления исполнения')
+    click('Рассчитать варианты исполнения')
+    d.wait_text('Финиш при условии: '+recovered,45)
+    click('Открыть заявку исполнения Независимая проверка последовательности')
+    d.wait_text('Предложения и утверждённые изменения',35)
+    d.wait_text('Изменение: Независимая проверка последовательности',35)
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-118')==original['projects'][118]
+    print('ATLAS_UNIFIED_NATIVE_EXECUTION_RECOVERY_PASS',flush=True)
     # Conditional execution impact for the actual source of the star graph.
     native.click_named('Портфель','Button')
     click('График портфеля')
-    field=find('Найти проект в графике портфеля',role='Edit')
-    field.click_input()
-    keyboard.send_keys('Project 0',with_spaces=True)
+    enter_search('Найти проект в графике портфеля','Project 0')
     d.wait_text('Проектов в графике: 1 из 120.',35)
     click('Открыть график проекта Project 0')
     d.window_title_contains('Project 0',25)
@@ -172,10 +197,8 @@ def qualify():
     click('Рассчитать прогноз исполнения')
     expected=(max(date.today(),date(2026,11,3))+timedelta(days=4)).isoformat()
     d.wait_text('Расчётный финиш остатка: '+expected,45)
-    field=find('Найти зависимый проект',role='Edit')
     d.wait_text('Зависимых проектов по фильтру: 119 из 119.',35)
-    field.click_input()
-    keyboard.send_keys('Project 119',with_spaces=True)
+    enter_search('Найти зависимый проект','Project 119')
     d.wait_text('Зависимых проектов по фильтру: 1 из 119.',35)
     d.wait_text('Есть сведения об исполнении. Уточните фактические даты, состояние и остаток проекта отдельно.',35)
     assert d.head()==saved
