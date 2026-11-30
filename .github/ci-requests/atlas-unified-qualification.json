@@ -1,0 +1,12 @@
+{
+  "workflow": "atlas-unified-qualification",
+  "prepared_sha": "d23f7e01b4cc62fcedebb9e1c80e4600e3da4bb1",
+  "profile": "full-source-original-integration-installed-windows",
+  "pins": {
+    "originalT3": "55bce290ae6ae46504ce3952112d9ec80792b2a3",
+    "publicCenter": "52229f4e9f0d41ff835bad3e9f1f722a84599ff8",
+    "centerAtlas": "e5cc6ff593aa12eec3da8e8940ad5af5819b66fd",
+    "setupCore": "0ef7544e2a6fd5fab5994f7f25abbb960063908c"
+  },
+  "reason": "Qualify exact completion audit candidate: readiness and individual Work deadlines, ordinary composite approval, current original T3 0.4.0, unified embedded styles, source and distribution inventory."
+}
