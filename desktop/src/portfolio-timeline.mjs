@@ -59,7 +59,8 @@ export function portfolioTimelinePage(model,{offset=0,limit=8,startDate=null,day
   throw Error("Некорректная страница графика портфеля");
  if(days!==null&&(!Number.isSafeInteger(days)||days<1||days>366))
   throw Error("Некорректный период графика портфеля");
- const dateStart=days===null?model.from:shiftPortfolioTimelineDate(startDate??model.from??"1970-01-01",0,days);
+ const requestedStart=startDate??model.from;
+ const dateStart=days===null?model.from:requestedStart===null?null:shiftPortfolioTimelineDate(requestedStart,0,days);
  const from=civil(dateStart),to=from===null?null:days===null?civil(model.until):from+days;
  const span=from===null?1:Math.max(1,to-from);
  const percent=n=>(n-from)/span*100;

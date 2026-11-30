@@ -49,3 +49,12 @@ test("Exact viewport clipping, unknown dates, milestones and deadline markers do
  assert.throws(()=>shiftPortfolioTimelineDate("2026-02-30",0,30));
  assert.throws(()=>portfolioTimelinePage(portfolioTimelineModel(schedule),{limit:13}));
 });
+
+
+test("An entirely undated set stays undated when a fixed period is selected",()=>{
+ const model=portfolioTimelineModel({rows:[{id:"undated",name:"Undated",declaredStart:null,plannedFinish:null,projectedStart:null,projectedFinish:null,deadline:null}]});
+ const view=portfolioTimelinePage(model,{days:30});
+ assert.equal(view.from,null);assert.equal(view.until,null);
+ assert.equal(view.rows[0].plan.kind,"unknown");assert.equal(view.rows[0].forecast.kind,"unknown");
+ assert.equal(view.rows[0].deadline.kind,"unknown");
+});

@@ -333,6 +333,7 @@ jobs:
           Write-Host 'ATLAS12_NATIVE_WORK_LEVELING_PASS'
           Write-Host 'ATLAS12_NATIVE_CONFLICT_RESOLUTION_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_NETWORK_PASS'
+          Write-Host 'ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS'
 
       - name: Preserve accepted development installer and SHA-256
         if: success()
