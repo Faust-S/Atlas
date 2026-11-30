@@ -22,7 +22,9 @@ test("Atlas 0.12 final package preserves the accepted product identity and exact
 });
 test("Stable publication depends on complete source, original integration and native jobs in the same run",()=>{
  const release=read(".github/workflows/atlas-0-12-release.yml");
- assert.match(release,/      - release\/0\.12/);
+ // Owner policy 25.11: the archived stable release may not auto-run.
+ assert.match(release,/on:\n  workflow_dispatch:\n\npermissions:/);
+ assert.doesNotMatch(release,/^  (push|pull_request|schedule|workflow_run):/m);
  assert.match(release,/needs: \[source, integration, native\]/);
  assert.match(release,/if: success\(\) && github\.ref == 'refs\/heads\/release\/0\.12'/);
  assert.match(release,/\[publish-release-0\.12\]/);

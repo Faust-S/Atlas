@@ -17,7 +17,7 @@ import {responseState} from "../../src/response.mjs";
 import {scheduleProject,scheduleChangeSummary,scheduleDeadlineExplanations,criticalPathFocus,forecastDependencyRemoval,workDependencyOverview,filterWorkRowsByDependencies} from "../../src/planning.mjs";
 import {previewWorkScheduleEdit} from "../../src/work-schedule-preview.mjs";
 import {startWorkCorrection,continueWorkCorrection,beginCrossProjectWorkReturn,advanceCrossProjectWorkReturn} from "../../src/work-correction-flow.mjs";
-import {portfolioSchedule,projectedFinishLabel} from "../../src/portfolio-schedule.mjs";
+import {projectedFinishLabel} from "../../src/portfolio-schedule.mjs";
 import {capturePlanBaseline,comparePlanBaseline} from "../../src/plan-baseline.mjs";
 import {projectScreenSchedule} from "../../src/project-schedule-view.mjs";
 import {portfolioPlanningProjection,resourceWorkConflicts} from "../../src/portfolio-resources.mjs";

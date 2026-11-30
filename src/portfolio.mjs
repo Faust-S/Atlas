@@ -122,7 +122,8 @@ export function portfolioNetworkContext(network,{focusId=null,radius=2,limit=48}
  }
  const nodes=selected.map(n=>{
   const column=columns.get(n.x),row=rows.get(column)??0;rows.set(column,row+1);
-  return {...n,x:22+column*254,y:22+row*102,...boundary.get(n.id),focused:n.id===focus};
+  const edgeCount=boundary.get(n.id)??{incoming:0,outgoing:0};
+  return {...n,x:22+column*254,y:22+row*102,...edgeCount,focused:n.id===focus};
  });
  const focusLinks=focus?network.links.filter(l=>l.from===focus||l.to===focus).map(l=>({
   id:l.id,projectId:l.from===focus?l.to:l.from,

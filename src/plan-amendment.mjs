@@ -3,7 +3,7 @@
 import {validate,planAmendmentKey as key,isUnstartedWork as pendingWork} from "./core.mjs";
 import {planChange} from "./trace.mjs";
 import {portfolioSchedule} from "./portfolio-schedule.mjs";
-import {portfolioResources,planningResourceTotals,comparePlanningResourceScopes,comparePlanningResourceGroups} from "./portfolio-resources.mjs";
+import {portfolioPlanningProjection,portfolioResources,planningResourceTotals,comparePlanningResourceScopes,comparePlanningResourceGroups} from "./portfolio-resources.mjs";
 import {scheduleProject} from "./planning.mjs";
 import {planReviewQueue} from "./plan-review.mjs";
 import {recordedWorkAssignment,recordedAssignmentChanges} from "./plan-baseline.mjs";
@@ -520,7 +520,7 @@ function markResourceShiftApplication(snapshot,candidate,preview,actions,context
  const deadlines=fixedDeadlineTotals(preview.rows),work=preview.fixedWorkDeadlines;
  const worsenedDeadlines=deadlines.newlyLate||deadlines.worsenedLate||work.newlyLate||work.worsenedLate;
  const workGuards=guards.some(g=>g.sourceStart);
- const conditions=workGuards?inspectWorkShiftConditions(snapshot,candidate,context.forecast,after,actions):null;
+ const conditions=workGuards?inspectWorkShiftConditions(snapshot,candidate,context.forecast,after,actions,{scheduleMemo:context.scheduleMemo}):null;
  const why=conditions?.issues;
  const workBlocker=why?.mixed?"Перенос работ в пределах резервов требует отдельного состава заявок без других корректировок.":
   why?.projectMoved?"Перенос изменит расчётные даты проекта. Нужен новый расчёт в пределах резервов.":
@@ -537,15 +537,15 @@ function markResourceShiftApplication(snapshot,candidate,preview,actions,context
  return preview;
 }
 function amendmentPlanningContext(snapshot,focusWorks=[]){
- const forecast=portfolioSchedule(snapshot);
- return {forecast,resources:portfolioResources(snapshot,{schedule:forecast}),focusWorks};
+ const {schedule:forecast,resources,memo:scheduleMemo}=portfolioPlanningProjection(snapshot);
+ return {forecast,resources,scheduleMemo,focusWorks};
 }
 // Exact project-adjusted CPM rows. A paused project or an unknown upstream
 // finish must not acquire fabricated dates or critical-path claims.
-function amendmentWorkPlan(snapshot,project,forecast){
+function amendmentWorkPlan(snapshot,project,forecast,scheduleMemo=null){
  if(!forecast?.projectedStart||!forecast.projectedFinish)return new Map();
  const plan=scheduleProject(project,{calendarLibrary:snapshot.calendarLibrary??[],
-  startDate:forecast.projectedStart});
+  startDate:forecast.projectedStart,memo:scheduleMemo});
  if(plan.estimatedFinish!==forecast.projectedFinish)throw Error("Расчёты плана и портфеля различаются");
  return new Map(plan.rows.map(row=>[row.id,row]));
 }
@@ -558,7 +558,7 @@ function workProjection(item,row){
   dueDate:item.dueDate??null,slipDays:slip(item.dueDate,row?.finishDate),
   assignee:item.assignee||"",resourceId:item.resourceId??null,allocationPct:item.allocationPct??100};
 }
-function amendmentWorkComparison(snapshot,candidate,ids,before,after){
+function amendmentWorkComparison(snapshot,candidate,ids,before,after,scheduleMemo){
  const workRows=[],fixedWorkRows=[],workSummary={affected:0,moved:0,criticalChanged:0,
   reserveReduced:0,newlyLate:0,worsenedLate:0,resolvedLate:0,
   controlChanged:0,newlyUndated:0,added:0,unknown:0};
@@ -567,8 +567,8 @@ function amendmentWorkComparison(snapshot,candidate,ids,before,after){
  const resourceLabels=new Map((snapshot.resources??[]).map(r=>[r.id,r.label]));
  for(const projectId of ids){
   const p=beforeProjects.get(projectId),next=afterProjects.get(projectId);
-  const oldPlan=amendmentWorkPlan(snapshot,p,before.byId.get(projectId));
-  const nextPlan=amendmentWorkPlan(candidate,next,after.byId.get(projectId));
+  const oldPlan=amendmentWorkPlan(snapshot,p,before.byId.get(projectId),scheduleMemo);
+  const nextPlan=amendmentWorkPlan(candidate,next,after.byId.get(projectId),scheduleMemo);
   const previous=new Map(p.items.map(w=>[w.id,w]));
   const baseline=p.planBaselines?.at(-1)??null;
   const reference=new Map((baseline?.work??[]).map(w=>[w.id,w]));
@@ -619,10 +619,10 @@ function amendmentWorkComparison(snapshot,candidate,ids,before,after){
 }
 
 // All proposal comparisons use the same validated candidate and scheduler.
-function amendmentScenario(snapshot,projectId,changeId){
+function amendmentScenario(snapshot,projectId,changeId,scheduleMemo=null){
  const {actions}=checkPlanAmendment(snapshot,projectId,changeId);
  const candidate=amendmentCandidate(snapshot,projectId,changeId,actions);
- const after=portfolioSchedule(candidate),afterResources=portfolioResources(candidate,{schedule:after});
+ const after=portfolioSchedule(candidate,{scheduleMemo}),afterResources=portfolioResources(candidate,{schedule:after,scheduleMemo});
  return {actions,candidate,after,afterResources};
 }
 function affectedPlanProjects(snapshot,projectId){
@@ -660,7 +660,7 @@ function forecastCandidate(snapshot,candidate,context,{roots,affected,actions,af
   beforeMaxLoad:r.peakBefore,afterMaxLoad:r.peakAfter}));
  const resourceBefore=planningResourceTotals(beforeResources),resourceAfter=planningResourceTotals(afterResources);
  const resourceScope=comparePlanningResourceScopes(beforeResources,afterResources,affected,{focusWorks:context.focusWorks??[]});
- const work=amendmentWorkComparison(snapshot,candidate,affected,before,after);
+ const work=amendmentWorkComparison(snapshot,candidate,affected,before,after,context.scheduleMemo);
  const dependencyRows=actions.filter(x=>x.action.kind==="dependency").map(({projectId,action:a})=>{
   const p=projects.get(projectId);
   return {...a,...(portfolio?{projectId,projectName:p.name}:{}),
@@ -677,7 +677,7 @@ function forecastCandidate(snapshot,candidate,context,{roots,affected,actions,af
   changed:rows.filter(r=>r.changed).length,affected:rows.length,actions:actions.length};
 }
 function forecastAmendment(snapshot,projectId,changeId,context){
- const {actions,candidate,after,afterResources}=amendmentScenario(snapshot,projectId,changeId);
+ const {actions,candidate,after,afterResources}=amendmentScenario(snapshot,projectId,changeId,context.scheduleMemo);
  const scoped=actions.map(action=>({projectId,action}));
  const preview=forecastCandidate(snapshot,candidate,context,{roots:new Set([projectId]),
   affected:affectedPlanProjects(snapshot,projectId),actions:scoped,after,afterResources});
@@ -825,7 +825,8 @@ function calculatePlanSet(snapshot,refs,context){
    for(const action of entry.actions)actions.push({projectId:entry.projectId,action});
   }
   validate(candidate);
-  const after=portfolioSchedule(candidate),afterResources=portfolioResources(candidate,{schedule:after});
+  const scheduleMemo=context.scheduleMemo;
+  const after=portfolioSchedule(candidate,{scheduleMemo}),afterResources=portfolioResources(candidate,{schedule:after,scheduleMemo});
   // Full scope is deliberate: even an independent project can lose access to
   // a shared resource. Reuse exactly the ordinary amendment projection.
   const preview=forecastCandidate(snapshot,candidate,context,{roots,affected:new Set(snapshot.projects.map(p=>p.id)),
