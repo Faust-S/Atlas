@@ -122,7 +122,11 @@ test('Installed Windows resource comparison follows native Work editing without 
  assert.match(native,/click_scrollable_button\(work_action\)/);
  assert.match(native,/ATLAS12_NATIVE_RESOURCE_TO_WORK_EDITOR_PASS/);
  assert.doesNotMatch(native,/\+FIRST\b/,'No undefined Python Work label may enter the installed scenario');
- assert.match(workflow,/desktop\/tests\/installed-atlas12-\*\.py/);
+ const compile=workflow.split("python -m py_compile ").find(line=>line.includes("installed-atlas12-resource-alternatives.py"));
+ assert.ok(compile,"Native scripts must be syntax checked before execution");
+ assert.match(workflow,/python desktop\/tests\/installed-atlas12-resource-alternatives\.py/);
+ assert.match(workflow,/steps\.resource_qualification\.outcome/);
+ assert.match(workflow,/\$env:RESOURCE_OUTCOME -ne 'success'/);
 });
 
 test('Fast transient Work projection agrees with the authoritative editItem and capacity engine',()=>{

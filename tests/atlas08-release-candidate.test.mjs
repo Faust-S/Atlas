@@ -22,5 +22,11 @@ test("Atlas 0.12 stable candidate packaging leaves historical 0.8 and 0.9 releas
  assert.match(candidate,/work\/2026-11-16-atlas-0-9-t3/);
  assert.match(candidate,/IWXA-Atlas-0\.9\.0-dev\.1-Setup\.exe/);
  assert.doesNotMatch(candidate,/gh release (?:create|upload|edit)/);
- assert.match(read("../.github/workflows/manual-check.yml"),/release\/0\.8/);
+ const current=read("../.github/workflows/manual-check.yml");
+ assert.match(current,/on:\n  workflow_dispatch:\n  workflow_call:/);
+ assert.doesNotMatch(current,/^  (push|pull_request|schedule|workflow_run):/m);
+ for(const archived of [workflow,candidate]){
+  assert.match(archived,/on:\n  workflow_dispatch:/);
+  assert.doesNotMatch(archived,/^  (push|pull_request|schedule|workflow_run):/m);
+ }
 });

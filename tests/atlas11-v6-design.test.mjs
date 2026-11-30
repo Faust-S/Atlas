@@ -45,8 +45,11 @@ test("0.11 original Atlas core, canonical CPM and native file operations remain 
  assert.match(ui,/onImportIwxa=\{\(\)=>void importIwxa\(\)\}/);
  assert.match(ui,/onHistory=\{\(\)=>void showNativeHistory\(\)\}/);
  assert.match(ui,/\{tab==="timeline"&&\(plan\?/);
- assert.match(ui,/const dates=useMemo\(\(\)=>portfolioSchedule\(data\),\[data\]\)/);
- assert.match(ui,/const resources=useMemo\(\(\)=>portfolioResources\(data,/);
+ assert.match(ui,/const planningProjection=useMemo\(\(\)=>\{[\s\S]*?prepared\.snapshot===data\?prepared:portfolioPlanningProjection\(data\);\s*\},\[data\]\)/);
+ assert.match(ui,/const dates=planningProjection\.schedule,resources=planningProjection\.resources/);
+ const projection=source("../src/portfolio-resources.mjs");
+ assert.match(projection,/export function portfolioPlanningProjection\(snapshot\)\{[\s\S]*?portfolioSchedule\(snapshot,\{scheduleMemo:memo\}\)[\s\S]*?portfolioResources\(snapshot,\{schedule,scheduleMemo:memo\}\)/);
+ assert.match(ui,/memo:planningProjection\.memo/);
  assert.match(shell,/src=\{p\.logoUrl\}/);
  assert.match(css,/\.atlas-embedded \.atlas-v6-layout\{display:contents\}/);
  assert.match(css,/\.atlas-embedded \.atlas-v6-nav-scroll\{display:contents\}/);

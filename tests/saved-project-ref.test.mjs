@@ -34,10 +34,10 @@ test("unsaved or dirty Atlas cannot issue an authoritative current reference",()
 });
 test("desktop exposes saved references only after persistence and without false host claims",()=>{
  const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
- assert.match(ui,/import \{createAtlasSavedRef\} from "\.\.\/\.\.\/src\/project-host-port\.mjs";/);
+ assert.match(ui,/import \{createAtlasSavedRef,resolveAtlasWorkNavigation\} from "\.\.\/\.\.\/src\/project-host-port\.mjs";/);
  assert.match(ui,/disabled=\{busy\|\|dirty\|\|!persisted\|\|!!editor\}/);
  assert.match(ui,/onClick=\{\(\)=>showSavedReference\(project\.id,w\.id\)\}/);
- assert.match(ui,/savedRefPreview\.revision===String\(data\.revision\)&&!dirty/);
+ assert.match(ui,/savedRefPreview\.generation===generation&&savedRefPreview\.revision===String\(data\.revision\)&&!dirty/);
  assert.match(ui,/Сохраните архив \.iwxa, затем откройте его в Admin Center/);
  assert.match(ui,/В архив попадут все проекты портфеля/);
  assert.match(ui,/синхронизация и права не передаются/);

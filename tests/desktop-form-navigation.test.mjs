@@ -42,7 +42,9 @@ test("native import, export and background mutations cannot discard an open form
 test("JSON preview guards a draft until human approval and native generation recheck",()=>{
  assert.match(ui,/setPendingImport\(\{snapshot:next,originalRevision,summary,startedWith,expectedGeneration:generation,format:"json"\}\)/);
  assert.match(ui,/format:"iwxa"/);
- assert.match(ui,/const applyPendingImport=async\(\)=>/);
+ assert.match(ui,/const applyPendingImport=async\(mode:"replace"\|"add"="replace"\)=>/);
+ assert.match(ui,/if\(mode==="add"&&!candidate\.addition\)return/);
+ assert.match(ui,/mutate\(candidate\.addition\.snapshot/);
  assert.match(ui,/head\.needsConfirmation\|\|head\.generation!==candidate\.expectedGeneration/);
  assert.match(ui,/latestSnapshot\.current!==candidate\.startedWith/);
  assert.match(ui,/mutate\(candidate\.snapshot/);

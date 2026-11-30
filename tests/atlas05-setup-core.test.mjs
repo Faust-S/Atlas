@@ -41,7 +41,9 @@ test("Setup Core is pinned and compiled from original Center, not copied or fork
  assert.match(workflow,/IWXA-Atlas-0\.5\.0-Setup\.exe/);
 });
 test("Setup Core data location is read from registry and old NSIS store is the fallback",()=>{
- assert.match(native,/Software\\\\IWXA\\\\SetupCore\\\\Products\\\\iwxa\.atlas/);
+ assert.match(native,/Software\\\\IWXA\\\\SetupCore\\\\Products\\\\\{product\}\\0/);
+ assert.match(native,/fn setup_core_data_root\(\) -> Result<Option<PathBuf>, String> \{\s*atlas_setup_product_data_root\("iwxa\.atlas"\)/);
+ assert.match(native,/if !matches!\(product,"iwxa\.atlas"\|"iwxa\.admin-center"\)/);
  assert.match(native,/RegGetValueW\(HKEY_CURRENT_USER/);
  assert.match(native,/DataLocation/);
  assert.match(native,/setup_core_data_root\(\)\?\.unwrap_or\(original\)/);

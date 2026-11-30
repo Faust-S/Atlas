@@ -44,7 +44,12 @@ test("Atlas 0.9 has its own installed Windows gate and cannot publish a release"
  const legacy=read(".github/workflows/atlas-0-8-windows.yml");
  assert.match(legacy,/release\/0\.8/);
  assert.match(legacy,/IWXA-Atlas-0\.8\.0-Setup\.exe/);
- assert.match(read(".github/workflows/manual-check.yml"),/work\/2026-11-16-atlas-0-9-t3/);
+ assert.match(ci,/github\.ref_name == 'work\/2026-11-16-atlas-0-9-t3'/);
+ assert.match(ci,/on:\n  workflow_dispatch:/);
+ assert.doesNotMatch(ci,/^  (push|pull_request|schedule|workflow_run):/m);
+ const current=read(".github/workflows/manual-check.yml");
+ assert.match(current,/on:\n  workflow_dispatch:\n  workflow_call:/);
+ assert.doesNotMatch(current,/^  (push|pull_request|schedule|workflow_run):/m);
 });
 test("Atlas 0.9 signed D6 native gateway performs one owner gate per operation",()=>{
  const b=read("desktop/src/atlas-t3-installed-host.mjs");

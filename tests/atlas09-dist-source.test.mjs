@@ -29,7 +29,9 @@ test("Atlas 0.9 ships both entrypoints in one original Tauri dist",()=>{
  assert.match(fileUi,/Принять подписанный Result \.iwxa/);
  assert.match(fileUi,/Подтвердить получение/);
  assert.match(fileUi,/readbackSignedFile/);
- assert.match(fileUi,/!preview\.alreadyReceived&&String\(started\.revision\)/);
+ assert.match(fileUi,/!preview\.alreadyReceived&&\s*\(preview\.reviewedGeneration!==undefined\?\s*preview\.reviewedGeneration!==expectedGeneration\|\|preview\.currentRevision!==String\(started\.revision\):\s*String\(started\.revision\)!==preview\.workRef\.revision\)/);
+ assert.match(fileUi,/savedHead\.needsConfirmation\|\|savedHead\.generation!==expectedGeneration\|\|\s*latestSnapshot\.current!==started\|\|dirtyRef\.current\|\|editorOpenRef\.current/);
+ assert.match(fileUi,/!p\.items\.some\(\(item:any\)=>item\.id===preview\.workRef\.workId\)/);
  assert.match(embedded,/inspectSignedFile:/);
  assert.match(native,/originalSignedRecipient\.quarantineSignedArchive\(bytes\)/);
  assert.match(native,/export async function createInstalledAtlasSignedFileSurfacePorts\(/);

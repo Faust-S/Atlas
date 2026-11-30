@@ -728,7 +728,8 @@ test("Plan feedback is calculated from the existing schedule, without background
  assert.ok(ui.includes("const recentPlanRow=recentWork&&plannedPlan?plannedPlan.rows.find"));
  assert.ok(ui.includes("recentPlanBefore.workId===recentWork.id&&recentPlanBefore.revision===data.revision?"));
  assert.ok(ui.includes("recentPlanBefore.days:null"));
- assert.ok(ui.includes("beforePlan:plannedPlan,afterPlan:scheduleProject(updatedProject,{calendarLibrary:data.calendarLibrary??[]})"));
+ assert.ok(ui.includes("beforePlan:plannedPlan,afterPlan:scheduleProject(updatedProject,{calendarLibrary:result.state.calendarLibrary??[],memo:preparePlanning(result.state).memo})"));
+ assert.ok(ui.includes("beforePortfolio:dates,afterPortfolio:preparePlanning(result.state).schedule"));
  assert.ok(ui.includes("revision:result.state.revision"));
  assert.ok(ui.includes("Продолжительность плана: было {planBeforeRecent} дн., стало {plannedPlan.durationDays} дн."));
  assert.ok(ui.includes("recentPlanRow.predecessors.length"));
@@ -744,7 +745,7 @@ test("An existing-work dependency explains CPM effects without writing data",()=
  const plan=read("../src/planning.mjs");
  assert.match(editor,/return \{state:connect\(snapshot,projectId,from,id\),workId:id\}/);
  assert.match(ui,/startWorkCorrection\(\{/);
- assert.match(ui,/beforePlan:plannedPlan,afterPlan:scheduleProject\(updatedProject,\{calendarLibrary:data.calendarLibrary\?\?\[\]\}\)/);
+ assert.match(ui,/beforePlan:plannedPlan,afterPlan:scheduleProject\(updatedProject,\{calendarLibrary:result\.state\.calendarLibrary\?\?\[\],memo:preparePlanning\(result\.state\)\.memo\}\)/);
  assert.match(ui,/const isDependencyChange=editor\.action\.startsWith\("dep-to:"\)/);
  assert.match(ui,/setRecentWorkKind\(isDependencyChange\?"dependency":"created"\)/);
  assert.match(ui,/Изменение зависимостей работы/);
@@ -806,7 +807,7 @@ test("Correcting a work named in the impact list recalculates the schedule befor
  assert.match(ui,/recentScheduleEffect\.affectedIds\.includes\(correctedId\)/);
  assert.match(ui,/const correctedId=editor\.action\.slice\(5\)/);
  assert.match(ui,/startWorkCorrection\(\{/);
- assert.match(ui,/beforePlan:plannedPlan,afterPlan:scheduleProject\(updatedProject,\{calendarLibrary:data.calendarLibrary\?\?\[\]\}\)/);
+ assert.match(ui,/beforePlan:plannedPlan,afterPlan:scheduleProject\(updatedProject,\{calendarLibrary:result\.state\.calendarLibrary\?\?\[\],memo:preparePlanning\(result\.state\)\.memo\}\)/);
  assert.match(ui,/setRecentWorkKind\("adjusted"\)/);
  assert.match(ui,/revealWorkInTable\(nextContext\?\.workId\|\|correctedId,false\)/);
  assert.match(ui,/Последствия изменения работы/);

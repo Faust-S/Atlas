@@ -141,7 +141,9 @@ test("native IWXA Save As and import preserve Atlas native generation and explic
  assert.match(ui,/readIwxaPortfolio\(fromBase64\(selected\)\)/);
  assert.match(ui,/prepareImportedSnapshot\(\s*startedWith,imported.snapshot,undefined,"iwxa.atlas.portfolio\/1.0.0"\)/);
  assert.match(ui,/format:"iwxa"/);
- assert.match(ui,/const applyPendingImport=async\(\)=>/);
+ assert.match(ui,/const applyPendingImport=async\(mode:"replace"\|"add"="replace"\)=>/);
+ assert.match(ui,/if\(mode==="add"&&!candidate\.addition\)return/);
+ assert.match(ui,/mutate\(candidate\.addition\.snapshot/);
  assert.match(ui,/head.needsConfirmation\|\|head.generation!==candidate.expectedGeneration/);
 });
 
