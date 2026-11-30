@@ -1,5 +1,7 @@
 """Native Windows UIA route for a large exact portfolio dependency map."""
 import importlib.util
+import hashlib
+import subprocess
 import json
 import os
 import sys
@@ -44,6 +46,37 @@ def launch():
     d.activate()
     d.wait_text('Настроить дашборд',45)
 
+def observe_planning_head(manifest):
+    # Exercise the actual installed GUI-subsystem EXE with redirected stdout
+    # while the ordinary Atlas window is still running. No test-only Store.
+    before=(d.STORE/'head.json').read_bytes()
+    executable=Path(os.environ['ATLAS_INSTALLED_EXE'])
+    proc=subprocess.run([str(executable),'--iwxa-read-planning-head'],
+        stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW,timeout=30,check=False)
+    assert proc.returncode==0,'Native planning head failed'
+    packet=json.loads(proc.stdout.decode('utf-8'))
+    assert set(packet)=={'schema','owner','generation','revision','snapshotSha256','snapshotText'}
+    assert packet['schema']=='IWXA_ATLAS_NATIVE_HEAD/1' and packet['owner']=='iwxa.atlas'
+    assert packet['generation']==manifest['generation'] and packet['revision']==str(manifest['revision'])
+    text=packet['snapshotText']
+    assert hashlib.sha256(text.encode('utf-8')).hexdigest()==packet['snapshotSha256']
+    expected={**manifest['root'],'projects':[base.stored_project(manifest,r['id']) for r in manifest['projects']]}
+    assert json.loads(text)==expected
+    request={k:packet[k] for k in ('generation','revision','snapshotSha256','snapshotText')}
+    request.update(operation='project.inspect',input={'projectId':'load-project-118','offset':329,'limit':1})
+    cli=Path(__file__).resolve().parents[2]/'scripts'/'atlas-planning-native.mjs'
+    calc=subprocess.run(['node',str(cli)],input=json.dumps(request).encode('utf-8'),
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,check=False)
+    assert calc.returncode==0,calc.stderr.decode('utf-8',errors='replace')
+    result=json.loads(calc.stdout.decode('utf-8'))
+    assert result['source']['generation']==manifest['generation'] and result['readOnly'] is True
+    assert result['mode']=='NATIVE_SNAPSHOT_CALCULATION' and result['liveNativeHead'] is False
+    assert result['value']['work']['total']==330 and result['value']['work']['rows'][0]['title']=='Dense Work 0329'
+    assert (d.STORE/'head.json').read_bytes()==before
+    return packet['generation']
+
+
 def qualify():
     with zipfile.ZipFile(ARCHIVE) as z:
         original=json.loads(z.read('content/objects.ndjson'))['data']['snapshot']
@@ -64,6 +97,7 @@ def qualify():
     d.stop()
     launch()
     assert d.head()==saved
+    planning_generation=observe_planning_head(saved)
     native.click_named('Портфель','Button')
     click('Связи проектов')
     d.wait_text('На карте: 48 из 120 проектов, связей: 47 из 119.',35)
@@ -371,6 +405,8 @@ def qualify():
     launch()
     assert d.head()==committed and base.stored_project(committed,'load-project-118')==applied
     print('ATLAS_UNIFIED_NATIVE_COMBINED_APPROVE_APPLY_COLD_RESTORE_PASS',flush=True)
+    assert observe_planning_head(committed)!=planning_generation
+    print('ATLAS13_INSTALLED_PLANNING_HEAD_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()
