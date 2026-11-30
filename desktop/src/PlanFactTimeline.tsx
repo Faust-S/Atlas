@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {planFactTimeline} from "./scenario-timeline.mjs";
 const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+" дн.";
-function Lane({value,label,variant,critical=false}:{value:any;label:string;variant:"reference"|"forecast"|"actual";critical?:boolean}){
+export function Lane({value,label,variant,critical=false,marker=null,missingLabel}:{value:any;label:string;variant:"reference"|"forecast"|"actual";critical?:boolean;marker?:number|null;missingLabel?:string}){
  const partial=value.kind==="start-only"||value.kind==="finish-only";
  const point=partial||value.kind==="milestone";
  const visible=value.kind==="interval"||point;
- const description=value.kind==="absent"?"Работа отсутствует":value.kind==="unknown"?"Дата не указана":
+ const description=value.kind==="absent"?"Работа отсутствует":value.kind==="unknown"?(missingLabel??"Дата не указана"):
   value.kind==="start-only"?"Начало: "+value.startDate+"; завершение не указано":
   value.kind==="finish-only"?"Начало не указано; завершение: "+value.finishDate:
   value.kind==="milestone"?value.startDate+" (одна дата)":value.startDate+" → "+value.finishDate;
@@ -15,6 +15,7 @@ function Lane({value,label,variant,critical=false}:{value:any;label:string;varia
    {visible&&<span aria-hidden="true" className={"atlas-scenario-bar "+variant+(point?" milestone":"")+(partial?" partial":"")+(critical?" critical":"")}
     style={{left:value.left+"%",width:point?undefined:value.width+"%"}}/>}
    {!visible&&<span className="atlas-scenario-unknown">{description}</span>}
+   {marker!==null&&<span className="atlas-execution-assessment" aria-hidden="true" style={{left:marker+"%"}}/>}
   </div>
   <small>{description}{critical&&" · критическая"}</small>
  </div>

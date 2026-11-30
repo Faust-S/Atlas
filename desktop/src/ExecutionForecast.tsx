@@ -1,9 +1,12 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
 import {inspectExecutionInputs} from "../../src/execution-forecast.mjs";
 import {createPlanningJobController} from "./planning-worker-client.mjs";
+import {executionTimeline} from "./scenario-timeline.mjs";
+import {Lane} from "./PlanFactTimeline";
+import "./execution-forecast.css";
 
 type Estimate={days:string;readyDate:string};
-type Filter="issues"|"remaining"|"all";
+type Filter="issues"|"remaining"|"all"|"critical";
 const localDate=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+" дн.";
 const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
@@ -11,14 +14,15 @@ const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="
 /** Temporary scenario. All facts are read from the existing Work model. */
 export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;project:any;onOpenWork:(id:string)=>void}){
  const [open,setOpen]=useState(false),[asOf,setAsOf]=useState(localDate),[usePlan,setUsePlan]=useState(false);
+ const [showTimeline,setShowTimeline]=useState(true);
  const [estimates,setEstimates]=useState<Record<string,Estimate>>({}),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
  const resultHeading=useRef<HTMLParagraphElement|null>(null);
  const jobRef=useRef<ReturnType<typeof createPlanningJobController>|null>(null);
  if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
  const job=jobRef.current;
- const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("")};
- useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
+ const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("");setFilter(old=>old==="critical"?"remaining":old)};
+ useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setFilter("issues");setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
  const remaining=useMemo(()=>Object.entries(estimates).flatMap(([workId,value])=>value.days!==""||value.readyDate!==""?
   [{workId,days:value.days===""?null:Number(value.days),readyDate:value.readyDate||null}]:[]),[estimates]);
  const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan}),[asOf,remaining,usePlan]);
@@ -27,10 +31,12 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
  const rows=useMemo(()=>{
   const q=query.trim().toLocaleLowerCase("ru-RU");
   return (result?.rows??inspection?.rows??[]).filter((r:any)=>
-   (filter==="all"||filter==="issues"&&(r.issues.length>0||Object.hasOwn(estimates,r.id))||filter==="remaining"&&!r.completed)&&
+   (filter==="all"||filter==="issues"&&(r.issues.length>0||Object.hasOwn(estimates,r.id))||filter==="remaining"&&!r.completed||filter==="critical"&&r.critical===true)&&
    (!q||r.title.toLocaleLowerCase("ru-RU").includes(q)||r.id.toLowerCase().includes(q)));
  },[result,inspection,filter,query,estimates]);
  const limit=8,currentPage=Math.min(page,Math.max(0,Math.ceil(rows.length/limit)-1));
+ const timeline=useMemo(()=>result?.available&&showTimeline?executionTimeline(rows,{asOf:result.asOf,offset:currentPage*limit,limit}):null,[result,showTimeline,rows,currentPage]);
+ const tracks=useMemo(()=>new Map<string,any>((timeline?.rows??[]).map(entry=>[entry.row.id,entry])),[timeline]);
  const changeEstimate=(id:string,key:keyof Estimate,value:string)=>{
   invalidate();setEstimates(old=>({...old,[id]:{...(old[id]??{days:"",readyDate:""}),[key]:value}}));
  };
@@ -54,6 +60,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
     <label>Поиск работы<input type="search" aria-label="Поиск работы для прогноза исполнения" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
     <label>Работы<select aria-label="Фильтр прогноза исполнения" value={filter} onChange={e=>{setFilter(e.target.value as Filter);setPage(0)}}>
      <option value="issues">Требуют уточнения / введены оценки</option><option value="remaining">Оставшиеся</option><option value="all">Все</option>
+     {result?.available&&result.kind==="remaining"&&<option value="critical">Критические работы остатка</option>}
     </select></label>
    </div>
    <label className="atlas-check"><input type="checkbox" aria-label="Использовать плановую длительность не начатых работ" checked={usePlan}
@@ -83,12 +90,22 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
     </div>}
     {result.globalIssues.map((message:string)=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
     {result.conditions.map((message:string)=><p className="minor" key={message}>{message}</p>)}
+    {result.available&&<button type="button" className="action-button" aria-expanded={showTimeline} onClick={()=>setShowTimeline(v=>!v)}>{showTimeline?"Скрыть график исполнения":"Показать график исполнения"}</button>}
    </div>}
    {!result&&inspection.globalIssues.map(message=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
    <p className="minor" role="status">{"Работ по фильтру прогноза: "+rows.length+" из "+inspection.totals.works+"."}</p>
+   {timeline&&rows.length>0&&timeline.from&&<div className="atlas-execution-axis" aria-label="Шкала графика исполнения">
+    <strong>Текущий план, факт и остаток</strong><small>{"Пунктир: дата оценки "+result.asOf+". Единая шкала для работ по фильтру."}</small>
+    <div className="atlas-scenario-axis"><small>{timeline.from}</small><small>{timeline.until}</small></div>
+   </div>}
    {rows.slice(currentPage*limit,(currentPage+1)*limit).map((r:any)=><article className="atlas-execution-work" key={r.id}>
     <div className="atlas-portfolio-timeline-title"><strong>{r.title}</strong><button type="button" className="text-link" aria-label={"Открыть работу для прогноза "+r.title} onClick={()=>onOpenWork(r.id)}>Работа</button></div>
     <small>{"Введённое начало: "+(r.actualStart??"нет даты")+"; финиш: "+(r.actualFinish??"нет даты")+". "+source(r)+"."}</small>
+    {tracks.has(r.id)&&<div className="atlas-execution-tracks">
+     <Lane value={tracks.get(r.id).reference} label="Текущий план" variant="reference" critical={r.currentPlanCritical===true} marker={timeline?.anchorLeft}/>
+     <Lane value={tracks.get(r.id).actual} label="Введённый факт" variant="actual" marker={timeline?.anchorLeft}/>
+     <Lane value={tracks.get(r.id).forecast} label="Прогноз остатка" variant="forecast" critical={r.critical===true} marker={timeline?.anchorLeft} missingLabel={r.completed?"Остаток не требуется":undefined}/>
+    </div>}
     {!r.completed&&<div className="atlas-network-controls">
      <label>{"Остаток, "+(r.durationUnit==="working_days"?"рабочих":"календарных")+" дней"}<input type="number" min={0} max={36500} step={1} aria-label={"Остаток работы "+r.title}
       value={estimates[r.id]?.days??""} placeholder={r.remainingDays===null?"Укажите":String(r.remainingDays)} onChange={e=>changeEstimate(r.id,"days",e.target.value)}/></label>

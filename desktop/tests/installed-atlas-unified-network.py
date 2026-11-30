@@ -137,7 +137,20 @@ def qualify():
     click('Рассчитать прогноз исполнения')
     d.wait_text('Расчётный финиш остатка: '+expected,45)
     assert d.head()==saved
+    d.wait_text('Текущий план, факт и остаток',35)
     v.capture('atlas-unified-execution-forecast-820')
+    field=find('Поиск работы для прогноза исполнения',role='Edit')
+    field.click_input()
+    keyboard.send_keys('Dense Work 0329',with_spaces=True)
+    d.wait_text('Работ по фильтру прогноза: 1 из 330.',35)
+    click('Скрыть график исполнения')
+    click('Показать график исполнения')
+    d.wait_text('Текущий план, факт и остаток',35)
+    click('Открыть работу для прогноза Dense Work 0329')
+    d.wait_text('Изменить работу',35)
+    assert native.visible_named('Dense Work 0329','Text')
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-118')==original['projects'][118]
     print('ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS',flush=True)
 
 if __name__=='__main__':

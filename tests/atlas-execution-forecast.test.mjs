@@ -28,6 +28,8 @@ test("Residual CPM preserves pinned working calendars, recorded finish and immut
  assert.equal(v.currentPlanFinish,"2026-12-02");assert.equal(v.finish,"2026-12-02");
  assert.equal(v.finishShiftDays,0);assert.equal(v.deadlineSlipDays,0);
  assert.equal(v.rows[0].actualFinish,"2026-11-25");assert.equal(v.rows[0].projectedFinish,null);
+ assert.equal(v.rows[0].currentPlanStart,"2026-11-23");assert.equal(v.rows[0].currentPlanFinish,"2026-11-25");
+ assert.equal(v.rows[1].currentPlanStart,"2026-11-25");assert.equal(v.rows[1].currentPlanFinish,"2026-12-01");
  assert.equal(v.rows[1].projectedStart,"2026-11-27");assert.equal(v.rows[1].projectedFinish,"2026-12-01");
  assert.equal(v.rows[1].actualStart,"2026-11-25");assert.equal(v.rows[1].actualFinish,null);
  assert.equal(v.rows[2].projectedStart,"2026-12-01");assert.equal(v.rows[2].estimateSource,"assumed_full_plan");
@@ -58,6 +60,7 @@ test("Blocked readiness and external dependency dates are explicit conditions",(
  assert.equal(v.available,false);assert.ok(v.rows[0].issues.some(x=>x.includes("возобновления")));
  v=forecastProjectExecution(s,f.p,{asOf,usePlanForUnstarted:true,remaining:[{workId:f.a,readyDate:"2026-12-01"}]});
  assert.equal(v.available,true);assert.equal(v.remainingStart,"2026-11-30");
+ assert.equal(v.rows[0].currentPlanStart,"2026-11-30");assert.equal(v.rows[0].currentPlanFinish,"2026-12-02");
  assert.equal(v.rows[0].projectedStart,"2026-12-01");assert.ok(v.conditions.some(x=>x.includes("Межпроектная")));
  s=editProject(s,p.id,{status:"paused"});
  v=forecastProjectExecution(s,f.p,{asOf,usePlanForUnstarted:true,remaining:[{workId:f.a,readyDate:"2026-12-01"}]});

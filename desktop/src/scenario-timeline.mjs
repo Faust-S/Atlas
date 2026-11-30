@@ -69,9 +69,9 @@ function factInterval(row){
 /** Common scale across ALL matching rows; only page geometry is materialized.
  * A single recorded endpoint is a marker, never an implied duration.
  * @param {any[]} rows Canonical comparePlanBaseline().rows (optionally filtered).
- * @param {{offset?:number,limit?:number}} [options]
+ * @param {{offset?:number,limit?:number,anchorDate?:string|null}} [options]
  */
-export function planFactTimeline(rows,{offset=0,limit=6}={}){
+export function planFactTimeline(rows,{offset=0,limit=6,anchorDate=null}={}){
  if(!Array.isArray(rows)||!Number.isSafeInteger(offset)||offset<0||
     !Number.isSafeInteger(limit)||limit<1||limit>12)throw Error("Invalid plan/fact viewport");
  const tracks=row=>[
@@ -79,7 +79,8 @@ export function planFactTimeline(rows,{offset=0,limit=6}={}){
   interval(row.removed?null:{start:row.forecastStart,finish:row.forecastFinish}),
   factInterval(row)
  ];
- let from=null,until=null;
+ const anchor=civil(anchorDate);
+ let from=anchor,until=anchor;
  for(const row of rows)for(const track of tracks(row))for(const n of [track.start,track.finish]){
   if(n===null)continue;
   from=from===null?n:Math.min(from,n);until=until===null?n:Math.max(until,n);
@@ -90,9 +91,22 @@ export function planFactTimeline(rows,{offset=0,limit=6}={}){
   return {kind:t.kind,startDate:t.start===null?null:date(t.start),finishDate:t.finish===null?null:date(t.finish),
    left:first===null?null:(first-from)/span*100,width:t.start===null||t.finish===null?null:(t.finish-t.start)/span*100};
  }
- return {total:rows.length,from:from===null?null:date(from),until:until===null?null:date(until),
+ return {total:rows.length,from:from===null?null:date(from),until:until===null?null:date(until),anchorLeft:anchor===null?null:(anchor-from)/span*100,
   rows:rows.slice(offset,offset+limit).map(row=>{
    const [reference,forecast,actual]=tracks(row).map(geometry);
    return {row,reference,forecast,actual};
   })};
+}
+
+/** Read-only adapter for exact residual CPM dates; reuse plan/fact geometry.
+ * @param {any[]} rows
+ * @param {{asOf:string,offset?:number,limit?:number}} options
+ */
+export function executionTimeline(rows,{asOf,offset=0,limit=8}){
+ if(!Array.isArray(rows)||civil(asOf)===null)throw Error("Invalid execution viewport");
+ return planFactTimeline(rows.map(row=>({...row,
+  referenceStart:row.currentPlanStart,referenceFinish:row.currentPlanFinish,
+  forecastStart:row.projectedStart,forecastFinish:row.projectedFinish,
+  added:false,removed:false
+ })),{offset,limit,anchorDate:asOf});
 }

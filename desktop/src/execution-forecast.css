@@ -1,0 +1,5 @@
+/* Exact plan/fact/residual lanes reuse the existing scenario styles. */
+.atlas-execution-axis{display:flex;flex-direction:column;gap:4px;margin-top:9px;font-size:11px;min-width:0}
+.atlas-execution-tracks{display:grid;gap:3px;min-width:0}
+.atlas-execution-tracks .atlas-scenario-track{margin:0 5px}
+.atlas-execution-assessment{position:absolute;top:-2px;bottom:-2px;border-left:2px dotted #64748b;pointer-events:none;transform:translateX(-50%)}

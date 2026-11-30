@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {filterPlanFactRows,planFactTimeline} from "../desktop/src/scenario-timeline.mjs";
+import {filterPlanFactRows,planFactTimeline,executionTimeline} from "../desktop/src/scenario-timeline.mjs";
 const row=(id,overrides={})=>({id,title:"Work "+id,referenceStart:"2026-11-03",referenceFinish:"2026-11-06",
  forecastStart:"2026-11-07",forecastFinish:"2026-11-10",actualStart:null,actualFinish:null,shiftDays:4,actualShiftDays:null,
  changed:true,added:false,removed:false,reasons:[],...overrides});
@@ -30,4 +30,32 @@ test("Common axis and exact identity are maintained over every page of 5000 Work
  assert.equal(last.rows.at(-1).row.id,"w4999");assert.equal(last.rows.at(-1).actual.left,100);
  assert.equal(filterPlanFactRows(rows,{query:"w4999",filter:"all"}).length,1);
  assert.throws(()=>planFactTimeline(rows,{limit:13}));
+});
+
+test("Residual timeline uses exact plan, fact and remaining dates on one stable assessment scale",()=>{
+ const rows=[
+  {id:"a",completed:true,currentPlanStart:"2026-11-23",currentPlanFinish:"2026-11-25",actualStart:null,actualFinish:"2026-11-24",projectedStart:null,projectedFinish:null},
+  {id:"b",completed:false,currentPlanStart:"2026-11-25",currentPlanFinish:"2026-12-01",actualStart:"2026-11-25",actualFinish:null,projectedStart:"2026-11-27",projectedFinish:"2026-12-01"},
+  {id:"c",completed:false,currentPlanStart:"2026-12-01",currentPlanFinish:"2026-12-02",actualStart:null,actualFinish:null,projectedStart:"2026-12-02",projectedFinish:"2026-12-02"}
+ ];
+ const original=JSON.stringify(rows),asOf="2026-11-27",first=executionTimeline(rows,{asOf,limit:2}),second=executionTimeline(rows,{asOf,offset:2,limit:2});
+ assert.equal(first.from,"2026-11-23");assert.equal(first.until,"2026-12-02");
+ assert.equal(first.anchorLeft,4/9*100);assert.equal(second.anchorLeft,first.anchorLeft);
+ assert.equal(second.from,first.from);assert.equal(second.until,first.until);
+ assert.equal(first.rows[0].actual.kind,"finish-only");assert.equal(first.rows[0].forecast.kind,"unknown");
+ assert.equal(first.rows[1].actual.kind,"start-only");assert.equal(first.rows[1].forecast.left,first.anchorLeft);
+ assert.equal(first.rows[1].reference.startDate,"2026-11-25");
+ assert.equal(second.rows[0].forecast.kind,"milestone");assert.equal(second.rows[0].forecast.left,100);
+ assert.equal(JSON.stringify(rows),original);
+ const future=executionTimeline([rows[2]],{asOf});assert.equal(future.from,asOf);assert.equal(future.anchorLeft,0);
+ const history=executionTimeline([rows[0]],{asOf});assert.equal(history.until,asOf);assert.equal(history.anchorLeft,100);
+ assert.throws(()=>executionTimeline(rows,{asOf:"2026-02-30"}));
+});
+test("Residual timeline stays bounded and reaches the final Work of a 5000-row projection",()=>{
+ const rows=Array.from({length:5000},(_,i)=>({id:"w"+i,currentPlanStart:"2026-11-23",currentPlanFinish:"2026-11-24",
+  actualStart:null,actualFinish:null,projectedStart:"2026-11-27",projectedFinish:i===4999?"2027-01-01":"2026-11-28"}));
+ const asOf="2026-11-27",first=executionTimeline(rows,{asOf}),last=executionTimeline(rows,{asOf,offset:4992});
+ assert.equal(first.rows.length,8);assert.equal(last.rows.length,8);assert.equal(last.rows.at(-1).row.id,"w4999");
+ assert.equal(last.until,"2027-01-01");assert.equal(first.until,last.until);assert.equal(first.anchorLeft,last.anchorLeft);
+ assert.ok(Math.abs(last.rows.at(-1).forecast.left+last.rows.at(-1).forecast.width-100)<1e-9);
 });

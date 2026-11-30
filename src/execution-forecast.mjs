@@ -99,8 +99,18 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  const result={...input,projectId,projectName:project.name,sourceRevision:snapshot.revision,
   currentPlanFinish:current.projectedFinish,deadline:current.deadline,conditions,
   available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,
-  rows:input.rows.map(r=>({...r,projectedStart:null,projectedFinish:null,critical:null}))};
+  rows:input.rows.map(r=>({...r,currentPlanStart:null,currentPlanFinish:null,currentPlanCritical:null,projectedStart:null,projectedFinish:null,critical:null}))};
  if(input.globalIssues.length||input.totals.issues)return result;
+ // Read the same dependency-adjusted Work plan from the calculation memo.
+ // These are planned boundaries, never inferred actual dates.
+ if(current.projectedStart){
+  const currentPlan=scheduleProject(project,{calendarLibrary:snapshot.calendarLibrary??[],startDate:current.projectedStart,memo});
+  const currentRows=new Map(currentPlan.rows.map(row=>[row.id,row]));
+  result.rows=result.rows.map(row=>{
+   const planRow=currentRows.get(row.id);
+   return planRow?{...row,currentPlanStart:planRow.startDate,currentPlanFinish:planRow.finishDate,currentPlanCritical:planRow.critical}:row;
+  });
+ }
  const recordedFinish=maxDate(...input.rows.map(r=>r.actualFinish));
  if(input.totals.remaining===0){
   return {...result,available:true,kind:"recorded_only",finish:recordedFinish,
