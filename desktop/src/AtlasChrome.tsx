@@ -115,7 +115,7 @@ export function AtlasChromeRail(p:RailProps){
  return <nav className="atlas-v6-rail" aria-label="Основные разделы Atlas">
   {items.map(item=><button key={item.key} type="button"
    className={"atlas-v6-rail-btn"+(p.active===item.key?" is-active":"")}
-   title={item.label} data-tip={item.label} aria-label={item.label}
+   title={item.label} data-tip={item.label} aria-label={item.key==="reality"?"План / факт (раздел Atlas)":item.label}
    aria-current={p.active===item.key?"page":undefined}
    disabled={item.disabled} onClick={item.action}>
    <AtlasGlyph name={item.icon}/></button>)}

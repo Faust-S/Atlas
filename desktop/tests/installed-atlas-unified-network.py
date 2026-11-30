@@ -85,7 +85,7 @@ def qualify():
     d.window_title_contains('Project 119',25)
     assert d.head()==saved
     print('ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS',flush=True)
-    native.click_named('План / факт','Button')
+    native.click_named('План / факт (раздел Atlas)','Button')
     d.wait_text('Контрольный план и исполнение',35)
     click('График план / факт (2)')
     d.wait_text('Начало: 2026-11-08; завершение не указано',35)
@@ -128,7 +128,7 @@ def qualify():
     # The dense project is still entirely unstarted. Explicitly choose
     # full planned duration and verify the conditional residual CPM.
     from datetime import date,timedelta
-    native.click_named('План / факт','Button')
+    native.click_named('План / факт (раздел Atlas)','Button')
     click('Открыть прогноз исполнения')
     choice=find('Использовать плановую длительность не начатых работ',role='CheckBox')
     choice.click_input()
