@@ -8,7 +8,7 @@ test("Atlas 0.11 dashboard opens the real matching portfolio section, not the po
  const ui=source("../desktop/src/main.tsx");
  const home=source("../desktop/src/AtlasDashboard.tsx");
  const coordinated=source("../desktop/src/PortfolioPlanSets.tsx");
- assert.match(ui,/const goPortfolioSection=\(section:"resources"\|"ecosystem"\|"review"\|"plan-sets"\)=>\{/);
+ assert.match(ui,/const goPortfolioSection=\(section:"resources"\|"ecosystem"\|"review"\|"plan-sets"\|"network"\)=>\{/);
  assert.match(ui,/if\(!requireClosedForm\(\)\)return;\s*if\(section==="plan-sets"\)setPortfolioPlanSelection\(old=>\(\{\.\.\.old,expanded:true\}\)\);\s*selectProject\(null\);setHomeOpen\(false\);setSettingsOpen\(false\);setPortfolioJump\(section\)/);
  assert.match(ui,/const section=rootRef\.current\?\.querySelector<HTMLElement>\("#atlas-portfolio-"\+portfolioJump\)/);
  assert.match(ui,/const destination=portfolioJump==="resources"\?section\.querySelector<HTMLElement>\("\[data-atlas-conflict-panel\]"\)\?\?section:section/);
@@ -31,7 +31,7 @@ test("Atlas 0.11 dashboard opens the real matching portfolio section, not the po
 
 test("Atlas 0.11 portfolio section focus remains UI-only and respects the editor guard",()=>{
  const ui=source("../desktop/src/main.tsx");
- const start=ui.indexOf('const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets")');
+ const start=ui.indexOf('const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets"|"network")');
  const end=ui.indexOf("const goSettings=()=>",start);
  assert.ok(start>=0&&end>start);
  const route=ui.slice(start,end);
@@ -54,4 +54,14 @@ test("Conflict entry from a project Work or dashboard keeps the exact identity a
  assert.match(inspector,/onOpenResourceConflict\(work.resourceId,work.id\)/);
  assert.match(home,/onOpenResourceConflict\(r.id\)/);
  assert.match(panel,/data-atlas-conflict-panel="true"/);
+});
+
+
+test("Portfolio network has a direct dashboard and portfolio entry, opens the actual graph, and bounds the relation table",()=>{
+ const ui=source("../desktop/src/main.tsx"),home=source("../desktop/src/AtlasDashboard.tsx");
+ assert.match(ui,/onNetwork=\{\(\)=>goPortfolioSection\("network"\)\}/);
+ assert.match(home,/onClick=\{onNetwork\}>Связи проектов/);
+ assert.match(ui,/if\(section==="network"\)\{setShowDetails\(true\);setInspector\(false\);setNetworkLinkPage\(0\)\}/);
+ assert.match(ui,/<section id="atlas-portfolio-network" tabIndex=\{-1\}/);
+ assert.match(ui,/networkLinks\.slice\(networkPageIndex\*40,\(networkPageIndex\+1\)\*40\)/);
 });

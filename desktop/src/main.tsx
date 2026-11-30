@@ -426,7 +426,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  // Standalone v6 chrome; embedded T3 keeps its already-qualified host surface.
  const [homeOpen,setHomeOpen]=useState(()=>!host);
  const [settingsOpen,setSettingsOpen]=useState(false);
- const [portfolioJump,setPortfolioJump]=useState<"resources"|"ecosystem"|"review"|"plan-sets"|null>(null);
+ const [portfolioJump,setPortfolioJump]=useState<"resources"|"ecosystem"|"review"|"plan-sets"|"network"|null>(null);
  useEffect(()=>{
   if(embedded||active!==null||homeOpen||settingsOpen||!portfolioJump)return;
   const section=rootRef.current?.querySelector<HTMLElement>("#atlas-portfolio-"+portfolioJump);
@@ -504,6 +504,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [workLimit,setWorkLimit]=useState(200);
  const [realityLimit,setRealityLimit]=useState(8);
  const [showDetails,setShowDetails]=useState(false);
+ const [networkLinkPage,setNetworkLinkPage]=useState(0);
+ const networkLinks=data.portfolioLinks??[];
+ const networkPageIndex=Math.min(networkLinkPage,Math.max(0,Math.ceil(networkLinks.length/40)-1));
+ const networkProjectNames=useMemo(()=>new Map<string,string>(data.projects.map((p:any)=>[p.id,p.name])),[data.projects]);
  const [historyQuery,setHistoryQuery]=useState("");
  const [historyType,setHistoryType]=useState("all");
  const [historyLimit,setHistoryLimit]=useState(120);
@@ -2187,10 +2191,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(!requireClosedForm())return;
   selectProject(null);setHomeOpen(false);setSettingsOpen(false);setPortfolioJump(null);
  };
- const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets")=>{
+ const goPortfolioSection=(section:"resources"|"ecosystem"|"review"|"plan-sets"|"network")=>{
   if(!requireClosedForm())return;
   if(section==="plan-sets")setPortfolioPlanSelection(old=>({...old,expanded:true}));
   selectProject(null);setHomeOpen(false);setSettingsOpen(false);setPortfolioJump(section);
+  if(section==="network"){setShowDetails(true);setInspector(false);setNetworkLinkPage(0)}
  };
  const openResourceConflict=(resourceId:string,focus:{projectId:string;workId:string}|null=null)=>{
   if(!requireClosedForm()||busyRef.current)return;
@@ -2574,12 +2579,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      onCalendar={()=>project?goProjectTab("timeline"):data.projects.length?
        openProjectTab(data.projects[0].id,"timeline"):goPortfolio()}
      onReview={()=>reviewRows.length?openProjectTab(reviewRows[0].projectId,"changes"):goPortfolioSection("review")}
-     onEcosystem={()=>goPortfolioSection("ecosystem")}
+     onEcosystem={()=>goPortfolioSection("ecosystem")} onNetwork={()=>goPortfolioSection("network")}
      onPlanSets={()=>goPortfolioSection("plan-sets")}
      onHistory={id=>openProjectTab(id,"history")}/>:
    <>
     <div className="page-heading"><div><small>Ваше рабочее пространство</small><h1>Портфель проектов</h1>
       <p>Что должно быть, что известно и какие решения влияют на планы.</p>
+      <Action onClick={()=>goPortfolioSection("network")}>Связи проектов</Action>
       <div className="atlas-portfolio-search-feedback">
        <p className="atlas-portfolio-find-count" role="status" aria-live="polite"
         aria-label={portfolioFindSummary}>{portfolioFindSummary}</p>
@@ -2894,12 +2900,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      {sourceQueue.rows.length>0&&<p className="minor">Показано {Math.min(sourceLimit,sourceQueue.rows.length)} из {sourceQueue.rows.length} источников.</p>}
      {sourceQueue.rows.length>sourceLimit&&<Action onClick={()=>setSourceLimit(n=>Math.min(sourceQueue.rows.length,n+15))}>Показать ещё источники ({sourceQueue.rows.length-sourceLimit})</Action>}
     </section>
-    <section className="surface">
-     <button className="text-link" onClick={()=>setShowDetails(!showDetails)}>{showDetails?"Скрыть":"Показать"} межпроектные зависимости</button>
+    <section id="atlas-portfolio-network" tabIndex={-1} className="surface">
+     <button className="text-link" aria-expanded={showDetails} onClick={()=>setShowDetails(!showDetails)}>{showDetails?"Скрыть":"Показать"} межпроектные зависимости</button>
      {showDetails&&<PortfolioNetworkMap snapshot={data} onOpenProject={id=>selectProject(id)}/>}
-     {showDetails&&<div className="table-scroll"><table><thead><tr><th>От проекта</th><th>К проекту</th><th>Условие</th><th>Действие</th></tr></thead><tbody>
-      {(data.portfolioLinks||[]).map((l:any)=><tr key={l.id}><td>{data.projects.find((p:any)=>p.id===l.from)?.name}</td>
-       <td>{data.projects.find((p:any)=>p.id===l.to)?.name}</td><td>{l.note||"Зависимость"}</td><td><Action onClick={()=>removePortfolioDependency(l.id)}>Удалить связь</Action></td></tr>)}</tbody></table></div>}
+     {showDetails&&<><div className="table-scroll"><table><thead><tr><th>От проекта</th><th>К проекту</th><th>Условие</th><th>Действие</th></tr></thead><tbody>
+      {networkLinks.slice(networkPageIndex*40,(networkPageIndex+1)*40).map((l:any)=><tr key={l.id}><td>{networkProjectNames.get(l.from)}</td>
+       <td>{networkProjectNames.get(l.to)}</td><td>{l.note||"Зависимость"}</td><td><Action onClick={()=>removePortfolioDependency(l.id)}>Удалить связь</Action></td></tr>)}</tbody></table></div>
+      {networkLinks.length>40&&<div className="button-row">
+       <Action disabled={!networkPageIndex} onClick={()=>setNetworkLinkPage(networkPageIndex-1)}>Предыдущая страница связей</Action>
+       <small>{networkPageIndex*40+1}–{Math.min((networkPageIndex+1)*40,networkLinks.length)} из {networkLinks.length}</small>
+       <Action disabled={(networkPageIndex+1)*40>=networkLinks.length} onClick={()=>setNetworkLinkPage(networkPageIndex+1)}>Следующая страница связей</Action>
+      </div>}</>}
     </section>
    </>):<>
     <div className="page-heading"><div><small>{PROJECT_TYPE_LABELS[project.type]||"Другой проект"}</small>

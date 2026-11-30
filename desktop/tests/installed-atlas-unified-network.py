@@ -1,0 +1,77 @@
+"""Native Windows UIA route for a large exact portfolio dependency map."""
+import importlib.util
+import json
+import os
+import sys
+import time
+import zipfile
+from pathlib import Path
+import win32gui
+from pywinauto import keyboard
+
+sys.stdout.reconfigure(encoding='utf-8',errors='replace')
+source=Path(__file__).with_name('installed-atlas12-plan-alternatives.py')
+spec=importlib.util.spec_from_file_location('atlas_network_driver',source)
+base=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+native,v,d,click,find=base.native,base.v,base.d,base.click,base.find
+ARCHIVE=Path(os.environ['ATLAS_UNIFIED_NETWORK_IWXA'])
+
+def launch():
+    d.launch()
+    win32gui.MoveWindow(d.handle,0,0,820,650,True)
+    d.activate()
+    d.wait_text('Настроить дашборд',45)
+
+def qualify():
+    with zipfile.ZipFile(ARCHIVE) as z:
+        original=json.loads(z.read('content/objects.ndjson'))['data']['snapshot']
+    assert len(original['projects'])==120 and len(original['portfolioLinks'])==119
+    before=d.head()
+    v.ARCHIVE=ARCHIVE
+    launch()
+    native.click_named('Портфель','Button')
+    native.click_named('Файл','Button')
+    native.click_named('Открыть архив .iwxa','Button')
+    v.choose_archive()
+    d.wait_text('Заменить портфель в черновике',35)
+    assert d.head()==before
+    native.click_named('Заменить портфель в черновике','Button')
+    native.click_named('Сохранить','Button')
+    saved=v.await_saved(before)
+    assert len(saved['projects'])==120
+    d.stop()
+    launch()
+    assert d.head()==saved
+    native.click_named('Портфель','Button')
+    click('Связи проектов')
+    d.wait_text('На карте: 48 из 120 проектов, связей: 47 из 119.',35)
+    d.wait_text('Связей за границей карты: 72.',35)
+    field=find('Найти проект на карте связей',role='Edit')
+    field.click_input()
+    keyboard.send_keys('Project 119',with_spaces=True)
+    time.sleep(.4)
+    select=find('Центр карты связей',role='ComboBox')
+    select.click_input()
+    keyboard.send_keys('{END}{ENTER}')
+    time.sleep(.4)
+    select=find('Глубина карты связей',role='ComboBox')
+    select.click_input()
+    keyboard.send_keys('{HOME}{ENTER}')
+    d.wait_text('На карте: 2 из 120 проектов, связей: 1 из 119.',35)
+    d.wait_text('Связей за границей карты: 118.',35)
+    v.capture('atlas-unified-network-820')
+    assert d.head()==saved
+    click('Открыть проект: Project 119')
+    d.window_title_contains('Project 119',25)
+    d.wait_text('Готовность работ по плану',35)
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-119')==original['projects'][119]
+    print('ATLAS_UNIFIED_NATIVE_NETWORK_PASS',flush=True)
+
+if __name__=='__main__':
+    try:qualify()
+    except Exception:
+        v.capture('atlas-unified-network-failure-820')
+        raise
+    finally:d.stop()

@@ -13,7 +13,7 @@ type Props={
  dirty:boolean;onPortfolio:()=>void;onNewProject:()=>void;onConnect:()=>void;
  onOpenProject:(id:string,page?:Page)=>void;onResources:()=>void;
  onOpenResourceConflict:(resourceId:string)=>void;
- onCalendar:()=>void;onReview:()=>void;onEcosystem:()=>void;onPlanSets:()=>void;onHistory:(projectId:string)=>void;
+ onCalendar:()=>void;onReview:()=>void;onEcosystem:()=>void;onNetwork:()=>void;onPlanSets:()=>void;onHistory:(projectId:string)=>void;
 };
 function initialLayout(){
  try{
@@ -28,7 +28,7 @@ const status:Record<string,string>={
 };
 const count=(value:number)=>value.toLocaleString("ru-RU");
 export function AtlasDashboard({data,dates,resources,reviews,sourceQueue,ecosystemRows,dirty,
- onPortfolio,onNewProject,onConnect,onOpenProject,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onPlanSets,onHistory}:Props){
+ onPortfolio,onNewProject,onConnect,onOpenProject,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory}:Props){
  const [layout,setLayout]=useState<string[]>(initialLayout);
  const [editing,setEditing]=useState(false);
  const [dragged,setDragged]=useState<string|null>(null);
@@ -83,7 +83,8 @@ export function AtlasDashboard({data,dates,resources,reviews,sourceQueue,ecosyst
      <small>{status[p.status]||p.status} · {p.items.length} работ</small></div>
      <button className="atlas-dash-secondary" onClick={()=>onOpenProject(p.id,"work")}>Работы</button>
     </div>)}
-    <button className="atlas-dash-secondary" onClick={onPortfolio}>Все проекты</button>
+    <div className="button-row"><button className="atlas-dash-secondary" onClick={onPortfolio}>Все проекты</button>
+     <button className="atlas-dash-secondary" onClick={onNetwork}>Связи проектов</button></div>
    </div>:<div className="atlas-dash-empty">Портфель пуст.
     <button onClick={onNewProject}>Создать проект</button>
     <button onClick={onConnect}>Подключить проект</button>

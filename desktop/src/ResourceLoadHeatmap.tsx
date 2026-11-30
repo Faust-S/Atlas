@@ -55,7 +55,7 @@ export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onO
  if(!groups.length)return null;
  return <section className="atlas-resource-heatmap" aria-label="Карта загрузки ресурсов">
   <div className="section-heading"><div><h3>Карта загрузки ресурсов</h3>
-   <p>Выберите дату и ресурс, чтобы увидеть фактических участников записанного планового интервала.</p></div>
+   <p>Выберите дату и ресурс, чтобы увидеть работы, включённые в выбранный плановый интервал.</p></div>
    <button type="button" className="action-button" aria-expanded={open}
     onClick={()=>{setOpen(v=>!v);clear()}}>{open?"Скрыть карту загрузки":"Показать карту загрузки"}</button>
   </div>
