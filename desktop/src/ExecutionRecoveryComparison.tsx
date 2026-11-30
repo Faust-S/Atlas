@@ -66,6 +66,14 @@ export function ExecutionRecoveryComparison({snapshot,project,reference,options,
        {o.retainedManual>0&&<small>{"Сохранены ручные оценки изменённых работ: "+o.retainedManual+". Для пересмотра остатка уточните исходные оценки."}</small>}
        {o.newWorks>0&&<small>{"Включено новых работ по полной плановой оценке: "+o.newWorks+"."}</small>}
        {o.impact&&(o.impact.available?<small>{"Проекты с изменившимися календарными сроками: "+(result.beforeImpact?.available?result.beforeImpact.affectedTotal+" → ":"")+o.impact.affectedTotal+"; новые превышения: "+o.impact.newDeadlineRisks+"."}</small>:<small>{o.impact.reason}</small>)}
+       {o.resourceExecution&&(o.resourceExecution.available?<div className="atlas-execution-capacity-comparison">
+        <strong>Ресурсы остатка</strong>
+        <small>{"Работ с конфликтами остатка: "+o.resourceExecution.before.conflictedWork+" → "+o.resourceExecution.after.conflictedWork+"."}</small>
+        <small>{"Дней перегрузки ресурсов остатка: "+o.resourceExecution.before.overloadDays+" → "+o.resourceExecution.after.overloadDays+"; вне доступности: "+o.resourceExecution.before.unavailableDays+" → "+o.resourceExecution.after.unavailableDays+"."}</small>
+        <small>{"Новых конфликтующих работ: "+o.resourceExecution.changes.newlyConflicted+"; устранённых: "+o.resourceExecution.changes.cleared+"; новых дат конфликта: "+o.resourceExecution.changes.newDateWorks+"."}</small>
+        <small>{"Работ без ресурса: "+o.resourceExecution.before.positiveUnlinked+" → "+o.resourceExecution.after.positiveUnlinked+"; обязательств других проектов без будущих дат: "+o.resourceExecution.beforeBackground.unknown+" → "+o.resourceExecution.afterBackground.unknown+"."}</small>
+        {o.resourceExecution.afterCoverage==="INCOMPLETE"&&<small className="atlas-execution-issue">Сведения о ресурсах остатка неполны.</small>}
+       </div>:<small className="atlas-execution-issue">{o.resourceExecution.reason}</small>)}
        <small>{"Конфликтующие работы в обычном плане: "+o.resourcePlan.conflictWorksBefore+" → "+o.resourcePlan.conflictWorksAfter+
         "; новых конфликтов: "+o.resourcePlan.newlyConflicted+"; ухудшившихся ресурсов: "+o.resourcePlan.worseResources+"."}</small>
        {o.resourcePlan.newlyUndated>0&&<small className="atlas-schedule-warning">{"В обычном плане теряют даты: "+o.resourcePlan.newlyUndated+" работ."}</small>}

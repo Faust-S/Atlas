@@ -11,3 +11,8 @@
 .atlas-execution-recovery>.action-button,.atlas-execution-recovery>.text-link{align-self:flex-start}
 .atlas-execution-options{display:grid;gap:6px;min-width:0}
 .atlas-execution-options>.atlas-amendment-row{min-width:0;overflow-wrap:anywhere}
+
+.atlas-execution-capacity{min-width:0;border-top:1px solid #8795a944;padding:8px 0;margin:8px 0;display:grid;gap:6px}
+.atlas-execution-capacity .metric-grid{margin:2px 0}
+.atlas-execution-capacity .atlas-resource-heatmap{min-width:0;margin:0}
+.atlas-execution-capacity-comparison{display:grid;gap:3px;min-width:0;padding:6px 0;border-top:1px solid #8795a944}

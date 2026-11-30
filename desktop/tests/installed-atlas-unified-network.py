@@ -24,7 +24,8 @@ def enter_search(name,value):
     field=find(name,role='Edit',require_hit=True)
     field.set_focus()
     keyboard.send_keys('^a')
-    keyboard.send_keys(value,with_spaces=True)
+    if value:keyboard.send_keys(value,with_spaces=True)
+    else:keyboard.send_keys('{BACKSPACE}')
     until=time.monotonic()+5
     while time.monotonic()<until:
         controls=d.window().descendants(control_type='Edit')
@@ -145,19 +146,41 @@ def qualify():
     choice=find('Использовать плановую длительность не начатых работ',role='CheckBox')
     choice.click_input()
     assert choice.get_toggle_state()==1
-    expected=(max(date.today(),date(2026,11,7))+timedelta(days=3)).isoformat()
+    resource_check=find('Проверить ресурсы остатка',role='CheckBox',require_hit=True)
+    resource_check.click_input()
+    assert resource_check.get_toggle_state()==1
+    assessed=max(date.today(),date(2026,11,7))
+    expected=(assessed+timedelta(days=3)).isoformat()
     click('Рассчитать прогноз исполнения')
     d.wait_text('Расчётный финиш остатка: '+expected,45)
     assert d.head()==saved
     d.wait_text('Текущий план, факт и остаток',35)
     v.capture('atlas-unified-execution-forecast-820')
+    d.wait_text('Выявлены ресурсные ограничения остатка',35)
+    click('Показать карту остаточной загрузки')
+    cell='Проверочный кран, '+assessed.isoformat()+': нагрузка 200%, мощность 100%. Перегрузка.'
+    click(cell)
+    d.wait_text('Перегрузка: 200% из 100%; работ: 2.',35)
+    d.wait_text('Остаток текущего проекта',35)
+    assert d.head()==saved
+    v.capture('atlas-unified-execution-capacity-820')
+    click('Скрыть карту остаточной загрузки')
+    click('Показать работы с ресурсными ограничениями')
+    enter_search('Поиск работы для прогноза исполнения','Dense Work 0329')
+    d.wait_text('Работ по фильтру прогноза: 1 из 330.',35)
+    d.wait_text('Проверочный кран · 100%. Дней перегрузки: 1; вне доступности: 0.',35)
     click('Сравнить варианты восстановления исполнения')
+    second=find('Вторая заявка восстановления исполнения',role='ComboBox',require_hit=True)
+    second.click_input()
+    keyboard.send_keys('{END}{ENTER}')
     click('Рассчитать варианты исполнения')
     d.wait_text('Сравнение вариантов исполнения готово',45)
     recovered=(max(date.today(),date(2026,11,7))+timedelta(days=2)).isoformat()
     d.wait_text('Финиш при условии: '+recovered,35)
+    d.wait_text('Работ с конфликтами остатка: 2 → 0.',35)
     assert d.head()==saved
     v.capture('atlas-unified-execution-recovery-820')
+    print('ATLAS_UNIFIED_NATIVE_EXECUTION_RESOURCES_PASS',flush=True)
     click('Скрыть варианты восстановления исполнения')
     enter_search('Поиск работы для прогноза исполнения','Dense Work 0329')
     d.wait_text('Работ по фильтру прогноза: 1 из 330.',35)
@@ -209,6 +232,32 @@ def qualify():
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-119')==original['projects'][119]
     print('ATLAS_UNIFIED_NATIVE_EXECUTION_IMPACT_PASS',flush=True)
+    # A conditional-only overload must lead to the ordinary resource choice,
+    # not falsely claim a conflict already exists in the saved plan.
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    enter_search('Найти проект в графике портфеля','Project 118')
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    native.click_named('План / факт (раздел Atlas)','Button')
+    click('Открыть прогноз исполнения')
+    choice=find('Использовать плановую длительность не начатых работ',role='CheckBox',require_hit=True)
+    choice.click_input()
+    assert choice.get_toggle_state()==1
+    resource_check=find('Проверить ресурсы остатка',role='CheckBox',require_hit=True)
+    resource_check.click_input()
+    assert resource_check.get_toggle_state()==1
+    click('Рассчитать прогноз исполнения')
+    d.wait_text('Выявлены ресурсные ограничения остатка',45)
+    click('Показать карту остаточной загрузки')
+    click(cell)
+    click('Открыть плановый ресурс для работы: Project 118: Dense Work 0329')
+    d.wait_text('В текущем плане у ресурса нет известного конфликта.',35)
+    d.wait_text('Варианты ресурсного назначения',35)
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-118')==original['projects'][118]
+    print('ATLAS_UNIFIED_NATIVE_RESIDUAL_RESOURCE_ROUTE_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

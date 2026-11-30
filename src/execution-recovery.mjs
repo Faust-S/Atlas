@@ -5,6 +5,7 @@ import {previewPlanAmendmentScenarios} from "./plan-amendment.mjs";
 import {forecastProjectExecution} from "./execution-forecast.mjs";
 import {portfolioSchedule,previewPortfolioExecutionImpact} from "./portfolio-schedule.mjs";
 import {createScheduleProjectionMemo} from "./planning.mjs";
+import {comparePlanningResourceScopes} from "./portfolio-resources.mjs";
 
 const day=v=>Date.parse(v+"T00:00:00Z")/86400000;
 const delta=(before,after)=>before&&after?day(after)-day(before):null;
@@ -72,9 +73,22 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds){
    a.before.estimateDays!==a.after.estimateDays&&manual.get(a.itemId)?.days!=null).length;
   const newWorks=(change.planAmendments??[]).filter(a=>a.kind==="new_work").length;
   const own=preview.rows.find(r=>r.id===projectId);
+  const oldCapacity=reference.resourceAssessment,newCapacity=value.resourceAssessment;
+  let resourceExecution=null;
+  if(options.includeResources){
+   if(!oldCapacity?.available||!newCapacity?.available)resourceExecution={available:false,
+    reason:oldCapacity?.reason??newCapacity?.reason??"Нет согласованного расчёта ресурсов остатка"};
+   else{
+    const changes=comparePlanningResourceScopes(oldCapacity.view,newCapacity.view,[projectId]);
+    resourceExecution={available:true,before:oldCapacity.totals,after:newCapacity.totals,
+     beforeCoverage:oldCapacity.coverage,afterCoverage:newCapacity.coverage,
+     beforeBackground:oldCapacity.background,afterBackground:newCapacity.background,
+     changes:changes.workChanges.totals};
+   }
+  }
   return {...identity,valid:true,afterFinish:value.finish,advanceDays:delta(value.finish,reference.finish),
    remainingSlip:value.deadlineSlipDays,planFinish:own?.afterFinish??null,
-   retainedManual,newWorks,impact:after,
+   retainedManual,newWorks,impact:after,resourceExecution,
    resourcePlan:{conflictWorksBefore:preview.resourceScope.before.totals.conflictedWork,
     conflictWorksAfter:preview.resourceScope.after.totals.conflictedWork,
     worseResources:preview.resourceRows.filter(r=>r.worsened).length,

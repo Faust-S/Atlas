@@ -107,7 +107,8 @@ export function resourceLoadDayWorks(group,value){
  const n=civilDay(value);
  if(!group||!Array.isArray(group.work))throw Error("Плановый ресурс не найден");
  return group.work.filter(w=>(w.activeRanges??[]).some(([from,until])=>from<=n&&n<until))
-  .map(w=>({projectId:w.projectId,projectName:w.projectName,workId:w.id,title:w.title,allocationPct:w.allocationPct}));
+  .map(w=>({projectId:w.projectId,projectName:w.projectName,workId:w.id,title:w.title,allocationPct:w.allocationPct,
+   ...(w.basis?{basis:w.basis,needsReview:!!w.needsReview}:{})}));
 }
 
 /**
@@ -506,15 +507,45 @@ export function projectResourceReassignment(view,{projectId,workId,targetResourc
  return {current,alternative,source,sourceAfter,target,targetAfter};
 }
 
-export function portfolioResources(snapshot,{schedule=null,scheduleMemo=null}={}){
- const forecast=schedule||portfolioSchedule(snapshot,{scheduleMemo});
- const groups=new Map((snapshot.resources||[]).map(r=>[r.id,{
+// Both ordinary and residual plans use this single Work occupancy adapter.
+function occupiedWork(project,item,planned,start,labels){
+ const resourceId=item.resourceId||null;
+ const startDay=start===null?null:start+planned.earlyStart;
+ const finishDay=start===null?null:start+planned.earlyFinish;
+ return {projectId:project.id,projectName:project.name,id:item.id,title:item.title,
+  state:item.state,assignee:names(item.assignee||""),resourceId,resourceLabel:labels.get(resourceId)||null,
+  allocationPct:item.allocationPct??100,estimateDays:planned.durationDays,
+  durationUnit:planned.durationUnit,
+  activeRanges:start===null?[]:(planned.activeRanges??[]).map(([from,until])=>[start+from,start+until]),
+  startDay,finishDay,startDate:startDay===null?null:date(startDay),
+  finishDate:finishDay===null?null:date(finishDay)};
+}
+function summarizeResourceProjection(snapshot,work,selectedIds=null){
+ const groups=new Map((snapshot.resources||[]).filter(r=>selectedIds===null||selectedIds.has(r.id)).map(r=>[r.id,{
   id:r.id,label:r.label,capacityPct:r.capacityPct,availableFrom:r.availableFrom||null,
   availableUntil:r.availableUntil||null,work:[],projects:new Set()
  }]));
- const work=[];
  const totals={openWork:0,assigned:0,unassigned:0,unlinked:0,undated:0,dated:0,
   zeroDay:0,potentialConflicts:0,outsideAvailability:0,assignees:0};
+ for(const row of work){
+  totals.openWork++;
+  if(!row.assignee)totals.unassigned++;else totals.assigned++;
+  if(!row.resourceId)totals.unlinked++;
+  if(row.startDay===null)totals.undated++;else totals.dated++;
+  if(row.estimateDays===0)totals.zeroDay++;
+  const linked=groups.get(row.resourceId);
+  if(linked){linked.work.push(row);linked.projects.add(row.projectId)}
+ }
+ const people=[...groups.values()].map(summarizeResourceGroup).sort((a,b)=>(b.overloadDays+b.unavailableDays)-(a.overloadDays+a.unavailableDays)||
+  b.undatedWork-a.undatedWork||a.label.localeCompare(b.label,"ru"));
+ totals.potentialConflicts=people.filter(r=>r.overloadDays>0).length;
+ totals.outsideAvailability=people.filter(r=>r.unavailableDays>0).length;
+ totals.assignees=people.length;
+ return {people,byId:new Map(people.map(p=>[p.id,p])),work,totals};
+}
+export function portfolioResources(snapshot,{schedule=null,scheduleMemo=null}={}){
+ const forecast=schedule||portfolioSchedule(snapshot,{scheduleMemo});
+ const labels=new Map((snapshot.resources??[]).map(r=>[r.id,r.label])),work=[];
  for(const project of snapshot.projects){
   if(project.status==="cancelled")continue;
   const start=day(forecast.byId.get(project.id)?.projectedStart);
@@ -524,34 +555,88 @@ export function portfolioResources(snapshot,{schedule=null,scheduleMemo=null}={}
   const items=new Map(project.items.map(x=>[x.id,x]));
   for(const planned of own.rows){
    if(planned.state==="done")continue;
-   const item=items.get(planned.id),owner=names(item.assignee||"");
-   const resourceId=item.resourceId||null;
-   const linked=resourceId?groups.get(resourceId):null;
-   const startDay=start===null?null:start+planned.earlyStart;
-   const finishDay=start===null?null:start+planned.earlyFinish;
-   const row={projectId:project.id,projectName:project.name,id:item.id,title:item.title,
-    state:item.state,assignee:owner,resourceId,resourceLabel:linked?.label||null,
-    allocationPct:item.allocationPct??100,estimateDays:planned.durationDays,
-    durationUnit:planned.durationUnit,
-    activeRanges:start===null?[]:(planned.activeRanges??[]).map(([from,until])=>[start+from,start+until]),
-    startDay,finishDay,startDate:startDay===null?null:date(startDay),
-    finishDate:finishDay===null?null:date(finishDay)};
-   work.push(row);totals.openWork++;
-   if(!owner)totals.unassigned++;else totals.assigned++;
-   if(!resourceId)totals.unlinked++;
-   if(startDay===null)totals.undated++;else totals.dated++;
-   if(planned.durationDays===0)totals.zeroDay++;
-   if(linked){linked.work.push(row);linked.projects.add(project.id)}
+   work.push(occupiedWork(project,items.get(planned.id),planned,start,labels));
   }
  }
- const people=[...groups.values()].map(summarizeResourceGroup).sort((a,b)=>(b.overloadDays+b.unavailableDays)-(a.overloadDays+a.unavailableDays)||
-  b.undatedWork-a.undatedWork||a.label.localeCompare(b.label,"ru"));
- totals.potentialConflicts=people.filter(r=>r.overloadDays>0).length;
- totals.outsideAvailability=people.filter(r=>r.unavailableDays>0).length;
- totals.assignees=people.length;
- const byId=new Map(people.map(p=>[p.id,p]));
- return {people,byId,work,totals,
+ return {...summarizeResourceProjection(snapshot,work),
   warning:"Ресурсы и мощность заданы человеком для планирования, не являются проверенной личностью, официальной доступностью или полномочием. Занятость учитывает закреплённые рабочие календари и календарные операции исходного CPM; выравнивания нагрузки нет."};
+}
+
+/** Conditional capacity of an exact residual CPM, using the same interval sweep.
+ * Other projects retain their own full-plan estimates on the conditional
+ * dependency-adjusted portfolio dates. Past occupancy is never counted;
+ * absent future intervals are UNKNOWN, not available capacity.
+ * Only resources shared with a positive residual Work are projected.
+ * @param {any} snapshot
+ * @param {{projectId:string,asOf:string,remainingStart:string,items:any[],plan:any,schedule:any,scheduleMemo?:any}} input
+ */
+export function executionResourceAssessment(snapshot,{projectId,asOf,remainingStart,items,plan,schedule,scheduleMemo=null}){
+ const project=snapshot.projects.find(p=>p.id===projectId),at=civilDay(asOf),start=civilDay(remainingStart);
+ if(!project||start<at||!schedule?.byId||!Array.isArray(plan?.rows)||plan.rows.length!==items.length)
+  throw Error("Нет согласованного графика остатка");
+ const labels=new Map((snapshot.resources??[]).map(r=>[r.id,r.label])),byId=new Map(items.map(w=>[w.id,w]));
+ const own=plan.rows.map(planned=>{
+  const item=byId.get(planned.id);
+  if(!item||!Array.isArray(planned.activeRanges))throw Error("Нет точных интервалов остатка");
+  return {...occupiedWork(project,item,planned,start,labels),basis:"residual"};
+ });
+ const shared=new Set(own.filter(w=>w.estimateDays>0&&w.resourceId).map(w=>w.resourceId));
+ const background=[];
+ const unknown=(row)=>({...row,startDay:null,finishDay:null,startDate:null,finishDate:null,
+  activeRanges:[],basis:"background_unknown",needsReview:true});
+ for(const p of snapshot.projects){
+  if(p.id===projectId||p.status==="cancelled")continue;
+  // Skip entire unrelated projects before calculating occupancy. A recorded
+  // finish is a human-entered boundary, not evidence of acceptance.
+  const selected=new Map(p.items.filter(w=>shared.has(w.resourceId)&&
+   (w.estimateDays??1)>0&&!(w.actualFinishDate&&w.actualFinishDate<=asOf)).map(w=>[w.id,w]));
+  if(!selected.size)continue;
+  const projected=schedule.byId.get(p.id)?.projectedStart??null,bgStart=day(projected);
+  const bgPlan=scheduleProject(p,{calendarLibrary:snapshot.calendarLibrary??[],
+   startDate:projected??p.startDate,includeResourceOccupancy:true,memo:scheduleMemo});
+  for(const planned of bgPlan.rows){
+   const item=selected.get(planned.id);if(!item)continue;
+   const row=occupiedWork(p,item,planned,bgStart,labels);
+   if(bgStart===null||p.status==="completed"||p.status==="paused"||item.state==="done"||
+      item.state==="blocked"||item.actualStartDate>asOf||item.actualFinishDate>asOf){
+    background.push(unknown(row));continue;
+   }
+   const activeRanges=row.activeRanges.filter(([,until])=>until>at)
+    .map(([from,until])=>[Math.max(at,from),until]);
+   if(!activeRanges.length){background.push(unknown(row));continue;}
+   const from=activeRanges[0][0],until=activeRanges.at(-1)[1];
+   background.push({...row,startDay:from,finishDay:until,startDate:date(from),finishDate:date(until),
+    activeRanges,estimateDays:activeRanges.reduce((n,[a,b])=>n+b-a,0),
+    basis:"background_plan",needsReview:row.startDay<at||!!item.actualStartDate||item.state!=="todo"});
+  }
+ }
+ const view=summarizeResourceProjection(snapshot,[...own,...background],shared);
+ const projection=planningResourceScopeProjection(view,[projectId]);
+ const totals=projection.scope.totals;
+ const unknownBackground=background.filter(w=>w.basis==="background_unknown").length;
+ const reviewBackground=background.filter(w=>w.needsReview).length;
+ const coverage=totals.conflictedWork?"CONFLICTS":
+  totals.positiveUnlinked||totals.undated||reviewBackground?"INCOMPLETE":"NO_KNOWN_CONFLICTS";
+ const workRows=own.map(w=>{
+  const c=projection.conflictWorks.get(JSON.stringify([projectId,w.id]));
+  return {workId:w.id,title:w.title,resourceId:w.resourceId,resourceLabel:w.resourceLabel,
+   remainingDays:w.estimateDays,durationUnit:w.durationUnit,allocationPct:w.allocationPct,
+   startDate:w.startDate,finishDate:w.finishDate,
+   overloadDays:w.resourceId&&w.estimateDays>0?c?.overloadDays??0:null,
+   unavailableDays:w.resourceId&&w.estimateDays>0?c?.unavailableDays??0:null};
+ });
+ const resources=view.people.map(group=>{
+  const others=group.work.filter(w=>w.projectId!==projectId);
+  return {id:group.id,label:group.label,capacityPct:group.capacityPct,
+   residualWorks:group.work.length-others.length,backgroundWorks:others.length,
+   backgroundUnknown:others.filter(w=>w.basis==="background_unknown").length,
+   backgroundReview:others.filter(w=>w.needsReview).length};
+ });
+ return {available:true,kind:"conditional_resource_coverage",asOf,coverage,totals,
+  background:{works:background.length,known:background.length-unknownBackground,
+   unknown:unknownBackground,needsReview:reviewBackground},
+  workRows,resources,view,
+  warning:"Остаток текущего проекта сопоставлен с будущими интервалами условных планов остальных проектов. Их фактический остаток неизвестен; просроченные, заблокированные и недатированные обязательства требуют отдельного уточнения. Мощность и доступность заданы для планирования, а не подтверждены исполнителями. Конфликты не изменяют расчётный финиш автоматически."};
 }
 /** One immutable source revision, one calendar memo and one pair of projections.
  * This is disposable calculated data, never an additional Store or planner.

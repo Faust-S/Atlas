@@ -25,8 +25,8 @@ function startFor(groups:any[],days:number){
 const title=(group:any,cell:any)=>group.label+", "+cell.date+": нагрузка "+cell.loadPct+
  "%, мощность "+cell.capacityPct+"%. "+kindLabels[cell.kind]+".";
 
-export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onOpenWork}:{
- resources:any;disabled?:boolean;
+export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onOpenWork,mode="plan",minimumDate}:{
+ resources:any;disabled?:boolean;mode?:"plan"|"execution";minimumDate?:string;
  onOpenConflict:(resourceId:string,focus:{projectId:string;workId:string}|null)=>void;
  onOpenWork:(projectId:string,workId:string)=>void;
 }){
@@ -36,38 +36,43 @@ export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onO
  const groups:any[]=resources.people??[];
  const matching=useMemo(()=>open?groups.filter(g=>g.label.toLocaleLowerCase("ru-RU").includes(query.trim().toLocaleLowerCase("ru-RU"))):[],[open,groups,query]);
  const currentPage=Math.min(page,Math.max(0,Math.ceil(matching.length/pageSize)-1));
- const startDate=useMemo(()=>open?(start||startFor(groups,days)):"",[open,start,groups,days]);
+ const effectiveDays=minimumDate?Math.min(days,Math.max(1,(Date.parse("9999-12-31T00:00:00Z")-Date.parse(minimumDate+"T00:00:00Z"))/DAY+1)):days;
+ const startDate=useMemo(()=>{
+  if(!open)return "";
+  const value=start||startFor(groups,effectiveDays),latest=shift("9999-12-31",1-effectiveDays)!;
+  return minimumDate&&value<minimumDate?minimumDate:value>latest?latest:value;
+ },[open,start,groups,effectiveDays,minimumDate]);
  const data=useMemo(()=>{
   if(!open||!startDate)return {rows:[],error:""};
   try{return {rows:matching.slice(currentPage*pageSize,(currentPage+1)*pageSize)
-   .map(g=>({group:g,view:resourceLoadWindow(g,{startDate,days})})),error:""}}
+   .map(g=>({group:g,view:resourceLoadWindow(g,{startDate,days:effectiveDays})})),error:""}}
   catch(e){return {rows:[],error:e instanceof Error?e.message:String(e)}}
- },[open,matching,currentPage,startDate,days]);
+ },[open,matching,currentPage,startDate,effectiveDays]);
  const chosenRow=selection?data.rows.find(r=>r.group.id===selection.id):null;
  const chosenCell=chosenRow?.view.cells.find((c:any)=>c.date===selection?.date);
  const works=useMemo(()=>chosenRow&&chosenCell?resourceLoadDayWorks(chosenRow.group,chosenCell.date):[],
   [chosenRow,chosenCell]);
  const clear=()=>{setSelection(null);setWorkLimit(8)};
- const move=(n:number)=>{const v=shift(startDate,n);if(v){setStart(v);clear()}};
+ const move=(n:number)=>{const v=shift(startDate,n);if(v){setStart(minimumDate&&v<minimumDate?minimumDate:v);clear()}};
  const changeDays=(n:number)=>{
-  setDays(n);if(startDate&&!shift(startDate,n-1))setStart(shift("9999-12-31",1-n)!);clear()
+  setDays(n);if(!minimumDate&&startDate&&!shift(startDate,n-1))setStart(shift("9999-12-31",1-n)!);clear()
  };
  if(!groups.length)return null;
- return <section className="atlas-resource-heatmap" aria-label="Карта загрузки ресурсов">
-  <div className="section-heading"><div><h3>Карта загрузки ресурсов</h3>
-   <p>Выберите дату и ресурс, чтобы увидеть работы, включённые в выбранный плановый интервал.</p></div>
+ return <section className="atlas-resource-heatmap" aria-label={mode==="execution"?"Карта остаточной загрузки ресурсов":"Карта загрузки ресурсов"}>
+  <div className="section-heading"><div><h3>{mode==="execution"?"Карта остаточной загрузки":"Карта загрузки ресурсов"}</h3>
+   <p>{mode==="execution"?"Остаток этого проекта и условные будущие интервалы других проектов. Выберите день, чтобы увидеть состав нагрузки.":"Выберите дату и ресурс, чтобы увидеть работы, включённые в выбранный плановый интервал."}</p></div>
    <button type="button" className="action-button" aria-expanded={open}
-    onClick={()=>{setOpen(v=>!v);clear()}}>{open?"Скрыть карту загрузки":"Показать карту загрузки"}</button>
+    onClick={()=>{setOpen(v=>!v);clear()}}>{mode==="execution"?(open?"Скрыть карту остаточной загрузки":"Показать карту остаточной загрузки"):(open?"Скрыть карту загрузки":"Показать карту загрузки")}</button>
   </div>
   {open&&<>
    <div className="atlas-heatmap-controls">
     <label>Начало периода<input type="date" aria-label="Начало карты загрузки" value={startDate}
-     max={shift("9999-12-31",1-days)??undefined} onChange={e=>{setStart(e.target.value);clear()}}/></label>
+     min={minimumDate} max={shift("9999-12-31",1-effectiveDays)??undefined} onChange={e=>{setStart(e.target.value);clear()}}/></label>
     <label>Период<select aria-label="Период карты загрузки" value={days} onChange={e=>changeDays(Number(e.target.value))}>
      <option value={7}>7 дней</option><option value={14}>14 дней</option><option value={28}>28 дней</option>
     </select></label>
-    <div className="button-row"><button type="button" className="action-button" aria-label="Предыдущий период загрузки" disabled={!shift(startDate,-days)} onClick={()=>move(-days)}>←</button>
-     <button type="button" className="action-button" aria-label="Следующий период загрузки" disabled={!shift(startDate,2*days-1)} onClick={()=>move(days)}>→</button></div>
+    <div className="button-row"><button type="button" className="action-button" aria-label="Предыдущий период загрузки" disabled={!shift(startDate,-effectiveDays)||!!minimumDate&&startDate<=minimumDate} onClick={()=>move(-effectiveDays)}>←</button>
+     <button type="button" className="action-button" aria-label="Следующий период загрузки" disabled={!shift(startDate,2*effectiveDays-1)} onClick={()=>move(effectiveDays)}>→</button></div>
     <label>Ресурс<input type="search" aria-label="Найти ресурс на карте" placeholder="Найти ресурс" value={query}
      onChange={e=>{setQuery(e.target.value);setPage(0);clear()}}/></label>
    </div>
@@ -85,7 +90,7 @@ export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onO
     </tbody></table>
    </div>:<p className="minor">Ресурсы по запросу не найдены.</p>}
    <div className="atlas-heatmap-legend"><span>! Перегрузка</span><span>× Работы вне доступности</span><span>= Полная мощность</span><span>— Вне периода доступности</span></div>
-   <p className="minor">Значения показывают только известные плановые интервалы, не фактическую доступность сотрудников. Работы без дат не включены.</p>
+   <p className="minor">{mode==="execution"?"Карта не включает прошедшие интервалы. Неизвестные будущие обязательства отмечены отдельно; пустая ячейка не подтверждает доступность.":"Значения показывают только известные плановые интервалы, не фактическую доступность сотрудников. Работы без дат не включены."}</p>
    {matching.length>pageSize&&<div className="button-row">
     <button type="button" className="action-button" disabled={currentPage===0} onClick={()=>{setPage(currentPage-1);clear()}}>Предыдущие ресурсы</button>
     <span className="minor">{currentPage*pageSize+1}–{Math.min((currentPage+1)*pageSize,matching.length)} из {matching.length}</span>
@@ -95,12 +100,13 @@ export function ResourceLoadHeatmap({resources,disabled=false,onOpenConflict,onO
     <h4>{chosenRow.group.label+" · "+chosenCell.date}</h4>
     <p role="status">{kindLabels[chosenCell.kind]+": "+chosenCell.loadPct+"% из "+chosenCell.capacityPct+"%; работ: "+works.length+"."}</p>
     {works.length?works.slice(0,workLimit).map(w=><div key={JSON.stringify([w.projectId,w.workId])} className="attention-row">
-     <div><strong>{w.title}</strong><small>{w.projectName+" · "+w.allocationPct+"%"}</small></div>
+     <div><strong>{w.title}</strong><small>{w.projectName+" · "+w.allocationPct+"%"}</small>
+      {mode==="execution"&&<small>{w.basis==="residual"?"Остаток текущего проекта":"Условный план другого проекта"+(w.needsReview?" · требует уточнения":"")}</small>}</div>
      <div className="button-row"><button type="button" className="action-button" disabled={disabled}
       onClick={()=>onOpenWork(w.projectId,w.workId)}>Открыть работу</button>
      {(chosenCell.kind==="overload"||chosenCell.kind==="unavailable")&&<button type="button" className="action-button primary" disabled={disabled}
-      aria-label={"Устранить конфликт с карты: "+w.projectName+": "+w.title}
-      onClick={()=>onOpenConflict(chosenRow.group.id,{projectId:w.projectId,workId:w.workId})}>Устранить конфликт</button>}</div>
+      aria-label={(mode==="execution"?"Открыть плановый ресурс для работы: ":"Устранить конфликт с карты: ")+w.projectName+": "+w.title}
+      onClick={()=>onOpenConflict(chosenRow.group.id,{projectId:w.projectId,workId:w.workId})}>{mode==="execution"?"К плановым ресурсам":"Устранить конфликт"}</button>}</div>
     </div>):<p className="minor">В этот день нет известных занятых интервалов.</p>}
     {works.length>workLimit&&<button type="button" className="action-button" onClick={()=>setWorkLimit(n=>n+8)}>Показать ещё работы ({works.length-workLimit})</button>}
    </div>}

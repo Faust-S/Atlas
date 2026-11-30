@@ -279,8 +279,8 @@ export function portfolioScheduleChangeSummary(before,after,sourceProjectId){
  * @param {{projectId:string,finish:string,asOf:string,kind:string}} boundary
  * @param {{scheduleMemo?:any}} [options]
  */
-export function previewPortfolioExecutionImpact(snapshot,before,{projectId,finish,asOf,kind},{scheduleMemo=null}={}){
- const unavailable=reason=>({available:false,kind:"conditional_plan_impact",reason});
+export function previewPortfolioExecutionSchedule(snapshot,before,{projectId,finish,asOf,kind},{scheduleMemo=null}={}){
+ const unavailable=reason=>({available:false,reason,after:null});
  const source=before.byId.get(projectId),finishDay=day(finish),asOfDay=day(asOf);
  if(!source||!source.projectedStart||!source.projectedFinish||source.unavailableOrigins.length||
     source.missingParents.length||finishDay===null||asOfDay===null||
@@ -296,7 +296,12 @@ export function previewPortfolioExecutionImpact(snapshot,before,{projectId,finis
  }catch(error){
   return unavailable("Календарные последствия не рассчитаны: "+(error instanceof Error?error.message:String(error)));
  }
- const comparison=portfolioScheduleChangeSummary(before,after,projectId);
+ return {available:true,after,reason:null};
+}
+/** Summarize a conditional schedule without exposing its internal rows/map. */
+export function summarizePortfolioExecutionImpact(snapshot,before,scenario,projectId){
+ if(!scenario.available)return {available:false,kind:"conditional_plan_impact",reason:scenario.reason};
+ const comparison=portfolioScheduleChangeSummary(before,scenario.after,projectId);
  const projects=new Map(snapshot.projects.map(p=>[p.id,p]));
  const rows=comparison.rows.map(row=>{
   const project=projects.get(row.id);
@@ -307,4 +312,12 @@ export function previewPortfolioExecutionImpact(snapshot,before,{projectId,finis
  return {...comparison,rows,available:true,kind:"conditional_plan_impact",
   executionReviewTotal:rows.filter(row=>row.needsExecutionReview).length,
   warning:"Это условное изменение календарного плана зависимых проектов, а не прогноз их фактического исполнения. Даты поставок, факты, остатки и ресурсная доступность зависимых проектов не подтверждаются."};
+}
+
+/** @param {any} snapshot @param {ReturnType<typeof portfolioSchedule>} before
+ * @param {{projectId:string,finish:string,asOf:string,kind:string}} boundary
+ * @param {{scheduleMemo?:any}} [options] */
+export function previewPortfolioExecutionImpact(snapshot,before,boundary,{scheduleMemo=null}={}){
+ const scenario=previewPortfolioExecutionSchedule(snapshot,before,boundary,{scheduleMemo});
+ return summarizePortfolioExecutionImpact(snapshot,before,scenario,boundary.projectId);
 }

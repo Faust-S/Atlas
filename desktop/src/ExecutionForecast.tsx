@@ -5,38 +5,40 @@ import {executionTimeline} from "./scenario-timeline.mjs";
 import {Lane} from "./PlanFactTimeline";
 import {ExecutionPortfolioImpact} from "./ExecutionPortfolioImpact";
 import {ExecutionRecoveryComparison} from "./ExecutionRecoveryComparison";
+import {ExecutionResourceCoverage,executionResourceIssue,executionResourceLabel} from "./ExecutionResourceCoverage";
 import "./execution-forecast.css";
 
 type Estimate={days:string;readyDate:string};
-type Filter="issues"|"remaining"|"all"|"critical";
+type Filter="issues"|"remaining"|"all"|"critical"|"resource";
 const localDate=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+" дн.";
 const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
 
 /** Temporary scenario. All facts are read from the existing Work model. */
-export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange}:{snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void}){
+export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork}:{snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void}){
  const [open,setOpen]=useState(false),[asOf,setAsOf]=useState(localDate),[usePlan,setUsePlan]=useState(false);
- const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(false);
+ const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(false),[includeResources,setIncludeResources]=useState(false);
  const hasDependents=useMemo(()=>(snapshot.portfolioLinks??[]).some(link=>link.from===project.id),[snapshot.portfolioLinks,project.id]);
  const [estimates,setEstimates]=useState<Record<string,Estimate>>({}),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
- const resultHeading=useRef<HTMLParagraphElement|null>(null);
+ const resultHeading=useRef<HTMLParagraphElement|null>(null),workHeading=useRef<HTMLParagraphElement|null>(null);
  const jobRef=useRef<ReturnType<typeof createPlanningJobController>|null>(null);
  if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
  const job=jobRef.current;
- const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("");setFilter(old=>old==="critical"?"remaining":old)};
+ const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("");setFilter(old=>old==="critical"||old==="resource"?"remaining":old)};
  useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setIncludeImpact(false);setFilter("issues");setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
  const remaining=useMemo(()=>Object.entries(estimates).flatMap(([workId,value])=>value.days!==""||value.readyDate!==""?
   [{workId,days:value.days===""?null:Number(value.days),readyDate:value.readyDate||null}]:[]),[estimates]);
- const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan,includePortfolioImpact:hasDependents&&includeImpact}),[asOf,remaining,usePlan,hasDependents,includeImpact]);
+ const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan,includePortfolioImpact:hasDependents&&includeImpact,includeResources}),[asOf,remaining,usePlan,hasDependents,includeImpact,includeResources]);
  const inspection=useMemo(()=>open?inspectExecutionInputs(project,options):null,[open,project,options]);
  const result=calculation?.snapshot===snapshot?calculation?.value:null;
+ const resourceRows=useMemo(()=>new Map<string,any>((result?.resourceAssessment?.workRows??[]).map((r:any)=>[r.workId,r])),[result]);
  const rows=useMemo(()=>{
   const q=query.trim().toLocaleLowerCase("ru-RU");
   return (result?.rows??inspection?.rows??[]).filter((r:any)=>
-   (filter==="all"||filter==="issues"&&(r.issues.length>0||Object.hasOwn(estimates,r.id))||filter==="remaining"&&!r.completed||filter==="critical"&&r.critical===true)&&
+   (filter==="all"||filter==="issues"&&(r.issues.length>0||Object.hasOwn(estimates,r.id))||filter==="remaining"&&!r.completed||filter==="critical"&&r.critical===true||filter==="resource"&&executionResourceIssue(resourceRows.get(r.id)))&&
    (!q||r.title.toLocaleLowerCase("ru-RU").includes(q)||r.id.toLowerCase().includes(q)));
- },[result,inspection,filter,query,estimates]);
+ },[result,inspection,filter,query,estimates,resourceRows]);
  const limit=8,currentPage=Math.min(page,Math.max(0,Math.ceil(rows.length/limit)-1));
  const timeline=useMemo(()=>result?.available&&showTimeline?executionTimeline(rows,{asOf:result.asOf,offset:currentPage*limit,limit}):null,[result,showTimeline,rows,currentPage]);
  const tracks=useMemo(()=>new Map<string,any>((timeline?.rows??[]).map(entry=>[entry.row.id,entry])),[timeline]);
@@ -64,11 +66,13 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
     <label>Работы<select aria-label="Фильтр прогноза исполнения" value={filter} onChange={e=>{setFilter(e.target.value as Filter);setPage(0)}}>
      <option value="issues">Требуют уточнения / введены оценки</option><option value="remaining">Оставшиеся</option><option value="all">Все</option>
      {result?.available&&result.kind==="remaining"&&<option value="critical">Критические работы остатка</option>}
+     {result?.resourceAssessment?.available&&<option value="resource">Ресурсные ограничения</option>}
     </select></label>
    </div>
    <label className="atlas-check"><input type="checkbox" aria-label="Использовать плановую длительность не начатых работ" checked={usePlan}
     onChange={e=>{invalidate();setUsePlan(e.target.checked);setPage(0)}}/> Для работ без введённого начала использовать полную плановую длительность</label>
    {hasDependents&&<label className="atlas-check"><input type="checkbox" aria-label="Оценить влияние на зависимые проекты" checked={includeImpact} onChange={e=>{invalidate();setIncludeImpact(e.target.checked)}}/> Оценить влияние на зависимые проекты</label>}
+   <label className="atlas-check"><input type="checkbox" aria-label="Проверить ресурсы остатка" checked={includeResources} onChange={e=>{invalidate();setIncludeResources(e.target.checked)}}/> Проверить загрузку ресурсов остатка</label>
    <div className="metric-grid">
     <div><small>Работ с введённым финишем</small><strong>{inspection.totals.recordedFinish}</strong></div>
     <div><small>Оставшихся работ</small><strong>{inspection.totals.remaining}</strong></div>
@@ -94,12 +98,16 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
     </div>}
     {result.globalIssues.map((message:string)=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
     {result.conditions.map((message:string)=><p className="minor" key={message}>{message}</p>)}
+    {result.available&&result.kind==="remaining"&&!includeResources&&<p className="minor">Ресурсная обеспеченность остатка не рассчитана. Для проверки включите загрузку ресурсов и пересчитайте прогноз.</p>}
+    {result.resourceAssessment&&<ExecutionResourceCoverage value={result.resourceAssessment} onOpenResource={onOpenResource}
+     onOpenWork={(pid,wid)=>pid===project.id?onOpenWork(wid):onOpenRelatedWork(pid,wid)}
+     onFilterIssues={()=>{setFilter("resource");setQuery("");setPage(0);workHeading.current?.scrollIntoView({block:"nearest",behavior:"auto"});workHeading.current?.focus({preventScroll:true})}}/>}
     {result.available&&result.kind==="remaining"&&<ExecutionRecoveryComparison snapshot={snapshot} project={project} reference={result} options={options} onOpenChange={onOpenChange}/>}
     {result.portfolioImpact&&<ExecutionPortfolioImpact value={result.portfolioImpact} onOpenProject={onOpenProject}/>}
     {result.available&&<button type="button" className="action-button" aria-expanded={showTimeline} onClick={()=>setShowTimeline(v=>!v)}>{showTimeline?"Скрыть график исполнения":"Показать график исполнения"}</button>}
    </div>}
    {!result&&inspection.globalIssues.map(message=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
-   <p className="minor" role="status">{"Работ по фильтру прогноза: "+rows.length+" из "+inspection.totals.works+"."}</p>
+   <p className="minor" role="status" tabIndex={-1} ref={workHeading}>{"Работ по фильтру прогноза: "+rows.length+" из "+inspection.totals.works+"."}</p>
    {timeline&&rows.length>0&&timeline.from&&<div className="atlas-execution-axis" aria-label="Шкала графика исполнения">
     <strong>Текущий план, факт и остаток</strong><small>{"Пунктир: дата оценки "+result.asOf+". Единая шкала для работ по фильтру."}</small>
     <div className="atlas-scenario-axis"><small>{timeline.from}</small><small>{timeline.until}</small></div>
@@ -117,6 +125,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
       value={estimates[r.id]?.days??""} placeholder={r.remainingDays===null?"Укажите":String(r.remainingDays)} onChange={e=>changeEstimate(r.id,"days",e.target.value)}/></label>
      <label>Не ранее<input type="date" aria-label={"Готовность работы "+r.title} value={estimates[r.id]?.readyDate??""} onChange={e=>changeEstimate(r.id,"readyDate",e.target.value)}/></label>
     </div>}
+    {resourceRows.has(r.id)&&<small className={executionResourceIssue(resourceRows.get(r.id))?"atlas-execution-issue":"minor"}>{executionResourceLabel(resourceRows.get(r.id))}</small>}
     {r.issues.map((message:string,i:number)=><small className="atlas-execution-issue" key={i}>{message}</small>)}
     {result?.available&&!r.completed&&<small>{"Остаток: "+r.projectedStart+" → "+r.projectedFinish+(r.critical?" · критический":"")}</small>}
    </article>)}

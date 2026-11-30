@@ -3,7 +3,8 @@
 // acceptance, persisted scenario, or automatic change to the source plan.
 import {validate,isUnstartedWork} from "./core.mjs";
 import {scheduleProject,createScheduleProjectionMemo} from "./planning.mjs";
-import {portfolioSchedule,previewPortfolioExecutionImpact} from "./portfolio-schedule.mjs";
+import {portfolioSchedule,previewPortfolioExecutionSchedule,summarizePortfolioExecutionImpact} from "./portfolio-schedule.mjs";
+import {executionResourceAssessment} from "./portfolio-resources.mjs";
 
 const DAY=86400000;
 function validDate(v){
@@ -83,12 +84,14 @@ export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForU
  * interdependencies enter the residual CPM. Recorded finishes are preserved
  * as facts, never treated as evidence of accepted deliverables.
  * @param {any} snapshot @param {string} projectId
- * @param {NonNullable<Parameters<typeof inspectExecutionInputs>[1]>&{includePortfolioImpact?:boolean}} [options]
+ * @param {NonNullable<Parameters<typeof inspectExecutionInputs>[1]>&{includePortfolioImpact?:boolean,includeResources?:boolean}} [options]
  */
 export function forecastProjectExecution(snapshot,projectId,options={}){
  validate(snapshot);
  if(options.includePortfolioImpact!==undefined&&typeof options.includePortfolioImpact!=="boolean")
   throw Error("Некорректное условие анализа портфеля");
+ if(options.includeResources!==undefined&&typeof options.includeResources!=="boolean")
+  throw Error("Некорректное условие анализа ресурсов");
  const project=snapshot.projects.find(p=>p.id===projectId);
  if(!project)throw Error("Проект не найден");
  const input=inspectExecutionInputs(project,options);
@@ -100,10 +103,21 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  conditions.push("Ресурсная доступность и приёмка результата отдельно не подтверждаются.");
  const result={...input,projectId,projectName:project.name,sourceRevision:snapshot.revision,
   currentPlanFinish:current.projectedFinish,deadline:current.deadline,conditions,
-  available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,portfolioImpact:null,
+  available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,portfolioImpact:null,resourceAssessment:null,
   rows:input.rows.map(r=>({...r,currentPlanStart:null,currentPlanFinish:null,currentPlanCritical:null,projectedStart:null,projectedFinish:null,critical:null}))};
  if(input.globalIssues.length||input.totals.issues)return result;
- const withImpact=value=>options.includePortfolioImpact?{...value,portfolioImpact:previewPortfolioExecutionImpact(snapshot,portfolio,{projectId,finish:value.finish,asOf:value.asOf,kind:value.kind},{scheduleMemo:memo})}:value;
+ const withImpact=(value,resourceInput=null)=>{
+  if(!options.includePortfolioImpact&&!(options.includeResources&&resourceInput))return value;
+  const scenario=previewPortfolioExecutionSchedule(snapshot,portfolio,{projectId,finish:value.finish,asOf:value.asOf,kind:value.kind},{scheduleMemo:memo});
+  let resourceAssessment=null;
+  if(options.includeResources&&resourceInput){
+   if(!scenario.available)resourceAssessment={available:false,reason:scenario.reason};
+   else try{resourceAssessment=executionResourceAssessment(snapshot,{projectId,asOf:value.asOf,
+    ...resourceInput,schedule:scenario.after,scheduleMemo:memo});}
+   catch(error){resourceAssessment={available:false,reason:error instanceof Error?error.message:String(error)};}
+  }
+  return {...value,portfolioImpact:options.includePortfolioImpact?summarizePortfolioExecutionImpact(snapshot,portfolio,scenario,projectId):null,resourceAssessment};
+ };
  // Read the same dependency-adjusted Work plan from the calculation memo.
  // These are planned boundaries, never inferred actual dates.
  if(current.projectedStart){
@@ -138,7 +152,7 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  // residual start already respects every known completed boundary.
  const dependencies=project.dependencies.filter(d=>ids.has(d.from)&&ids.has(d.to));
  let plan;
- try{plan=scheduleProject({...project,items,dependencies},{calendarLibrary:snapshot.calendarLibrary??[],startDate:remainingStart});}
+ try{plan=scheduleProject({...project,items,dependencies},{calendarLibrary:snapshot.calendarLibrary??[],startDate:remainingStart,includeResourceOccupancy:options.includeResources===true});}
  catch(error){result.globalIssues.push("Расчёт остатка недоступен: "+(error instanceof Error?error.message:String(error)));return result;}
  if(!plan.estimatedFinish||plan.rows.some(r=>!r.startDate||!r.finishDate)){
   result.globalIssues.push("Остаток выходит за поддерживаемый календарный горизонт.");return result;
@@ -150,5 +164,5 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
   rows:result.rows.map(row=>{
    const projected=rowsById.get(row.id);
    return projected?{...row,projectedStart:projected.startDate,projectedFinish:projected.finishDate,critical:projected.critical}:row;
-  })});
+  })},{remainingStart,items,plan});
 }

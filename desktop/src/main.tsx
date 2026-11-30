@@ -2216,6 +2216,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setPortfolioJump("resources");
   }catch(e){issue(e)}
  };
+ const openExecutionResource=(resourceId:string)=>{
+  if(!requireClosedForm()||busyRef.current)return;
+  const group=resources.byId.get(resourceId);
+  if(!group){issue(Error("Плановый ресурс недоступен."));return;}
+  if(group.overloadDays||group.unavailableDays){openResourceConflict(resourceId,null);return;}
+  goPortfolioSection("resources");setInspector(false);
+  const index=resources.people.findIndex(r=>r.id===resourceId);
+  if(index>=0)setResourceLimit(n=>Math.max(n,index+1));
+  setResourceComparisonId(group.itemCount>0?resourceId:null);
+  setMessage("В текущем плане у ресурса нет известного конфликта. Здесь можно проверить плановые варианты, затем снова оценить остаток.");
+ };
  const closeResourceConflict=()=>{
   setResourceResolutionId(null);setResourceResolutionFocus(null);setPortfolioJump("resources");
  };
@@ -3741,7 +3752,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       </>}
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}
-    {tab==="reality"&&<ExecutionForecast key={project.id} snapshot={data} project={project} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)}/>}
+    {tab==="reality"&&<ExecutionForecast key={project.id} snapshot={data} project={project} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)}/>}
     {tab==="reality"&&<section className="surface"><div className="section-heading"><div><h2>Что известно о результате</h2>
      <p>Посмотрите, что подтверждено записями, какие сведения устарели и что ещё нужно проверить.</p></div>
      <div className="button-row"><Action onClick={()=>openEditor("target")}>＋ Требование</Action><Action onClick={()=>openEditor("finding")} disabled={!project.targets?.length}>＋ Наблюдение</Action></div></div>
