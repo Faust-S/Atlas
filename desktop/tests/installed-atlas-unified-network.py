@@ -153,6 +153,8 @@ def qualify():
     expected=(assessed+timedelta(days=3)).isoformat()
     click('Рассчитать прогноз исполнения')
     d.wait_text('Расчётный финиш остатка: '+expected,45)
+    d.wait_text('Что требует внимания',35)
+    d.wait_text('Есть ресурсные ограничения',35)
     assert d.head()==saved
     d.wait_text('Текущий план, факт и остаток',35)
     v.capture('atlas-unified-execution-forecast-820')

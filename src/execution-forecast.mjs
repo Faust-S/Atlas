@@ -12,7 +12,7 @@ function validDate(v){
   Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
 }
 const day=v=>Date.parse(v+"T00:00:00Z")/DAY;
-const maxDate=(...dates)=>dates.filter(validDate).sort().at(-1)??null;
+const maxDate=(...dates)=>dates.reduce((latest,date)=>validDate(date)&&(!latest||date>latest)?date:latest,null);
 const difference=(a,b)=>a&&b?day(a)-day(b):null;
 const validDays=n=>Number.isSafeInteger(n)&&n>=0&&n<=36500;
 
@@ -59,7 +59,7 @@ export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForU
     issues.push("Для заблокированной работы укажите дату возможного возобновления не ранее даты оценки.");
   }
   return {id:w.id,title:w.title,state:w.state,actualStart,actualFinish,completed,remainingDays,estimateSource,readyDate,
-   durationUnit:w.durationUnit??"elapsed_days",calendarBasis:w.calendarBasis??null,plannedDays:w.estimateDays??1,issues};
+   durationUnit:w.durationUnit??"elapsed_days",calendarBasis:w.calendarBasis??null,plannedDays:w.estimateDays??1,dueDate:w.dueDate??null,issues};
  });
  const index=new Map(rows.map(r=>[r.id,r]));
  // Preserve the recorded facts even when today's plan has incompatible
@@ -97,6 +97,8 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  const input=inspectExecutionInputs(project,options);
  const memo=createScheduleProjectionMemo(),portfolio=portfolioSchedule(snapshot,{scheduleMemo:memo}),current=portfolio.byId.get(projectId);
  const conditions=[];
+ const hasDependents=(snapshot.portfolioLinks??[]).some(link=>link.from===projectId);
+ const finalize=value=>summarizeExecutionReadiness(value,current,hasDependents);
  if(current.incoming.length)conditions.push("Межпроектная готовность взята из действующего календарного плана, а не подтверждённых поставок предшественников.");
  if(input.totals.assumed)conditions.push("Для работ без введённого начала использована полная плановая длительность по вашему условию.");
  conditions.push("Остаток рассчитывается не ранее даты оценки и действующего расчётного начала проекта; ограничения плана не отменяются.");
@@ -105,9 +107,9 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
   currentPlanFinish:current.projectedFinish,deadline:current.deadline,conditions,
   available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,portfolioImpact:null,resourceAssessment:null,
   rows:input.rows.map(r=>({...r,currentPlanStart:null,currentPlanFinish:null,currentPlanCritical:null,projectedStart:null,projectedFinish:null,critical:null}))};
- if(input.globalIssues.length||input.totals.issues)return result;
+ if(input.globalIssues.length||input.totals.issues)return finalize(result);
  const withImpact=(value,resourceInput=null)=>{
-  if(!options.includePortfolioImpact&&!(options.includeResources&&resourceInput))return value;
+  if(!options.includePortfolioImpact&&!(options.includeResources&&resourceInput))return finalize(value);
   const scenario=previewPortfolioExecutionSchedule(snapshot,portfolio,{projectId,finish:value.finish,asOf:value.asOf,kind:value.kind},{scheduleMemo:memo});
   let resourceAssessment=null;
   if(options.includeResources&&resourceInput){
@@ -116,7 +118,7 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
     ...resourceInput,schedule:scenario.after,scheduleMemo:memo});}
    catch(error){resourceAssessment={available:false,reason:error instanceof Error?error.message:String(error)};}
   }
-  return {...value,portfolioImpact:options.includePortfolioImpact?summarizePortfolioExecutionImpact(snapshot,portfolio,scenario,projectId):null,resourceAssessment};
+  return finalize({...value,portfolioImpact:options.includePortfolioImpact?summarizePortfolioExecutionImpact(snapshot,portfolio,scenario,projectId):null,resourceAssessment});
  };
  // Read the same dependency-adjusted Work plan from the calculation memo.
  // These are planned boundaries, never inferred actual dates.
@@ -128,16 +130,16 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
    return planRow?{...row,currentPlanStart:planRow.startDate,currentPlanFinish:planRow.finishDate,currentPlanCritical:planRow.critical}:row;
   });
  }
- const recordedFinish=maxDate(...input.rows.map(r=>r.actualFinish));
+ const recordedFinish=input.rows.reduce((latest,r)=>maxDate(latest,r.actualFinish),null);
  if(input.totals.remaining===0){
   return withImpact({...result,available:true,kind:"recorded_only",finish:recordedFinish,
    finishShiftDays:difference(recordedFinish,current.projectedFinish),deadlineSlipDays:current.deadline?Math.max(0,difference(recordedFinish,current.deadline)):null});
  }
  if(project.status==="paused"||project.status==="cancelled"||project.status==="completed"){
-  result.globalIssues.push("Состояние проекта не допускает прогноз продолжения. Сначала уточните состояние.");return result;
+  result.globalIssues.push("Состояние проекта не допускает прогноз продолжения. Сначала уточните состояние.");return finalize(result);
  }
  if(!current.projectedStart||current.unavailableOrigins.length||current.missingParents.length){
-  result.globalIssues.push("Нет действующей даты готовности проекта. Уточните начало и межпроектные зависимости.");return result;
+  result.globalIssues.push("Нет действующей даты готовности проекта. Уточните начало и межпроектные зависимости.");return finalize(result);
  }
  const remainingStart=maxDate(input.asOf,current.projectedStart);
  const byId=new Map(result.rows.map(r=>[r.id,r])),items=[];
@@ -153,9 +155,9 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  const dependencies=project.dependencies.filter(d=>ids.has(d.from)&&ids.has(d.to));
  let plan;
  try{plan=scheduleProject({...project,items,dependencies},{calendarLibrary:snapshot.calendarLibrary??[],startDate:remainingStart,includeResourceOccupancy:options.includeResources===true});}
- catch(error){result.globalIssues.push("Расчёт остатка недоступен: "+(error instanceof Error?error.message:String(error)));return result;}
+ catch(error){result.globalIssues.push("Расчёт остатка недоступен: "+(error instanceof Error?error.message:String(error)));return finalize(result);}
  if(!plan.estimatedFinish||plan.rows.some(r=>!r.startDate||!r.finishDate)){
-  result.globalIssues.push("Остаток выходит за поддерживаемый календарный горизонт.");return result;
+  result.globalIssues.push("Остаток выходит за поддерживаемый календарный горизонт.");return finalize(result);
  }
  const rowsById=new Map(plan.rows.map(r=>[r.id,r]));
  const finish=maxDate(recordedFinish,plan.estimatedFinish);
@@ -165,4 +167,39 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
    const projected=rowsById.get(row.id);
    return projected?{...row,projectedStart:projected.startDate,projectedFinish:projected.finishDate,critical:projected.critical}:row;
   })},{remainingStart,items,plan});
+}
+
+// Summarize the existing projections, never a new estimate or proof of
+// operational authorization. A missing assessment is not a positive result.
+function summarizeExecutionReadiness(value,current,hasDependents){
+ const workDeadlines={withDeadline:0,assessed:0,lateRecorded:0,lateProjected:0,unknown:0,withoutDeadline:0};
+ const rows=value.rows.map(row=>{
+  const due=validDate(row.dueDate)?row.dueDate:null;
+  const boundary=row.issues.length?null:row.completed?row.actualFinish:value.available?row.projectedFinish:null;
+  const deadlineSlipDays=due&&validDate(boundary)?Math.max(0,difference(boundary,due)):null;
+  if(due){
+   workDeadlines.withDeadline++;
+   if(deadlineSlipDays===null)workDeadlines.unknown++;
+   else{
+    workDeadlines.assessed++;
+    if(deadlineSlipDays>0)workDeadlines[row.completed?"lateRecorded":"lateProjected"]++;
+   }
+  }else workDeadlines.withoutDeadline++;
+  return {...row,deadlineSlipDays};
+ });
+ const capacity=value.resourceAssessment,impact=value.portfolioImpact;
+ const resources=value.kind==="recorded_only"?"NO_REMAINING":!capacity?"NOT_ASSESSED":
+  !capacity.available?"UNAVAILABLE":capacity.coverage;
+ const dependencies={direct:current.incoming.length,plannedReady:current.upstreamReady,
+  unresolved:current.missingParents.length,unavailableOrigins:current.unavailableOrigins.length};
+ const changes={pending:current.pendingPlanChanges.length,missingWork:current.unplannedChanges.length};
+ const downstream=!hasDependents?"NO_DEPENDENTS":!impact?"NOT_ASSESSED":!impact.available?"UNAVAILABLE":
+  impact.undatedTotal||impact.newDeadlineRisks||impact.executionReviewTotal||impact.rows.some(row=>row.deadlineSlipDays>0)?"REVIEW":"ASSESSED";
+ const calendar=!value.available?"UNAVAILABLE":value.deadlineSlipDays===null?"NO_DEADLINE":
+  value.deadlineSlipDays>0?"LATE":"WITHIN_DEADLINE";
+ const review=calendar!=="WITHIN_DEADLINE"||workDeadlines.lateRecorded>0||workDeadlines.lateProjected>0||
+  workDeadlines.unknown>0||dependencies.direct>0||changes.pending>0||changes.missingWork>0||
+  !["NO_REMAINING","NO_KNOWN_CONFLICTS"].includes(resources)||!["NO_DEPENDENTS","ASSESSED"].includes(downstream);
+ return {...value,rows,readiness:{kind:"CONDITIONAL_EXECUTION_REVIEW",calendar,workDeadlines,
+  resources,dependencies,changes,downstream,review,acceptanceConfirmed:false}};
 }

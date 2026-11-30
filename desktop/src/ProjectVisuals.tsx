@@ -610,7 +610,7 @@ export function ProjectDependencyDiagram({schedule,onOpenWork,focusWorkId=null}:
   </div>
   {!schedule.rows.length?<p className="minor">Работ пока нет. Добавьте их в таблице.</p>:
    query.trim()&&!matches.length?<p className="minor">Не найдено ни одной работы с таким названием.</p>:<>
-    <p className="minor">Слева — предшественники, справа — зависимые работы. Красными линиями выделены связи на критическом пути. Нажатие на узел открывает работу.</p>
+    <p className="minor">Слева показаны предшественники, справа зависимые работы. Красные линии обозначают связи на критическом пути. Нажмите на работу, чтобы открыть её.</p>
     <div ref={graphViewportRef} className="atlas-dependency-scroll" role="region" tabIndex={0} aria-label="Ориентированный граф работ с прокруткой">
      <div className="atlas-dependency-layout" style={{width:display.width,height:display.height}}>
       <svg className="atlas-dependency-lines" width={display.width} height={display.height} viewBox={'0 0 '+display.width+' '+display.height} aria-hidden="true">

@@ -1,6 +1,6 @@
 // Named, accessible in-page editors. Never expose internal IDs as editable text.
 import {validate as validateLinkedPlan,createProject,editProject,createStage,editStage,createItem,editItem,connect,createRisk,editRisk,createDecision,attach,setSourceBranch} from "./core.mjs";
-import {addTarget,recordFinding,planChange,updateChange,decideChange} from "./trace.mjs";
+import {addTarget,recordFinding,planChange,decideChange} from "./trace.mjs";
 import {projectSignals,validCauseKey} from "./response.mjs";
 import {projectImpact} from "./impact.mjs";
 import {parseRecheckAction,recheckCandidate} from "./revision-review.mjs";
@@ -145,7 +145,7 @@ export function editorSpec(project,action,snapshot=null){
   const r=id?(snapshot.resources||[]).find(x=>x.id===id):null;
   if(id&&!r)throw Error("Плановый ресурс не найден");
   return {title:r?"Изменить плановый ресурс: "+r.label:"Новый плановый ресурс",
-   hint:"Название — плановая подпись, не учётная запись сотрудника. Доступность и мощность задаются вручную; автоматического назначения работ нет.",
+   hint:"Укажите название планового ресурса. Это может быть сотрудник, бригада или оборудование. Доступность и мощность задаёте вы.",
    fields:[field("label","Название ресурса или роли","text",r?.label||""),
     field("capacityPct","Максимальная плановая мощность, %","number",String(r?.capacityPct??100)),
     field("availableFrom","Доступен с","date",r?.availableFrom||"",false),
@@ -405,7 +405,7 @@ export function editorSpec(project,action,snapshot=null){
   const targets=context?[option(context.targetId,project.targets.find(t=>t.id===context.targetId).title)]:targetOptions(project);
   const selected=context?.targetId||(action.startsWith("finding-target:")?action.slice("finding-target:".length):targets[0]?.value);
   const resultLink=context?.resultLink;
-  return {title:resultLink?"Факт по полученному Result":"Фактическое состояние — заявление",
+  return {title:resultLink?"Факт по полученному Result":"Фактическое состояние (по вашим сведениям)",
    hint:resultLink?"Работа «"+context.work.title+"», Result "+resultLink.resultId+
     ". Ссылка на сохранённое решение Atlas будет записана автоматически. Оцените содержание самостоятельно: факт остаётся заявлением, а не новой подписанной приёмкой T3.":
     context?"Наблюдение по работе «"+context.work.title+"». Связь с работой сохранится в истории. Это заявление, а не независимая приёмка.":

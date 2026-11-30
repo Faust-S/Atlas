@@ -3,18 +3,18 @@ import atlasPackage from "../package.json";
 import {invoke as nativeInvoke,isTauri} from "@tauri-apps/api/core";
 import {getCurrentWindow} from "@tauri-apps/api/window";
 import {listen} from "@tauri-apps/api/event";
-import {empty,deserialize,serialize,editItem,removeStage,removeItem,disconnect,
+import {empty,deserialize,editItem,removeStage,removeItem,disconnect,
  upsertCalendarDraft,removeCalendarDraft,resolveCalendarDraftMissingWorkRefs,
  createWorkCalendar,reviseWorkCalendar,removeProject as dropProject} from "../../src/core.mjs";
 import {removePortfolioLink} from "../../src/portfolio.mjs";
 import {editorSpec,applyEditor,editorSelectionFields,filterWorkPickerOptions,PROJECT_TYPE_LABELS} from "../../src/editor.mjs";
-import {compareProject,decideChange} from "../../src/trace.mjs";
+import {compareProject} from "../../src/trace.mjs";
 import {projectImpact,projectNextStep} from "../../src/impact.mjs";
 import {buildPortfolioCommand,filterPortfolioCommand} from "../../src/portfolio-command.mjs";
 import {buildPortfolioSearchIndex,filterPortfolioSearch,portfolioSearchReason,portfolioSearchWorkTarget} from "../../src/portfolio-search.mjs";
 import {realityOverview,workObservationIndex} from "../../src/reality-overview.mjs";
 import {responseState} from "../../src/response.mjs";
-import {scheduleProject,scheduleChangeSummary,scheduleDeadlineExplanations,criticalPathFocus,forecastDependencyRemoval,workDependencyOverview,filterWorkRowsByDependencies} from "../../src/planning.mjs";
+import {scheduleProject,scheduleDeadlineExplanations,criticalPathFocus,forecastDependencyRemoval,workDependencyOverview,filterWorkRowsByDependencies} from "../../src/planning.mjs";
 import {previewWorkScheduleEdit} from "../../src/work-schedule-preview.mjs";
 import {startWorkCorrection,continueWorkCorrection,beginCrossProjectWorkReturn,advanceCrossProjectWorkReturn} from "../../src/work-correction-flow.mjs";
 import {projectedFinishLabel} from "../../src/portfolio-schedule.mjs";
@@ -921,6 +921,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");
  };
  const issue=(e:unknown)=>{setError(deepFreezeError(e));setMessage("");};
+ const prepareCombinedExecution=(source:Atlas,projectId:string,ids:string[],details:{title:string;rationale:string})=>{
+  if(!ready||busyRef.current||!requireClosedForm())return false;
+  try{
+   if(latestSnapshot.current!==source||active!==projectId)throw Error("Проект изменился. Рассчитайте совместный вариант заново.");
+   const result=createCombinedExecutionAmendment(source,projectId,ids,details);
+   mutate(result.state,"Составная заявка подготовлена в черновике.");
+   openProjectTab(projectId,"changes",result.changeId);
+   setMessage("Составная заявка подготовлена в черновике. Сохраните и рассмотрите её отдельно.");
+   return true;
+  }catch(e){issue(e);return false}
+ };
  const showSavedReference=async(projectId:string,workId?:string)=>{
   if(busyRef.current||!ready||!requireClosedForm())return;
   const startedWith=latestSnapshot.current,expectedGeneration=generation;
@@ -2215,17 +2226,6 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setResourceComparisonId(null);setResourceResolutionFocus(request.focus);setResourceResolutionId(request.resourceId);
    setPortfolioJump("resources");
   }catch(e){issue(e)}
- };
- const prepareCombinedExecution=(source:Atlas,projectId:string,ids:string[],details:{title:string;rationale:string})=>{
-  if(!ready||busyRef.current||!requireClosedForm())return false;
-  try{
-   if(latestSnapshot.current!==source||active!==projectId)throw Error("Проект изменился. Рассчитайте совместный вариант заново.");
-   const result=createCombinedExecutionAmendment(source,projectId,ids,details);
-   mutate(result.state,"Составная заявка подготовлена в черновике.");
-   openProjectTab(projectId,"changes",result.changeId);
-   setMessage("Составная заявка подготовлена в черновике. Сохраните и рассмотрите её отдельно.");
-   return true;
-  }catch(e){issue(e);return false}
  };
  const openExecutionResource=(resourceId:string)=>{
   if(!requireClosedForm()||busyRef.current)return;

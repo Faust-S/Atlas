@@ -35,7 +35,9 @@ jobs:
         id: frontend_dependencies
         working-directory: desktop
         run: npm ci --no-audit --no-fund
-      - name: Atlas 0.9 with original T3 and project regression suite
+      - name: Audit complete source module graph and user-facing route inventory
+        run: node scripts/audit-atlas-source.mjs
+      - name: Atlas project regression suite
         run: npm test
       - name: Independently read Atlas IWXA 1.0 ZIP carrier with Python
         run: node tests/iwxa-python-carrier.mjs
@@ -47,16 +49,21 @@ jobs:
           node --check desktop/src/planning-worker-client.mjs
           node --check desktop/src/planning-worker-protocol.mjs
           node --check desktop/src/scenario-timeline.mjs
-      - name: Checkout current qualified original public T3 D6 and signed-source publisher
+      - name: Checkout published original T3 0.4.0 native contracts
         uses: actions/checkout@v4
         with:
           repository: Faust-S/knowledge
-          # D6's original blob is unchanged from 38ab0099. This revision
-          # additionally contains the qualified ORIGINAL Agent-to-Atlas
-          # native source publisher, never another Kernel or Exchange.
-          ref: cb3843d887df1180c2f08ed8bb00c726e9b767a2
+          # Published 2026-11-28 source, not a moving development branch.
+          ref: 55bce290ae6ae46504ce3952112d9ec80792b2a3
           path: t3-original
           persist-credentials: false
+      - name: Confirm exact stable T3 0.4.0 native source and publisher
+        shell: bash
+        run: |
+          test "$(git -C t3-original rev-parse HEAD)" = "55bce290ae6ae46504ce3952112d9ec80792b2a3"
+          test "$(git -C t3-original rev-parse HEAD:packages/t3-core/src/t3/native-result-continuation.mjs)" = "e8a72ec443c124beab3f0d39464e0956332e402b"
+          test "$(git -C t3-original rev-parse HEAD:packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs)" = "02fc0e0f0e7255d38e60dcb9aea6da331b36361d"
+          node -e 'if(require("./t3-original/packages/t3-core/package.json").version!=="0.4.0")process.exit(1)'
       - name: Qualify actual original T3 D6 with Atlas native recipient source
         env:
           ATLAS_T3_ORIGINAL_D6_MODULE: ${{ github.workspace }}/t3-original/packages/t3-core/src/t3/native-result-continuation.mjs
@@ -64,6 +71,7 @@ jobs:
       - name: Qualify original T3 native Agent source-publisher and exact Atlas port contract
         run: |
           node --check t3-original/packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs
+          node --test t3-original/packages/t3-core/tests/t3-d6-native-continuation.test.mjs
           node --test t3-original/packages/t3-core/tests/t3-d6-native-agent-source-publisher.test.mjs
           node --test tests/atlas09-original-t3-sender-contract.mjs
       - name: Checkout actual public Admin Center contract at audited revision
@@ -93,6 +101,10 @@ jobs:
       - name: Confirm single dist includes importable signed T3 Host
         if: ${{ !cancelled() && steps.production_build.outcome == 'success' }}
         run: node tests/verify-atlas09-host-dist.mjs
+
+      - name: Verify final dist assets, licenses and absence of source diagnostics
+        if: ${{ !cancelled() && steps.production_build.outcome == 'success' }}
+        run: node scripts/audit-atlas-dist.mjs
 
       - name: Archive exact qualified source
         if: success()

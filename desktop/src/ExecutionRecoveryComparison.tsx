@@ -68,6 +68,7 @@ export function ExecutionRecoveryComparison({snapshot,project,reference,options,
         <div><small>Остаточное превышение срока</small><strong>{delta(o.remainingSlip)}</strong></div>
        </div>
        <small>{"Обычный план с заявкой: "+(o.planFinish??"не определён")+". Это не прогноз исполнения."}</small>
+       {o.workDeadlines&&<small className={o.workDeadlines.newlyLate||o.workDeadlines.worsened||o.workDeadlines.newlyUnknown||o.workDeadlines.addedLate?"atlas-execution-issue":"minor"}>{"Работ позже срока по прогнозу: "+o.workDeadlines.before.lateProjected+" → "+o.workDeadlines.after.lateProjected+"; новых превышений: "+o.workDeadlines.newlyLate+"; новых работ позже срока: "+o.workDeadlines.addedLate+"; ухудшений: "+o.workDeadlines.worsened+"; потеря сопоставимой даты: "+o.workDeadlines.newlyUnknown+"."}</small>}
        {o.retainedManual>0&&<small>{"Сохранены ручные оценки изменённых работ: "+o.retainedManual+". Для пересмотра остатка уточните исходные оценки."}</small>}
        {o.newWorks>0&&<small>{"Включено новых работ по полной плановой оценке: "+o.newWorks+"."}</small>}
        {o.impact&&(o.impact.available?<small>{"Проекты с изменившимися календарными сроками: "+(result.beforeImpact?.available?result.beforeImpact.affectedTotal+" → ":"")+o.impact.affectedTotal+"; новые превышения: "+o.impact.newDeadlineRisks+"."}</small>:<small>{o.impact.reason}</small>)}
@@ -128,7 +129,7 @@ function ExecutionComparisonMatrix({reference,result}:{reference:any;result:any}
    {variants.map(v=><div className={"atlas-execution-matrix-row"+(v.id==="joint"?" joint":"")} key={v.id}>
     <div className="atlas-execution-matrix-name"><strong>{v.label}</strong><small>{v.title}</small></div>
     {v.valid?<div className="atlas-execution-matrix-outcome">
-     <div className="atlas-execution-finish"><strong>{v.finish}</strong><span className={v.slip>0?"atlas-execution-issue":"minor"}>{v.slip===null?"Срок не задан":v.slip>0?"Отставание "+v.slip+" дн.":"Без превышения срока"}</span></div>
+     <div className="atlas-execution-finish"><strong>{"Расчётный финиш "+v.label+": "+v.finish}</strong><span className={v.slip>0?"atlas-execution-issue":"minor"}>{v.slip===null?"Срок не задан":v.slip>0?"Отставание "+v.slip+" дн.":"Без превышения срока"}</span></div>
      {v.finish&&origin&&<div className="atlas-execution-finish-track" role="img" aria-label={"Расчётный финиш "+v.label+": "+v.finish}><span className="atlas-execution-finish-marker" style={{left:((days(v.finish)-days(origin))/span*100)+"%"}}/></div>}
      {withResources&&<small className={v.capacity?.conflictedWork>0?"atlas-execution-issue":"minor"}>{v.capacity?"Конфликтующих работ: "+v.capacity.conflictedWork+"; без ресурса: "+v.capacity.positiveUnlinked+(v.coverage==="INCOMPLETE"?"; сведения неполны":""):"Ресурсы не рассчитаны"}</small>}
     </div>:<span className="atlas-execution-issue">Вариант недоступен</span>}

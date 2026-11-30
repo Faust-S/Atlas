@@ -1928,3 +1928,42 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-execution-work{display:flex;flex-direction:column;gap:4px;padding:7px 0;border-top:1px solid #8795a944;min-width:0;overflow-wrap:anywhere}
 .atlas-execution-work .atlas-network-controls{margin:2px 0}.atlas-execution-issue{color:var(--muted,#b45309);font-weight:600}
 .atlas-execution-result{border-top:1px solid #8795a944;margin-top:8px;padding-top:6px;overflow-wrap:anywhere}
+
+/* Exact plan/fact/residual lanes reuse the existing scenario styles. */
+.atlas-execution-axis{display:flex;flex-direction:column;gap:4px;margin-top:9px;font-size:11px;min-width:0}
+.atlas-execution-tracks{display:grid;gap:3px;min-width:0}
+.atlas-execution-tracks .atlas-scenario-track{margin:0 5px}
+.atlas-execution-assessment{position:absolute;top:-2px;bottom:-2px;border-left:2px dotted #64748b;pointer-events:none;transform:translateX(-50%)}
+.atlas-execution-impact{min-width:0;margin:9px 0;padding:8px 0;border-top:1px solid #8795a944}
+.atlas-execution-impact h3{margin:3px 0 6px;font-size:13px}
+.atlas-execution-impact .atlas-network-controls{margin:5px 0}
+
+.atlas-execution-recovery{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px 0;border-top:1px solid #8795a944}
+.atlas-execution-recovery>.action-button,.atlas-execution-recovery>.text-link{align-self:flex-start}
+.atlas-execution-options{display:grid;gap:6px;min-width:0}
+.atlas-execution-options>.atlas-amendment-row{min-width:0;overflow-wrap:anywhere}
+
+.atlas-execution-capacity{min-width:0;border-top:1px solid #8795a944;padding:8px 0;margin:8px 0;display:grid;gap:6px}
+.atlas-execution-capacity .metric-grid{margin:2px 0}
+.atlas-execution-capacity .atlas-resource-heatmap{min-width:0;margin:0}
+.atlas-execution-capacity-comparison{display:grid;gap:3px;min-width:0;padding:6px 0;border-top:1px solid #8795a944}
+
+.atlas-execution-matrix{min-width:0;padding:7px 0;border-top:1px solid #8795a944}
+.atlas-execution-matrix h3{font-size:13px;margin:0 0 5px}
+.atlas-execution-matrix-axis{display:flex;justify-content:space-between;margin-left:104px;padding:0 4px;font-variant-numeric:tabular-nums}
+.atlas-execution-matrix-rows{display:grid;gap:3px}
+.atlas-execution-matrix-row{display:grid;grid-template-columns:94px minmax(0,1fr);gap:10px;padding:6px 4px;border-bottom:1px solid #8795a935}
+.atlas-execution-matrix-row.joint{border-left:2px solid #4285ef;padding-left:2px}
+.atlas-execution-matrix-name,.atlas-execution-matrix-outcome{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.atlas-execution-finish{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 10px;font-size:11px}
+.atlas-execution-finish-track{height:8px;position:relative;margin:0 4px;background:#8795a930;border-radius:4px}
+.atlas-execution-finish-marker{position:absolute;top:0;width:8px;height:8px;border-radius:50%;background:#4285ef;transform:translateX(-50%)}
+.atlas-execution-combined-draft{display:grid;gap:6px;min-width:0;padding:6px 0}
+.atlas-execution-combined-draft label{display:grid;gap:3px;min-width:0}
+.atlas-execution-combined-draft input,.atlas-execution-combined-draft textarea{width:100%;min-width:0;box-sizing:border-box}
+
+.atlas-execution-readiness{min-width:0;border-top:1px solid var(--line);padding:8px 0;margin:8px 0;display:grid;gap:4px}
+.atlas-execution-readiness h3{font-size:13px;margin:0 0 4px}
+.atlas-execution-readiness-row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:start;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.atlas-execution-readiness-row>div{display:grid;gap:3px;min-width:0}
+.atlas-execution-readiness-row .text-link{justify-self:start;text-align:left}

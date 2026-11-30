@@ -73,6 +73,18 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds,{i
    a.before.estimateDays!==a.after.estimateDays&&manual.get(a.itemId)?.days!=null).length;
   const newWorks=actions.filter(a=>a.kind==="new_work").length;
   const own=preview.rows.find(r=>r.id===projectId);
+  const workDeadlines={before:reference.readiness.workDeadlines,after:value.readiness.workDeadlines,
+   newlyLate:0,worsened:0,resolved:0,newlyUnknown:0,addedLate:0};
+  for(const row of value.rows){
+   if(row.completed)continue;
+   const prior=referenceRows.get(row.id);
+   if(!prior){if(row.deadlineSlipDays>0)workDeadlines.addedLate++;continue;}
+   const a=prior.deadlineSlipDays,b=row.deadlineSlipDays;
+   if(a!==null&&b===null)workDeadlines.newlyUnknown++;
+   if(a===0&&b>0)workDeadlines.newlyLate++;
+   if(a>0&&b>a)workDeadlines.worsened++;
+   if(a>0&&b===0)workDeadlines.resolved++;
+  }
   const oldCapacity=reference.resourceAssessment,newCapacity=value.resourceAssessment;
   let resourceExecution=null;
   if(options.includeResources){
@@ -88,7 +100,7 @@ export function compareExecutionRecovery(snapshot,projectId,options,changeIds,{i
   }
   return {...identity,valid:true,afterFinish:value.finish,advanceDays:delta(value.finish,reference.finish),
    remainingSlip:value.deadlineSlipDays,planFinish:own?.afterFinish??null,
-   retainedManual,newWorks,impact:after,resourceExecution,
+   retainedManual,newWorks,impact:after,resourceExecution,workDeadlines,
    resourcePlan:{conflictWorksBefore:preview.resourceScope.before.totals.conflictedWork,
     conflictWorksAfter:preview.resourceScope.after.totals.conflictedWork,
     worseResources:preview.resourceRows.filter(r=>r.worsened).length,

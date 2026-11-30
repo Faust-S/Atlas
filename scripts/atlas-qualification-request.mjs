@@ -4,7 +4,7 @@ export const workflow="atlas-unified-qualification";
 export const requestPath=".github/ci-requests/"+workflow+".json";
 export const profile="full-source-original-integration-installed-windows";
 export const pins=Object.freeze({
- originalT3:"cb3843d887df1180c2f08ed8bb00c726e9b767a2",
+ originalT3:"55bce290ae6ae46504ce3952112d9ec80792b2a3",
  publicCenter:"52229f4e9f0d41ff835bad3e9f1f722a84599ff8",
  centerAtlas:"e5cc6ff593aa12eec3da8e8940ad5af5819b66fd",
  setupCore:"0ef7544e2a6fd5fab5994f7f25abbb960063908c"

@@ -15,7 +15,7 @@ function originalSource(selection,requested,strictRevision){
     !Number.isSafeInteger(Number(work.revision))||
     (strictRevision&&String(work.revision)!==String(requested.revision)))
   fail("ATLAS_T3_INSTALLED_SOURCE_WORK_MISMATCH");
- if(!ref||!SOURCE_KEYS.slice(0,3).every(k=>ID.test(ref[k]))||
+ if(!ref||!SOURCE_KEYS.slice(0,3).every(k=>typeof ref[k]==="string"&&ID.test(ref[k]))||
     !Number.isSafeInteger(ref.revision)||ref.revision<1)
   fail("ATLAS_T3_INSTALLED_SOURCE_REF_INVALID");
  return Object.freeze({workspace_id:ref.workspace_id,
