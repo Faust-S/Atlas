@@ -1,0 +1,21 @@
+import {readFileSync,appendFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {assertQualificationRequest,requestPath,pins} from "./atlas-qualification-request.mjs";
+const git=(...args)=>execFileSync("git",args,{encoding:"utf8"}).trim();
+const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
+const request=JSON.parse(readFileSync(requestPath,"utf8"));
+const head=git("rev-parse","HEAD");
+if(process.env.GITHUB_EVENT_NAME!=="push"||head!==process.env.GITHUB_SHA)
+ throw Error("ATLAS_CI_WRONG_EVENT_OR_HEAD");
+const prepared=assertQualificationRequest(event,request,{
+ head,parents:git("show","-s","--format=%P",head).split(/\s+/),
+ changes:git("diff-tree","--no-commit-id","--name-status","-r",head)
+});
+const integration=readFileSync(".github/workflows/manual-check.yml","utf8");
+const native=readFileSync(".github/workflows/atlas-0-11-v6-windows.yml","utf8");
+for(const [value,source] of [[pins.originalT3,integration],[pins.publicCenter,integration],
+ [pins.centerAtlas,integration],[pins.setupCore,native]]){
+ if(!source.includes("ref: "+value+"\n"))throw Error("ATLAS_CI_PIN_MISMATCH");
+}
+appendFileSync(process.env.GITHUB_OUTPUT,"prepared_sha="+prepared+"\n");
+console.log("ATLAS_UNIFIED_SINGLE_REQUEST_PASS prepared="+prepared+" request="+head);

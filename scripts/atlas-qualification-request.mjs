@@ -1,0 +1,28 @@
+// Owner's one-shot public CI contract. Never consume commands or credentials
+// from a request; all workflow pins and the permitted profile are fixed here.
+export const workflow="atlas-unified-qualification";
+export const requestPath=".github/ci-requests/"+workflow+".json";
+export const profile="full-source-original-integration-installed-windows";
+export const pins=Object.freeze({
+ originalT3:"cb3843d887df1180c2f08ed8bb00c726e9b767a2",
+ publicCenter:"52229f4e9f0d41ff835bad3e9f1f722a84599ff8",
+ centerAtlas:"e5cc6ff593aa12eec3da8e8940ad5af5819b66fd",
+ setupCore:"0ef7544e2a6fd5fab5994f7f25abbb960063908c"
+});
+const sha=value=>typeof value==="string"&&/^[0-9a-f]{40}$/.test(value);
+export function assertQualificationRequest(event,request,{head,parents,changes}){
+ const exactKeys=(value,keys)=>value&&typeof value==="object"&&!Array.isArray(value)&&
+  JSON.stringify(Object.keys(value).sort())===JSON.stringify([...keys].sort());
+ if(!exactKeys(request,["workflow","prepared_sha","profile","pins","reason"])||
+    request.workflow!==workflow||request.profile!==profile||!sha(request.prepared_sha)||
+    typeof request.reason!=="string"||request.reason.trim().length<12||
+    !exactKeys(request.pins,Object.keys(pins))||
+    Object.keys(pins).some(k=>request.pins[k]!==pins[k]))throw Error("ATLAS_CI_REQUEST_INVALID");
+ const prepared=request.prepared_sha;
+ if(event.created!==false||event.deleted!==false||event.forced!==false||
+    event.ref!=="refs/heads/ci/once/"+workflow+"/"+prepared||
+    event.before!==prepared||event.after!==head||!sha(head)||head===prepared||
+    !Array.isArray(parents)||parents.length!==1||parents[0]!==prepared||
+    changes!=="A\t"+requestPath)throw Error("ATLAS_CI_REQUEST_NOT_SINGLE_APPEND");
+ return prepared;
+}

@@ -1,0 +1,43 @@
+name: Atlas unified development qualification (one exact request)
+
+on:
+  push:
+    branches:
+      - 'ci/once/atlas-unified-qualification/**'
+    paths:
+      - '.github/ci-requests/atlas-unified-qualification.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-unified-development
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      prepared_sha: ${{ steps.request.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact request parent, diff, profile and all pins
+        id: request
+        run: node scripts/verify-atlas-qualification-request.mjs
+  source_and_original_integration:
+    needs: gate
+    uses: ./.github/workflows/manual-check.yml
+    with:
+      prepared_sha: ${{ needs.gate.outputs.prepared_sha }}
+  installed_windows:
+    needs: [gate, source_and_original_integration]
+    uses: ./.github/workflows/atlas-0-11-v6-windows.yml
+    with:
+      prepared_sha: ${{ needs.gate.outputs.prepared_sha }}

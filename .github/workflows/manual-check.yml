@@ -3,20 +3,31 @@ name: Atlas tests and desktop build
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      prepared_sha:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
   group: atlas03-frontend-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.prepared_sha || github.sha }}
+          persist-credentials: false
+      - name: Confirm exact prepared source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "${{ inputs.prepared_sha || github.sha }}"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -29,9 +40,12 @@ jobs:
         run: node tests/iwxa-python-carrier.mjs
       - name: Validate source syntax
         run: |
-          node --check src/app.mjs
-          node --check src/project-host-port.mjs
-          node --check src/atlas-t3-native-recipient.mjs
+          for source in src/*.mjs; do node --check "$source"; done
+          node --check tests/atlas11-baseline.test.mjs
+          node --check desktop/src/planning.worker.mjs
+          node --check desktop/src/planning-worker-client.mjs
+          node --check desktop/src/planning-worker-protocol.mjs
+          node --check desktop/src/scenario-timeline.mjs
       - name: Checkout current qualified original public T3 D6 and signed-source publisher
         uses: actions/checkout@v4
         with:
@@ -72,3 +86,15 @@ jobs:
         run: npm run build
       - name: Confirm single dist includes importable signed T3 Host
         run: node tests/verify-atlas09-host-dist.mjs
+
+      - name: Archive exact qualified source
+        if: success()
+        run: git archive --format=zip --output=atlas-unified-source.zip HEAD
+      - name: Provide qualified source
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-unified-source-${{ inputs.prepared_sha || github.sha }}
+          path: atlas-unified-source.zip
+          if-no-files-found: error
+          retention-days: 3

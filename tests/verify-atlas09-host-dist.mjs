@@ -1,7 +1,7 @@
 // Run AFTER npm run build. The product must ship the ORIGINAL Atlas U05
 // standalone UI and the importable original T3/Agent Host in ONE dist.
 import assert from "node:assert/strict";
-import {readFileSync,statSync} from "node:fs";
+import {readFileSync,statSync,readdirSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {resolve,join,sep} from "node:path";
 
@@ -52,6 +52,14 @@ assert.ok(!delivered.includes("createTrustedAgentAtlasSourcePublisher")&&
  "ATLAS09_NATIVE_ORIGINAL_SIGNER_MUST_NOT_LOAD_IN_BROWSER");
 assert.ok(code.includes("mountAtlasSurface"),
  "ATLAS09_ORIGINAL_ATLAS_SURFACE_NOT_SHIPPED");
+// The same dist must contain the actually referenced local calculation worker.
+const workerFiles=readdirSync(join(root,"assets")).filter(name=>/^planning\.worker-[\w-]+\.js$/.test(name));
+assert.equal(workerFiles.length,1,"ATLAS_PLANNING_WORKER_NOT_SHIPPED");
+const workerFile=workerFiles[0],workerCode=readFileSync(join(root,"assets",workerFile),"utf8");
+assert.ok(delivered.includes(workerFile)&&workerCode.includes("ATLAS_PLANNING_RESULT"),
+ "ATLAS_PLANNING_WORKER_NOT_REACHABLE");
+assert.ok(!workerCode.includes("node:crypto")&&!workerCode.includes("atlas_save"),
+ "ATLAS_PLANNING_WORKER_MUST_REMAIN_READ_ONLY");
 const html=readFileSync(join(root,"index.html"),"utf8");
 assert.ok(html.includes("<title>IWXA Atlas</title>")&&
  html.includes("<h1 style="),
@@ -62,6 +70,7 @@ assert.ok(!html.includes(entry.file),
 const tauri=JSON.parse(readFileSync(
  fileURLToPath(new URL("../desktop/src-tauri/tauri.conf.json",import.meta.url)),"utf8"));
 assert.equal(tauri.build.frontendDist,"../dist");
+assert.match(tauri.app.security.csp,/worker-src 'self';/);
 const pkg=JSON.parse(readFileSync(
  fileURLToPath(new URL("../desktop/package.json",import.meta.url)),"utf8"));
 assert.equal(tauri.version,pkg.version,

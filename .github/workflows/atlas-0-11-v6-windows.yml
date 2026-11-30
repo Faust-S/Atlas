@@ -3,6 +3,11 @@ name: IWXA Atlas 0.12.1-dev.1 Windows development qualification
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      prepared_sha:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -15,10 +20,17 @@ concurrency:
 jobs:
   installed-native-ui:
     runs-on: windows-latest
-    timeout-minutes: 138
+    timeout-minutes: 148
     steps:
       - name: Checkout exact Atlas 0.12 source revision
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.prepared_sha || github.sha }}
+          persist-credentials: false
+      - name: Confirm exact prepared source
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ inputs.prepared_sha || github.sha }}') { throw 'ATLAS_PREPARED_SHA_MISMATCH' }
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -72,7 +84,7 @@ jobs:
       - name: Preserve built candidate for diagnosis (not accepted)
         uses: actions/upload-artifact@v4
         with:
-          name: Atlas-0.12-unqualified-candidate-${{ github.sha }}
+          name: Atlas-0.12-unqualified-candidate-${{ inputs.prepared_sha || github.sha }}
           path: |
             artifacts/IWXA-Atlas-0.12.1-dev.1-Setup.exe
             artifacts/IWXA-Atlas-0.12.1-dev.1-Setup.exe.sha256
@@ -281,6 +293,22 @@ jobs:
           python desktop/tests/installed-atlas12-resource-conflict-resolution.py
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_CONFLICT_RESOLUTION_FAIL' }
 
+      - name: Qualify exact large-portfolio dependency navigation
+        id: network_qualification
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'atlas-unified-network.iwxa'
+          node tests/fixtures/atlas-unified-network.mjs $archive
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive)) { throw 'ATLAS_NETWORK_FIXTURE_FAILED' }
+          $env:ATLAS_UNIFIED_NETWORK_IWXA = $archive
+          python -m py_compile desktop/tests/installed-atlas-unified-network.py
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_NETWORK_SYNTAX_FAILED' }
+          python desktop/tests/installed-atlas-unified-network.py
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_UNIFIED_NATIVE_NETWORK_FAIL' }
+
       - name: Require all independent native qualifications
         shell: pwsh
         env:
@@ -292,9 +320,10 @@ jobs:
           LEVELING_OUTCOME: ${{ steps.leveling_qualification.outcome }}
           WORK_LEVELING_OUTCOME: ${{ steps.work_leveling_qualification.outcome }}
           CONFLICT_RESOLUTION_OUTCOME: ${{ steps.conflict_resolution_qualification.outcome }}
+          NETWORK_OUTCOME: ${{ steps.network_qualification.outcome }}
         run: |
-          if ($env:RESOURCE_OUTCOME -ne 'success' -or $env:COMPOUND_OUTCOME -ne 'success' -or $env:REVIEW_OUTCOME -ne 'success' -or $env:RECOVERY_OUTCOME -ne 'success' -or $env:COORDINATED_OUTCOME -ne 'success' -or $env:LEVELING_OUTCOME -ne 'success' -or $env:WORK_LEVELING_OUTCOME -ne 'success' -or $env:CONFLICT_RESOLUTION_OUTCOME -ne 'success') {
-            throw "ATLAS12_NATIVE_HOLD resource=$env:RESOURCE_OUTCOME compound=$env:COMPOUND_OUTCOME review=$env:REVIEW_OUTCOME recovery=$env:RECOVERY_OUTCOME coordinated=$env:COORDINATED_OUTCOME leveling=$env:LEVELING_OUTCOME work_leveling=$env:WORK_LEVELING_OUTCOME conflict_resolution=$env:CONFLICT_RESOLUTION_OUTCOME"
+          if ($env:RESOURCE_OUTCOME -ne 'success' -or $env:COMPOUND_OUTCOME -ne 'success' -or $env:REVIEW_OUTCOME -ne 'success' -or $env:RECOVERY_OUTCOME -ne 'success' -or $env:COORDINATED_OUTCOME -ne 'success' -or $env:LEVELING_OUTCOME -ne 'success' -or $env:WORK_LEVELING_OUTCOME -ne 'success' -or $env:CONFLICT_RESOLUTION_OUTCOME -ne 'success' -or $env:NETWORK_OUTCOME -ne 'success') {
+            throw "ATLAS12_NATIVE_HOLD resource=$env:RESOURCE_OUTCOME compound=$env:COMPOUND_OUTCOME review=$env:REVIEW_OUTCOME recovery=$env:RECOVERY_OUTCOME coordinated=$env:COORDINATED_OUTCOME leveling=$env:LEVELING_OUTCOME work_leveling=$env:WORK_LEVELING_OUTCOME conflict_resolution=$env:CONFLICT_RESOLUTION_OUTCOME network=$env:NETWORK_OUTCOME"
           }
           Write-Host 'ATLAS12_NATIVE_RESOURCE_AND_COMPOUND_PASS'
           Write-Host 'ATLAS_NATIVE_PLAN_REVIEW_PASS'
@@ -303,6 +332,7 @@ jobs:
           Write-Host 'ATLAS12_NATIVE_LEVELING_PASS'
           Write-Host 'ATLAS12_NATIVE_WORK_LEVELING_PASS'
           Write-Host 'ATLAS12_NATIVE_CONFLICT_RESOLUTION_PASS'
+          Write-Host 'ATLAS_UNIFIED_NATIVE_NETWORK_PASS'
 
       - name: Preserve accepted development installer and SHA-256
         if: success()
