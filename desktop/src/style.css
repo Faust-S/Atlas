@@ -1869,3 +1869,11 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 
 .atlas-conflict-running{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-size:11px}
 .atlas-conflict-running p{flex:1 1 200px;margin:0}
+
+.atlas-network-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:8px 0}
+.atlas-network-controls label{display:flex;flex-direction:column;gap:3px;font-size:11px;flex:1 1 160px;min-width:0;max-width:260px}
+.atlas-network-controls input,.atlas-network-controls select{width:100%;min-height:30px;min-width:0;font:inherit}
+.atlas-network-neighbors{margin-top:9px;min-width:0}
+.atlas-network-neighbors h3{font-size:12px;margin:0;overflow-wrap:anywhere}
+.atlas-portfolio-dependency-map .atlas-dependency-node{gap:3px;padding:7px 10px;overflow:hidden}
+.atlas-portfolio-dependency-map .atlas-dependency-node small{font-size:10px}

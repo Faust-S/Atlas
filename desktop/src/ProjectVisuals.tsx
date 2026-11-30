@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {dependencyDiagram,ganttViewport,ganttFocusOffset} from './visual-layout.mjs';
-import {portfolioNetwork} from '../../src/portfolio.mjs';
+import {portfolioNetwork,portfolioNetworkContext} from '../../src/portfolio.mjs';
 import {projectSourcePlanSearch,projectSourcePlanWorkContext,projectSourceFolderSearch} from '../../src/project-organization.mjs';
 import {previewOperationCalendars} from '../../src/working-week-scenario.mjs';
 
@@ -624,18 +624,54 @@ export function PortfolioNetworkMap({snapshot,onOpenProject}:{
 }){
  const network=useMemo(()=>portfolioNetwork(snapshot),[snapshot]);
  const markerId=React.useId().replace(/:/g,'');
+ const [focusId,setFocusId]=useState<string|null>(null),[radius,setRadius]=useState(2);
+ const [query,setQuery]=useState(""),[page,setPage]=useState(0),[linksPage,setLinksPage]=useState(0);
  const labels:Record<string,string>={planned:'Запланирован',active:'В работе',
   paused:'Приостановлен',completed:'Завершён (заявлено)',cancelled:'Отменён'};
+ const focus=focusId&&network.nodes.some(n=>n.id===focusId)?focusId:null;
+ const view=useMemo(()=>portfolioNetworkContext(network,{focusId:focus,radius,limit:48}),[network,focus,radius]);
+ const matching=useMemo(()=>{
+  const q=query.trim().toLocaleLowerCase("ru-RU");
+  return network.nodes.filter(n=>!q||n.name.toLocaleLowerCase("ru-RU").includes(q)||n.id.toLowerCase().includes(q));
+ },[network,query]);
+ const currentPage=Math.min(page,Math.max(0,Math.ceil(matching.length/40)-1));
+ const candidatePage=matching.slice(currentPage*40,(currentPage+1)*40);
+ const current=network.nodes.find(n=>n.id===view.focusId);
+ const focusOn=(id:string|null)=>{setFocusId(id);setLinksPage(0)};
+ const linkPage=Math.min(linksPage,Math.max(0,Math.ceil(view.focusLinks.length/8)-1));
  if(!network.links.length)return <p className="minor">Межпроектные зависимости ещё не заданы.
   Свяжите проекты, чтобы видеть, чей результат необходим следующему продукту.</p>;
- if(network.nodes.length>100)return <p className="minor">В портфеле больше 100 проектов.
-  Полная таблица связей находится ниже; интерактивная карта ограничена 100 узлами.</p>;
- const byId=new Map<string,any>(network.nodes.map((node:any)=>[node.id,node]));
- const width=Math.max(340,...network.nodes.map((node:any)=>node.x+230));
- const height=Math.max(150,...network.nodes.map((node:any)=>node.y+104));
+ const byId=new Map<string,any>(view.nodes.map(node=>[node.id,node]));
+ const width=Math.max(340,...view.nodes.map(node=>node.x+230));
+ const height=Math.max(150,...view.nodes.map(node=>node.y+104));
  return <div className="atlas-portfolio-dependency-map" aria-label="Карта зависимостей проектов">
   <p className="minor">Стрелка показывает плановую зависимость, а не подтверждённую передачу результата.
    Нажмите на продукт, чтобы открыть его требования, работы и источники.</p>
+  <div className="atlas-network-controls">
+   <label>Найти проект<input type="search" aria-label="Найти проект на карте связей" value={query}
+    onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
+   <label>Центр карты<select aria-label="Центр карты связей" value={view.focusId??""}
+    onChange={e=>focusOn(e.target.value||null)}>
+    {network.nodes.length<=48&&<option value="">Все проекты</option>}
+    {current&&!candidatePage.some(n=>n.id===current.id)&&<option value={current.id}>{current.name} (текущий)</option>}
+    {candidatePage.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}
+   </select></label>
+   {matching.length>40&&<div className="button-row">
+    <button type="button" className="action-button" disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>Предыдущие проекты</button>
+    <small>{currentPage*40+1}–{Math.min((currentPage+1)*40,matching.length)} из {matching.length}</small>
+    <button type="button" className="action-button" disabled={(currentPage+1)*40>=matching.length} onClick={()=>setPage(currentPage+1)}>Следующие проекты</button>
+   </div>}
+   {view.focusId&&<label>Глубина связей<select aria-label="Глубина карты связей" value={radius}
+    onChange={e=>{setRadius(Number(e.target.value));setLinksPage(0)}}>
+    <option value={1}>Прямые</option><option value={2}>До двух связей</option><option value={3}>До трёх связей</option>
+   </select></label>}
+  </div>
+  {!matching.length&&<p className="minor">По запросу нет проектов. Текущий центр карты сохранён.</p>}
+  <p role="status" className="minor">{"На карте: "+view.nodes.length+" из "+view.totalProjects+
+   " проектов, связей: "+view.links.length+" из "+view.totalLinks+"."}
+   {view.boundaryLinks>0&&" Связей за границей карты: "+view.boundaryLinks+"."}
+   {view.omittedInContext>0&&" Ещё в выбранной глубине: "+view.omittedInContext+" проектов. Уточните центр карты."}
+   {view.outsideContext>0&&" Вне выбранного контекста: "+view.outsideContext+" проектов."}</p>
   <div className="atlas-dependency-scroll" role="region" tabIndex={0}
    aria-label="Карта зависимостей продуктов с прокруткой">
    <div className="atlas-dependency-layout" style={{width,height}}>
@@ -645,7 +681,7 @@ export function PortfolioNetworkMap({snapshot,onOpenProject}:{
       markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#7394bb"/>
      </marker></defs>
-     {network.links.map((link:any)=>{
+     {view.links.map(link=>{
       const from=byId.get(link.from),to=byId.get(link.to);
       const x1=from.x+204,y1=from.y+39,x2=to.x,y2=to.y+39,middle=(x1+x2)/2;
       return <path key={link.id} className="atlas-dependency-edge"
@@ -653,16 +689,37 @@ export function PortfolioNetworkMap({snapshot,onOpenProject}:{
        markerEnd={'url(#'+markerId+')'}/>;
      })}
     </svg>
-    {network.nodes.map((node:any)=><button key={node.id} type="button"
-     className={'atlas-dependency-node'+(node.status==='completed'?' done':'')}
+    {view.nodes.map(node=><button key={node.id} type="button"
+     className={'atlas-dependency-node'+(node.status==='completed'?' done':'')+(node.focused?' focused':'')}
      style={{left:node.x,top:node.y,width:204,height:78}}
-     title={node.name} aria-label={'Открыть проект: '+node.name}
+     title={node.name+(node.incoming||node.outgoing?'; вне карты: входящих '+node.incoming+', исходящих '+node.outgoing:'')}
+     aria-label={'Открыть проект: '+node.name}
      onClick={()=>onOpenProject(node.id)}>
      <strong>{trim(node.name,30)}</strong>
      <small>{labels[node.status]||node.status} · требований: {node.targets}</small>
+     {(node.incoming>0||node.outgoing>0)&&<small>{"Вне карты: "+node.incoming+" вход. / "+node.outgoing+" исх."}</small>}
     </button>)}
    </div>
   </div>
+  {current&&<div className="atlas-network-neighbors">
+   <div className="section-heading"><div><h3>{current.name}</h3><p>{"Прямых связей: "+view.focusLinks.length+". Все доступны независимо от размера карты."}</p></div>
+    <button className="action-button" type="button" onClick={()=>onOpenProject(current.id)}>Открыть центральный проект</button></div>
+   {view.focusLinks.length===0&&<p className="minor">У проекта нет прямых межпроектных связей.</p>}
+   {view.focusLinks.slice(linkPage*8,(linkPage+1)*8).map(link=><div className="atlas-amendment-row" key={link.id}>
+    <strong>{(link.direction==="incoming"?"Предшественник: ":"Зависимый проект: ")+link.name}</strong>
+    {link.note&&<small>{link.note}</small>}
+    {!link.visible&&<small>За границей текущей карты</small>}
+    <div className="button-row">
+     <button className="action-button" type="button" aria-label={"Центрировать карту на проекте "+link.name} onClick={()=>focusOn(link.projectId)}>В центр карты</button>
+     <button className="action-button" type="button" aria-label={"Открыть связанный проект "+link.name} onClick={()=>onOpenProject(link.projectId)}>Открыть проект</button>
+    </div>
+   </div>)}
+   {view.focusLinks.length>8&&<div className="button-row">
+    <button className="action-button" type="button" disabled={!linkPage} onClick={()=>setLinksPage(linkPage-1)}>Предыдущие связи</button>
+    <small>{linkPage*8+1}–{Math.min((linkPage+1)*8,view.focusLinks.length)} из {view.focusLinks.length}</small>
+    <button className="action-button" type="button" disabled={(linkPage+1)*8>=view.focusLinks.length} onClick={()=>setLinksPage(linkPage+1)}>Следующие связи</button>
+   </div>}
+  </div>}
   <p className="minor">Зависимых проектов: {network.affected}.
    {" "}Ожидают результата предшественника: {network.pending}.
    {" "}Заявленное завершение предшественника требует проверки: {network.needsReview}.</p>

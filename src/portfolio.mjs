@@ -63,10 +63,11 @@ export function portfolioNetwork(snapshot) {
   for (const link of snapshot.portfolioLinks || []) incoming.get(link.to).push(link.from);
   const levels = new Map();
   for (const id of order) levels.set(id, Math.max(0, ...incoming.get(id).map(parent => levels.get(parent) + 1)));
+  // A counter per level avoids scanning each previously assigned lane.
   const lanes = new Map();
-  for (const id of order) {const level = levels.get(id);if (!lanes.has(level)) lanes.set(level, []);lanes.get(level).push(id)}
   const nodes = order.map(id => {
-    const project = projects.get(id), level = levels.get(id), row = lanes.get(level).indexOf(id);
+    const project = projects.get(id), level = levels.get(id), row = lanes.get(level)??0;
+    lanes.set(level,row+1);
     return {id, name:project.name, status:project.status, targets:(project.targets || []).filter(t => t.intent === 'committed').length,
       x:22 + level * 254, y:22 + row * 102};
   });
@@ -76,6 +77,62 @@ export function portfolioNetwork(snapshot) {
   const pending = links.filter(link => link.upstreamStatus !== 'completed').length;
   const needsReview = links.filter(link => link.upstreamStatus === 'completed').length;
   return {nodes,links,affected:affected.size,pending,needsReview};
+}
+
+/**
+ * Bounded presentation of the original portfolio DAG. Traversal never
+ * creates transitive edges. All omitted direct links remain explicit.
+ * @param {ReturnType<typeof portfolioNetwork>} network
+ * @param {{focusId?:string|null,radius?:number,limit?:number}} [options]
+ */
+export function portfolioNetworkContext(network,{focusId=null,radius=2,limit=48}={}){
+ if(!Number.isSafeInteger(radius)||radius<1||radius>3||
+    !Number.isSafeInteger(limit)||limit<1||limit>100)throw Error("Invalid network viewport");
+ const byId=new Map(network.nodes.map(n=>[n.id,n]));
+ if(focusId!==null&&!byId.has(focusId))throw Error("Unknown focus project");
+ const focus=focusId??(network.nodes.length>limit?network.links[0]?.from??network.nodes[0]?.id??null:null);
+ const neighbors=new Map(network.nodes.map(n=>[n.id,[]]));
+ for(const link of network.links){
+  neighbors.get(link.from).push(link.to);
+  neighbors.get(link.to).push(link.from);
+ }
+ let reachable;
+ if(focus){
+  const distance=new Map([[focus,0]]),queue=[focus];
+  for(let i=0;i<queue.length;i++){
+   const id=queue[i],depth=distance.get(id);
+   if(depth>=radius)continue;
+   for(const next of neighbors.get(id)){
+    if(!distance.has(next)){distance.set(next,depth+1);queue.push(next)}
+   }
+  }
+  reachable=queue;
+ }else reachable=network.nodes.map(n=>n.id);
+ const visible=new Set(reachable.slice(0,limit));
+ const selected=network.nodes.filter(n=>visible.has(n.id));
+ // Preserve the original topological order while eliminating empty columns
+ // and rows from the viewport; the actual link directions remain unchanged.
+ const columns=new Map([...new Set(selected.map(n=>n.x))].sort((a,b)=>a-b).map((x,i)=>[x,i]));
+ const rows=new Map(),boundary=new Map(selected.map(n=>[n.id,{incoming:0,outgoing:0}]));
+ const links=[];let boundaryLinks=0;
+ for(const link of network.links){
+  const from=visible.has(link.from),to=visible.has(link.to);
+  if(from&&to)links.push(link);
+  else if(from||to){boundaryLinks++;if(from)boundary.get(link.from).outgoing++;else boundary.get(link.to).incoming++}
+ }
+ const nodes=selected.map(n=>{
+  const column=columns.get(n.x),row=rows.get(column)??0;rows.set(column,row+1);
+  return {...n,x:22+column*254,y:22+row*102,...boundary.get(n.id),focused:n.id===focus};
+ });
+ const focusLinks=focus?network.links.filter(l=>l.from===focus||l.to===focus).map(l=>({
+  id:l.id,projectId:l.from===focus?l.to:l.from,
+  name:l.from===focus?l.toName:l.fromName,direction:l.from===focus?"outgoing":"incoming",note:l.note??"",
+  visible:visible.has(l.from===focus?l.to:l.from)
+ })):[];
+ return {focusId:focus,radius,limit,nodes,links,focusLinks,boundaryLinks,
+  totalProjects:network.nodes.length,totalLinks:network.links.length,
+  reachable:reachable.length,omittedInContext:reachable.length-nodes.length,
+  outsideContext:network.nodes.length-reachable.length};
 }
 
 export function renderPortfolioNetwork(snapshot, escape = htmlEscape) {

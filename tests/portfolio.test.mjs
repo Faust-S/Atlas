@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {empty,createProject,validate,serialize,deserialize} from "../src/core.mjs";
 import {editorSpec,applyEditor} from "../src/editor.mjs";
-import {addPortfolioLink,removePortfolioLink,portfolioNetwork,renderPortfolioNetwork,renderProjectRelations} from "../src/portfolio.mjs";
+import {addPortfolioLink,removePortfolioLink,portfolioNetwork,portfolioNetworkContext,renderPortfolioNetwork,renderProjectRelations} from "../src/portfolio.mjs";
 
 const values = record => ({get: key => record[key] ?? ""});
 const fixture = () => {
@@ -59,4 +59,33 @@ test("old portfolios remain valid while invalid imported links are rejected",()=
  assert.match(html,/&lt;script&gt;/);
  assert.doesNotMatch(html,/<script>/);
  assert.doesNotMatch(html,/Релиз подтверждён/);
+});
+
+
+test("Large portfolio map presents an exact bounded neighborhood, with every omitted direct link counted",()=>{
+ const projects=Array.from({length:120},(_,i)=>({id:"p"+i,name:"Project "+i,status:"active"}));
+ const portfolioLinks=Array.from({length:119},(_,i)=>({id:"e"+i,kind:"blocks",from:"p0",to:"p"+(i+1)}));
+ const snapshot={projects,portfolioLinks},raw=JSON.stringify(snapshot);
+ const network=portfolioNetwork(snapshot),view=portfolioNetworkContext(network,{focusId:"p0"});
+ assert.equal(view.totalProjects,120);assert.equal(view.nodes.length,48);
+ assert.equal(view.links.length,47);assert.equal(view.boundaryLinks,72);
+ assert.equal(view.omittedInContext,72);assert.equal(view.focusLinks.length,119);
+ assert.equal(view.focusLinks.filter(l=>!l.visible).length,72);
+ const centre=view.nodes.find(n=>n.focused);assert.equal(centre.id,"p0");assert.equal(centre.outgoing,72);
+ assert.ok(view.links.every(l=>portfolioLinks.some(e=>e.id===l.id)));
+ assert.equal(JSON.stringify(snapshot),raw);
+ const hidden=portfolioNetworkContext(network,{focusId:"p119",radius:1});
+ assert.deepEqual(new Set(hidden.nodes.map(n=>n.id)),new Set(["p0","p119"]));
+ assert.equal(hidden.boundaryLinks,118);assert.equal(hidden.outsideContext,118);
+ assert.equal(hidden.focusLinks[0].projectId,"p0");
+ assert.throws(()=>portfolioNetworkContext(network,{focusId:"missing"}),/Unknown focus/);
+});
+test("Deep chain retains original edges and compact topological columns, not transitive shortcuts",()=>{
+ const projects=Array.from({length:120},(_,i)=>({id:"p"+i,name:"Project "+i,status:"active"}));
+ const portfolioLinks=Array.from({length:119},(_,i)=>({id:"e"+i,kind:"blocks",from:"p"+i,to:"p"+(i+1)}));
+ const view=portfolioNetworkContext(portfolioNetwork({projects,portfolioLinks}),{focusId:"p60",radius:2});
+ assert.deepEqual(view.nodes.map(n=>n.id),["p58","p59","p60","p61","p62"]);
+ assert.deepEqual(view.nodes.map(n=>n.x),[22,276,530,784,1038]);
+ assert.equal(view.links.length,4);assert.equal(view.boundaryLinks,2);
+ assert.equal(view.focusLinks.length,2);assert.equal(view.omittedInContext,0);
 });
