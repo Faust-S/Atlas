@@ -39,7 +39,7 @@ def check_archive():
 physical_button_point=native.physical_button_point
 
 
-def find_resource_control(name,role=None,contains=False,require_hit=False):
+def find_resource_control(name,role=None,contains=False,require_hit=False,scope=None):
     """Locate a real accessible control in the actual compact client area.
     No fixed sidebar width: at 820px the collapsed rail is much narrower.
     Keep physical clicks and search both directions using the real viewport.
@@ -48,6 +48,17 @@ def find_resource_control(name,role=None,contains=False,require_hit=False):
         shown=''.join(str(e.window_text() or '').split())
         wanted=''.join(name.split())
         return wanted in shown if contains else shown==wanted
+    def controls():
+        # A scoped action belongs to one named proposal, not just the first
+        # identically named button in the currently visible part of the list.
+        root=d.window()
+        if scope is not None:
+            groups=[g for g in root.descendants(control_type='Group')
+                    if str(g.window_text() or '')==scope]
+            if len(groups)>1:raise AssertionError('Ambiguous native action group: '+scope)
+            if not groups:return []
+            root=groups[0]
+        return root.descendants(control_type=role) if role else root.descendants()
     def bounds():
         left,top=win32gui.ClientToScreen(d.handle,(0,0))
         _,_,width,height=win32gui.GetClientRect(d.handle)
@@ -55,8 +66,8 @@ def find_resource_control(name,role=None,contains=False,require_hit=False):
     def find():
         left,top,right,bottom=bounds()
         try:
-            controls=d.window().descendants(control_type=role) if role else d.window().descendants()
-            for e in controls:
+            candidates=controls()
+            for e in candidates:
                 if not match(e) or not e.is_visible() or not e.is_enabled():continue
                 r=e.rectangle()
                 if (r.left>=left+4 and r.right<=right-4 and
@@ -73,8 +84,8 @@ def find_resource_control(name,role=None,contains=False,require_hit=False):
     # A uniquely named element can request visibility. Physical input still
     # requires a live, uncovered hit; no InvokePattern is used.
     try:
-        controls=d.window().descendants(control_type=role) if role else d.window().descendants()
-        named=[e for e in controls if match(e) and e.is_enabled()]
+        candidates=controls()
+        named=[e for e in candidates if match(e) and e.is_enabled()]
         if len(named)==1:
             target=named[0]
             try:
@@ -113,19 +124,19 @@ def find_resource_control(name,role=None,contains=False,require_hit=False):
             mouse.scroll(coords=point,wheel_dist=-1)
             time.sleep(.16)
     try:
-        named=[e for e in d.window().descendants() if match(e)]
+        named=[e for e in controls() if match(e)]
         print('ATLAS12_CONTROL_GEOMETRY',repr(name),bounds(),[(e.element_info.control_type,str(e.rectangle()),e.is_enabled(),e.is_visible()) for e in named[:12]],flush=True)
     except (KeyError,COMError):pass
     v.capture('atlas12-resource-control-not-visible')
     raise AssertionError('Resource control not physically reachable: '+name)
 
-def click_scrollable_button(name):
+def click_scrollable_button(name,scope=None):
     # A WebView2 UIA rectangle may still describe the previous scroll frame.
     # Wait for the physical geometry to settle and verify the target by
     # native UIA hit-testing immediately before the actual mouse click.
     previous=None
     for _ in range(8):
-        control=find_resource_control(name,'Button',require_hit=True)
+        control=find_resource_control(name,'Button',require_hit=True,scope=scope)
         r=control.rectangle()
         current=(r.left,r.top,r.right,r.bottom)
         if previous==current:

@@ -3845,7 +3845,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         Связано работ: {project.items.filter((w:any)=>w.changeId===c.id).length}</span>}
        {!!c.planAmendments?.length&&!c.planAppliedAt&&<Action onClick={()=>setForecastId(forecastId===c.id?null:c.id)}>Сценарий до / после</Action>}
       </div>
-      {!!c.planAmendments?.length&&<div className="minor">Корректировок: {c.planAmendments.length} · {c.planAppliedAt?"Применено "+c.planAppliedAt:"Пока не применено"}</div>}
+      {!!c.planAmendments?.length&&<div className="minor">{"Корректировок: "+c.planAmendments.length+" · "+(c.planAppliedAt?"Применено "+c.planAppliedAt:"Пока не применено")}</div>}
       {forecastId===c.id&&!!c.planAmendments?.length&&!c.planAppliedAt&&<AmendmentForecast state={data} projectId={project.id} changeId={c.id} onApply={()=>applyAmendment(c.id)}
        canApply={["approved","in_progress"].includes(c.status)} onError={issue} onOpenEditor={openEditor}/>}
       {!!c.planAmendments?.length&&<div className="table-scroll"><table>
