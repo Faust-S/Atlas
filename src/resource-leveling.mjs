@@ -21,9 +21,11 @@ const metrics=g=>Object.fromEntries(keys.map(k=>[k,g[k]]));
 const cmp=(a,b)=>{for(let i=0;i<a.length;i++){if(a[i]!==b[i])return a[i]-b[i]}return 0};
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
-function resourceContext(snapshot,resourceId){
- const scheduleMemo=createScheduleProjectionMemo();
- const schedule=portfolioSchedule(snapshot,{scheduleMemo}),resources=portfolioResources(snapshot,{schedule,scheduleMemo});
+function resourceContext(snapshot,resourceId,projection=null){
+ const base=projection?.snapshot===snapshot?projection:null;
+ const scheduleMemo=base?.memo??createScheduleProjectionMemo();
+ const schedule=base?.schedule??portfolioSchedule(snapshot,{scheduleMemo});
+ const resources=base?.resources??portfolioResources(snapshot,{schedule,scheduleMemo});
  const group=resources.byId.get(resourceId);
  if(!group)throw Error("Плановый ресурс не найден");
  const projects=new Map(snapshot.projects.map(p=>[p.id,p]));
@@ -45,9 +47,9 @@ function resourceContext(snapshot,resourceId){
  return {schedule,resources,group,projects,candidates,deadlines,scheduleMemo};
 }
 /** Resource choice and explicit list of movable projects. No mutation. */
-export function inspectResourceLeveling(snapshot,resourceId){
+export function inspectResourceLeveling(snapshot,resourceId,projection=/** @type {any} */(null)){
  validate(snapshot);
- const c=resourceContext(snapshot,resourceId);
+ const c=resourceContext(snapshot,resourceId,projection);
  return {resourceId,resourceLabel:c.group.label,before:metrics(c.group),undatedWork:c.group.undatedWork,
   candidates:c.candidates,maxProjects:MAX_PROJECTS,maxDelay:MAX_DELAY};
 }

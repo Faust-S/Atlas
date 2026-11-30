@@ -1,6 +1,11 @@
 // Pure desktop import adapter over the existing atlas.project/1 validator.
 // No second persistence engine or new project model.
 import {deserialize} from "../../src/core.mjs";
+import {portfolioPlanningProjection} from "../../src/portfolio-resources.mjs";
+
+// A structurally valid archive may exceed the canonical CPM horizon. Reject
+// before showing an applicable preview; never alter the source or current data.
+function checkSchedule(snapshot){portfolioPlanningProjection(snapshot);return snapshot;}
 
 // Read-only comparison of the snapshots already validated by deserialize.
 function importImpact(base,incoming){
@@ -39,7 +44,7 @@ export function prepareImportedSnapshot(current,raw,importedAt=new Date().toISOS
   source:sourceLabel,originalRevision,importedAt,
   ...(previous===undefined?{}:{previous})
  };
- deserialize(JSON.stringify(snapshot));
+ checkSchedule(deserialize(JSON.stringify(snapshot)));
  return {snapshot,originalRevision,summary:importImpact(base,incoming)};
 }
 
@@ -96,7 +101,7 @@ export function prepareAddedSnapshot(current,raw,importedAt=new Date().toISOStri
   ...(incoming.importProvenance===undefined?{}:{incoming:incoming.importProvenance})};
  // Reuse the full Atlas validator, including calendars, resources, Work
  // and cross-project dependencies. No partial candidate reaches the editor.
- deserialize(JSON.stringify(snapshot));
+ checkSchedule(deserialize(JSON.stringify(snapshot)));
  return {snapshot,originalRevision:incoming.revision,addedProjects:incoming.projects.length,
   addedWorks:incoming.projects.reduce((n,p)=>n+p.items.length,0)};
 }

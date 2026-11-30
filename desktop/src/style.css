@@ -1842,3 +1842,7 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-conflict-options{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 
 .atlas-conflict-work-link{display:block;margin-top:4px;text-align:left}
+
+/* Independent, keyboard-reachable resource decision surface. */
+.atlas-conflict-resolution{margin:8px 0 12px;min-width:0;max-width:100%;box-sizing:border-box}
+.atlas-conflict-resolution .atlas-resource-alternatives-header h3{font-size:12px;color:inherit;margin:0;overflow-wrap:anywhere}

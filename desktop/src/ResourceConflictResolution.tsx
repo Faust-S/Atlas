@@ -15,8 +15,8 @@ const optionTitle=(o:any)=>(labels[o.kind]??o.kind)+": "+o.title;
 const delayOptions=(max:number)=>Array.from({length:max+1},(_,i)=><option key={i} value={i}>{i?i+" дн.":"Не переносить"}</option>);
 
 /** Same selected conflict, one current portfolio, ordinary plan proposals. */
-export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,initialFocus=null,onClose,onDraft,disabled=false}:{
- snapshot:any;resourceId:string;resourceGroup:any;initialFocus?:{projectId:string;workId:string}|null;onClose:()=>void;disabled?:boolean;
+export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,planningProjection=null,initialFocus=null,onClose,onDraft,disabled=false}:{
+ snapshot:any;resourceId:string;resourceGroup:any;planningProjection?:any;initialFocus?:{projectId:string;workId:string}|null;onClose:()=>void;disabled?:boolean;
  onDraft:(comparison:any,optionId:string,choice:{rationale:string;confirmTradeoff:boolean;confirmTechnology:boolean})=>boolean}){
  const [focusId,setFocusId]=useState(()=>initialFocus?JSON.stringify([initialFocus.projectId,initialFocus.workId]):""),[companionId,setCompanionId]=useState("");
  const [targetIds,setTargetIds]=useState<string[]>([""]),[workDelay,setWorkDelay]=useState(7),[projectDelay,setProjectDelay]=useState(0);
@@ -30,9 +30,9 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,in
  const [confirmTradeoff,setConfirmTradeoff]=useState(false),[confirmTechnology,setConfirmTechnology]=useState(false);
  const resultsHeading=useRef<HTMLParagraphElement|null>(null),selectedHeading=useRef<HTMLHeadingElement|null>(null),sectionRef=useRef<HTMLElement|null>(null);
  const info=useMemo(()=>{
-  try{return {value:inspectResourceConflictResolution(snapshot,resourceId)}}
+  try{return {value:inspectResourceConflictResolution(snapshot,resourceId,planningProjection)}}
   catch(e){return {error:e instanceof Error?e.message:"Расчёт недоступен"}}
- },[snapshot,resourceId]);
+ },[snapshot,resourceId,planningProjection]);
  const model=info&&"value" in info?info.value:null;
  const participants:any[]=model?.participants??[];
  const focus=focusId?participants.find(w=>w.id===focusId):participants[0];
@@ -81,7 +81,7 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,in
  const canCalculate=Boolean(!staleSelection&&focus&&(targetResources.length||companionTargetResources.length||workDelay||projectDelay||allowSequence&&companion&&focus.projectId===companion.projectId));
  return <section ref={sectionRef} tabIndex={-1} data-atlas-conflict-panel="true" className="atlas-resource-alternatives atlas-conflict-resolution" aria-label="Устранение ресурсного конфликта">
   <div className="atlas-resource-alternatives-header">
-   <strong>{"Устранение конфликта: "+(model?.resourceLabel??"ресурс")}</strong>
+   <h3>{"Устранение конфликта: "+(model?.resourceLabel??resourceGroup?.label??"ресурс")}</h3>
    <button type="button" aria-label="Закрыть устранение конфликта" onClick={onClose}>Закрыть</button>
   </div>
   {info&&"error" in info&&<p role="alert">{info.error}</p>}

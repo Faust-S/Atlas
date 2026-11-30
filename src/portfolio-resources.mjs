@@ -2,7 +2,7 @@
 // Explicit local planning resource IDs prevent falsely treating equal names as one person.
 // No personnel identity, actual availability verification, resource leveling or execution.
 import {portfolioSchedule} from "./portfolio-schedule.mjs";
-import {scheduleProject} from "./planning.mjs";
+import {scheduleProject,createScheduleProjectionMemo} from "./planning.mjs";
 
 const esc = x => String(x ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -510,6 +510,17 @@ export function portfolioResources(snapshot,{schedule=null,scheduleMemo=null}={}
  return {people,byId,work,totals,
   warning:"Ресурсы и мощность заданы человеком для планирования, не являются проверенной личностью, официальной доступностью или полномочием. Занятость учитывает закреплённые рабочие календари и календарные операции исходного CPM; выравнивания нагрузки нет."};
 }
+/** One immutable source revision, one calendar memo and one pair of projections.
+ * This is disposable calculated data, never an additional Store or planner.
+ * Reuse only for the identical immutable snapshot reference.
+ */
+export function portfolioPlanningProjection(snapshot){
+ const memo=createScheduleProjectionMemo();
+ const schedule=portfolioSchedule(snapshot,{scheduleMemo:memo});
+ const resources=portfolioResources(snapshot,{schedule,scheduleMemo:memo});
+ return {snapshot,memo,schedule,resources};
+}
+
 export function renderPortfolioResources(snapshot,escape=esc){
  const {people,totals:t}=portfolioResources(snapshot);
  const rows=people.slice(0,60).map(p=>{

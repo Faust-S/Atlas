@@ -217,3 +217,16 @@ test("Additional Work selection is explicit, unique, bounded and limited to know
  assert.throws(()=>createResourceConflictProposals(s,tampered,best.id,{rationale}),/Последствия варианта изменились/);
 });
 
+
+
+test("Conflict inspection reuses the same revision projection, but does not reuse another snapshot",async()=>{
+ const {portfolioPlanningProjection}=await import("../src/portfolio-resources.mjs");
+ const f=fixture(),projection=portfolioPlanningProjection(f.snapshot),before=projection.memo.stats();
+ const direct=inspectResourceConflictResolution(f.snapshot,f.resourceId);
+ const reused=inspectResourceConflictResolution(f.snapshot,f.resourceId,projection);
+ assert.deepEqual(reused,direct);
+ assert.equal(projection.memo.stats().misses,before.misses);
+ const clone=structuredClone(f.snapshot);
+ assert.deepEqual(inspectResourceConflictResolution(clone,f.resourceId,projection),direct);
+ assert.deepEqual(inspectResourceConflictResolution(clone,f.resourceId),direct);
+});

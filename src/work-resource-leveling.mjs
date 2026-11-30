@@ -19,9 +19,10 @@ function plus(date,days){
  const value=new Date(Date.parse(date+"T00:00:00Z")+days*DAY);
  return Number.isFinite(value.valueOf())&&value.getUTCFullYear()<=9999?value.toISOString().slice(0,10):null;
 }
-function context(snapshot,resourceId){
- const memo=createScheduleProjectionMemo(),schedule=portfolioSchedule(snapshot,{scheduleMemo:memo}),
-  resources=portfolioResources(snapshot,{schedule,scheduleMemo:memo}),group=resources.byId.get(resourceId);
+function context(snapshot,resourceId,projection=null){
+ const base=projection?.snapshot===snapshot?projection:null;
+ const memo=base?.memo??createScheduleProjectionMemo(),schedule=base?.schedule??portfolioSchedule(snapshot,{scheduleMemo:memo}),
+  resources=base?.resources??portfolioResources(snapshot,{schedule,scheduleMemo:memo}),group=resources.byId.get(resourceId);
  if(!group)throw Error("Плановый ресурс не найден");
  const projects=new Map(snapshot.projects.map(p=>[p.id,p])),candidates=[];
  for(const id of group.projects){
@@ -49,9 +50,9 @@ function context(snapshot,resourceId){
   a.title.localeCompare(b.title,"ru")||a.id.localeCompare(b.id));
  return {memo,schedule,resources,group,projects,candidates};
 }
-export function inspectWorkResourceLeveling(snapshot,resourceId){
+export function inspectWorkResourceLeveling(snapshot,resourceId,projection=/** @type {any} */(null)){
  validate(snapshot);
- const c=context(snapshot,resourceId);
+ const c=context(snapshot,resourceId,projection);
  return {resourceId,resourceLabel:c.group.label,before:metrics(c.group),undatedWork:c.group.undatedWork,
   candidates:c.candidates,maxWorks:MAX_WORKS,maxDelay:MAX_DELAY};
 }

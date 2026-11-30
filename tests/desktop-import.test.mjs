@@ -169,3 +169,30 @@ test('append preserves distinct resource and calendar definitions and rejects co
  assert.throws(()=>prepareAddedSnapshot(ra.state,conflict),/Несовместимое определение/);
  assert.throws(()=>prepareAddedSnapshot(ra.state,{...wb.state,unrecognizedRoot:true}),/нельзя безопасно объединить/);
 });
+
+
+test("A structurally valid but unschedulable archive cannot replace or append to the current portfolio",async()=>{
+ const {editItem,validate}=await import("../src/core.mjs");
+ const {prepareAddedSnapshot}=await import("../desktop/src/import-snapshot.mjs");
+ const owner=createProject(empty(),{name:"Current owner"}).state;
+ const source=createProject(empty(),{name:"Long serial plan"});
+ const a=createItem(source.state,source.id,{title:"First"}),b=createItem(a.state,source.id,{title:"Second"});
+ let archive=editItem(b.state,source.id,a.id,{estimateDays:20000});
+ archive=editItem(archive,source.id,b.id,{estimateDays:20000});
+ archive=connect(archive,source.id,a.id,b.id);
+ assert.equal(validate(archive),true);
+ const raw=serialize(owner),before=serialize(archive);
+ assert.throws(()=>prepareImportedSnapshot(owner,archive),/supported horizon/);
+ assert.throws(()=>prepareAddedSnapshot(owner,archive),/supported horizon/);
+ assert.equal(serialize(owner),raw);assert.equal(serialize(archive),before);
+});
+
+test("Domain validation and scheduling share the same Work-count boundary",async()=>{
+ const {validate}=await import("../src/core.mjs");
+ const {MAX_WORK_ITEMS}=await import("../src/planning.mjs");
+ const result=createProject(empty(),{name:"Large project"});
+ const item=createItem(result.state,result.id,{title:"Work"});
+ const snapshot=structuredClone(item.state),project=snapshot.projects[0],sample=project.items[0];
+ project.items=Array.from({length:MAX_WORK_ITEMS+1},(_,i)=>({...sample,id:"work-"+i}));
+ assert.throws(()=>validate(snapshot),/Project scheduling limit/);
+});

@@ -20,7 +20,7 @@ import {startWorkCorrection,continueWorkCorrection,beginCrossProjectWorkReturn,a
 import {portfolioSchedule,projectedFinishLabel} from "../../src/portfolio-schedule.mjs";
 import {capturePlanBaseline,comparePlanBaseline} from "../../src/plan-baseline.mjs";
 import {projectScreenSchedule} from "../../src/project-schedule-view.mjs";
-import {portfolioResources,resourceWorkConflicts} from "../../src/portfolio-resources.mjs";
+import {portfolioPlanningProjection,resourceWorkConflicts} from "../../src/portfolio-resources.mjs";
 import {PlanAlternativesComparison,AmendmentAnalysis,AmendmentReview} from "./PlanAlternativesComparison";
 import {PlanRecoveryComparison} from "./PlanRecoveryComparison";
 import {PortfolioPlanSets,emptyPortfolioPlanSelection} from "./PortfolioPlanSets";
@@ -486,6 +486,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const allowCloseRef=useRef(false);
  const saved=useRef<string>(snapshotText(empty()));
  const latestSnapshot=useRef<Atlas>(data);latestSnapshot.current=data;
+ const preparedPlanning=useRef<ReturnType<typeof portfolioPlanningProjection>|null>(null);
  const [refreshReport,setRefreshReport]=useState<any>(null);
  const [forecastId,setForecastId]=useState<string|null>(null);
  const [workFilter,setWorkFilter]=useState("all"),[workQuery,setWorkQuery]=useState("");
@@ -620,8 +621,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   host?.onStateChange?.({ready,dirty,formOpen:!!editor,busy,revision:String(data.revision),generation});
  },[host,ready,dirty,editor,busy,data.revision,generation]);
  const native=embedded||isTauri();
- const dates=useMemo(()=>portfolioSchedule(data),[data]);
- const resources=useMemo(()=>portfolioResources(data,{schedule:dates} as any),[data,dates]);
+ // One disposable calculated view per immutable portfolio revision. An
+ // invalid edit is checked before setData; reuse its prepared projection.
+ const planningProjection=useMemo(()=>{
+  const prepared=preparedPlanning.current;
+  return prepared&&prepared.snapshot===data?prepared:portfolioPlanningProjection(data);
+ },[data]);
+ const dates=planningProjection.schedule,resources=planningProjection.resources;
+ useEffect(()=>{if(preparedPlanning.current?.snapshot===data)preparedPlanning.current=null},[data]);
  const projectResourceConflictIndex=useMemo(()=>{
   const index=new Map<string,{overloadDays:number;unavailableDays:number}>();
   if(project&&(tab==="resources"||inspector&&!embedded))for(const id of new Set(project.items.map((w:any)=>w.resourceId).filter(Boolean))){
@@ -632,6 +639,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   return index;
  },[project,resources,tab,inspector,embedded]);
  const resourceRows=useMemo(()=>resourceConflictPage(resources.people,resourceLimit,resourceResolutionId),[resources,resourceLimit,resourceResolutionId]);
+ const selectedConflictResource=resourceResolutionId?resources.byId.get(resourceResolutionId):null;
  const reviews=useMemo(()=>planReviewQueue(data),[data]);
  const sourceQueue=useMemo(()=>publicSourceQueue(data),[data]);
  const ecosystem=useMemo(()=>githubPortfolioOverview(data),[data]);
@@ -650,11 +658,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  // Preserve the local plan for Work edits and show the same forecast as the
  // portfolio on all read-only project calendar screens.
  const plannedPlan=useMemo(()=>project?scheduleProject(project,{
-  calendarLibrary:data.calendarLibrary??[]
- }):null,[project,data.calendarLibrary]);
+  calendarLibrary:data.calendarLibrary??[],memo:planningProjection.memo
+ }):null,[project,data.calendarLibrary,planningProjection]);
  const scheduleView=useMemo(()=>project?projectScreenSchedule(project,projected,{
-  calendarLibrary:data.calendarLibrary??[],plannedPlan
- }):null,[project,projected,data.calendarLibrary,plannedPlan]);
+  calendarLibrary:data.calendarLibrary??[],plannedPlan,memo:planningProjection.memo
+ }):null,[project,projected,data.calendarLibrary,plannedPlan,planningProjection]);
  const plan=scheduleView?.display??null;
  const planRowsById=useMemo(()=>new Map<string,any>((plan?.rows||[]).map((row:any)=>[String(row.id),row])),[plan]);
  const criticalWorkIds=useMemo(()=>new Set<string>((plan?.criticalIds||[]).map(String)),[plan]);
@@ -890,7 +898,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   control.focus({preventScroll:true});
   setWorkReturnId(null);
  },[tab,ready,workReturnId,project,boardLimits]);
- const mutate=(next:Atlas,notice:string)=>{workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");};
+ const preparePlanning=(next:Atlas)=>{preparedPlanning.current=portfolioPlanningProjection(next);};
+ const mutate=(next:Atlas,notice:string)=>{
+  preparePlanning(next); // Reject an uncalculable draft before changing any UI state.
+  workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");
+ };
  const issue=(e:unknown)=>{setError(deepFreezeError(e));setMessage("");};
  const showSavedReference=async(projectId:string,workId?:string)=>{
   if(busyRef.current||!ready||!requireClosedForm())return;
@@ -997,6 +1009,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   });
   unchanged();
   if(reread.status==="UPDATED"){
+   preparePlanning(reread.snapshot);
    latestSnapshot.current=reread.snapshot;
    saved.current=snapshotText(reread.snapshot);
    setData(reread.snapshot);setGeneration(reread.generation);
@@ -1372,6 +1385,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    }else{
     const checked=result.snapshot;
     unchanged();
+    preparePlanning(checked);
     latestSnapshot.current=checked;
     saved.current=snapshotText(checked);
     setData(checked);setGeneration(result.generation);
@@ -1388,6 +1402,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   invoke<OpenResult>("atlas_open").then(result=>{
    if(result.needsConfirmation){setRecovery(true);setError("Обнаружена повреждённая текущая редакция. Предыдущая версия доступна для явного восстановления.");return}
    const snapshot=deserialize(JSON.stringify(result.snapshot));
+   preparePlanning(snapshot);
    setData(snapshot);saved.current=snapshotText(snapshot);setGeneration(result.generation);setReady(true);
   }).catch(issue);
   let unlisten:undefined|(()=>void);
@@ -1989,6 +2004,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    });
    if(result.needsConfirmation)throw Error("Нативное хранилище требует отдельного восстановления");
    const checked=deserialize(JSON.stringify(result.snapshot));
+   preparePlanning(checked);
    latestSnapshot.current=checked;
    saved.current=snapshotText(checked);
    setPortfolioPlanSelection(emptyPortfolioPlanSelection());
@@ -2006,6 +2022,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   try{
    const result=await invoke<OpenResult>("atlas_restore_previous");
    const checked=deserialize(JSON.stringify(result.snapshot));
+   preparePlanning(checked);
    saved.current=snapshotText(checked);setData(checked);setGeneration(result.generation);
    setResourceResolutionId(null);setResourceResolutionFocus(null);setResourceComparisonId(null);
    setPortfolioPlanSelection(emptyPortfolioPlanSelection());
@@ -2177,6 +2194,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setResourceComparisonId(null);setResourceResolutionFocus(request.focus);setResourceResolutionId(request.resourceId);
    setPortfolioJump("resources");
   }catch(e){issue(e)}
+ };
+ const closeResourceConflict=()=>{
+  setResourceResolutionId(null);setResourceResolutionFocus(null);setPortfolioJump("resources");
  };
  const goSettings=()=>{
   if(!requireClosedForm())return;
@@ -2727,22 +2747,12 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     <section id="atlas-portfolio-resources" tabIndex={-1} className="surface">
      <div className="section-heading"><div><h2>Плановые ресурсы</h2><p>Ресурсы объединяются только по явному назначению, не по имени человека.</p></div>
       <Action onClick={()=>openEditor("resource-new")}>＋ Плановый ресурс</Action></div>
-     {resources.people.length?<div className="table-scroll"><table><thead><tr><th>Ресурс</th><th>Мощность</th><th>Максимум</th><th>Выше мощности</th><th>Вне доступности</th><th></th></tr></thead><tbody>
-      {resourceRows.map((r:any)=><React.Fragment key={r.id}>
-       <tr><td>{r.label}</td><td>{r.capacityPct}%</td><td>{r.maxLoadPct}%</td>
-       <td>{r.overloadDays} дн.</td><td>{r.unavailableDays} дн.</td><td>
-        {(r.overloadDays>0||r.unavailableDays>0||resourceResolutionId===r.id)&&<Action
-         ariaLabel={(resourceResolutionId===r.id?"Скрыть устранение конфликта ":"Устранить конфликт ресурса ")+r.label}
-         onClick={()=>{setResourceComparisonId(null);setResourceResolutionFocus(null);setResourceResolutionId(id=>id===r.id?null:r.id)}}>
-         {resourceResolutionId===r.id?"Скрыть решение":"Устранить конфликт"}</Action>}
-        {r.itemCount>0&&<Action ariaLabel={(resourceComparisonId===r.id?"Скрыть варианты ресурса ":"Сравнить варианты ресурса ")+r.label} onClick={()=>{setResourceResolutionId(null);setResourceComparisonId(id=>id===r.id?null:r.id)}}>
-         {resourceComparisonId===r.id?"Скрыть варианты":"Сравнить варианты"}</Action>}
-        <Action onClick={()=>openEditor("resource-edit:"+r.id)}>Настроить</Action>
-       </td></tr>
-       {resourceResolutionId===r.id&&<tr className="atlas-resource-comparison-row"><td colSpan={6}>
-        <ResourceConflictResolution key={JSON.stringify([r.id,resourceResolutionFocus])} snapshot={data} resourceId={r.id} resourceGroup={r}
+     {/* The conflict decision is a full-width work surface, not a row in a
+         horizontally scrolling data table. Its controls remain reachable. */}
+     {resourceResolutionId&&selectedConflictResource&&<>
+        <ResourceConflictResolution key={JSON.stringify([selectedConflictResource.id,resourceResolutionFocus])} snapshot={data} resourceId={selectedConflictResource.id} resourceGroup={selectedConflictResource} planningProjection={planningProjection}
          initialFocus={resourceResolutionFocus} disabled={busy||!!editor}
-         onClose={()=>{setResourceResolutionId(null);setResourceResolutionFocus(null)}}
+         onClose={closeResourceConflict}
          onDraft={(comparison,optionId,choice)=>{
           if(!requireClosedForm()||busyRef.current)return false;
           try{
@@ -2753,7 +2763,20 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
            setPortfolioJump("plan-sets");return true;
           }catch(e){issue(e);return false}
          }}/>
-       </td></tr>}
+     </>}
+     {resourceResolutionId&&!selectedConflictResource&&<p role="alert">Выбранный ресурс больше не существует. <Action onClick={closeResourceConflict}>Закрыть</Action></p>}
+     {resources.people.length?<div className="table-scroll"><table><thead><tr><th>Ресурс</th><th>Мощность</th><th>Максимум</th><th>Выше мощности</th><th>Вне доступности</th><th></th></tr></thead><tbody>
+      {resourceRows.map((r:any)=><React.Fragment key={r.id}>
+       <tr><td>{r.label}</td><td>{r.capacityPct}%</td><td>{r.maxLoadPct}%</td>
+       <td>{r.overloadDays} дн.</td><td>{r.unavailableDays} дн.</td><td>
+        {(r.overloadDays>0||r.unavailableDays>0||resourceResolutionId===r.id)&&<Action
+         ariaLabel={(resourceResolutionId===r.id?"Скрыть устранение конфликта ":"Устранить конфликт ресурса ")+r.label}
+         onClick={()=>resourceResolutionId===r.id?closeResourceConflict():openResourceConflict(r.id)}>
+         {resourceResolutionId===r.id?"Скрыть решение":"Устранить конфликт"}</Action>}
+        {r.itemCount>0&&<Action ariaLabel={(resourceComparisonId===r.id?"Скрыть варианты ресурса ":"Сравнить варианты ресурса ")+r.label} onClick={()=>{setResourceResolutionId(null);setResourceComparisonId(id=>id===r.id?null:r.id)}}>
+         {resourceComparisonId===r.id?"Скрыть варианты":"Сравнить варианты"}</Action>}
+        <Action onClick={()=>openEditor("resource-edit:"+r.id)}>Настроить</Action>
+       </td></tr>
        {resourceComparisonId===r.id&&<tr className="atlas-resource-comparison-row"><td colSpan={6}>
         <ResourceAlternatives key={r.id} snapshot={data} forecast={dates} resources={resources}
          resourceId={r.id} onClose={()=>setResourceComparisonId(null)}

@@ -3,8 +3,7 @@
 // bounded leveling and portfolio amendment mechanisms. No scenario Store,
 // planner, fabricated dependency or automatic application.
 import {validate,isUnstartedWork} from "./core.mjs";
-import {portfolioSchedule} from "./portfolio-schedule.mjs";
-import {portfolioResources,resourceWorkConflicts,resourceOverloadContainsPair,planningResourceTotals} from "./portfolio-resources.mjs";
+import {portfolioPlanningProjection,resourceWorkConflicts,resourceOverloadContainsPair,planningResourceTotals} from "./portfolio-resources.mjs";
 import {previewWorkResourceReassignment} from "./resource-alternatives.mjs";
 import {compareResourceSequenceAlternatives} from "./resource-sequence-alternatives.mjs";
 import {inspectWorkResourceLeveling,compareWorkResourceLeveling,createWorkResourceLevelingProposals} from "./work-resource-leveling.mjs";
@@ -18,14 +17,15 @@ const active=p=>["planned","active"].includes(p?.status);
 const ref=w=>({projectId:w.projectId,workId:w.workId});
 const groupMetrics=g=>({overloadDays:g.overloadDays,unavailableDays:g.unavailableDays,
  overloadPctDays:g.overloadPctDays,unavailablePctDays:g.unavailablePctDays});
-function buildContext(snapshot,resourceId){
+function buildContext(snapshot,resourceId,projection=null){
  validate(snapshot);
- const schedule=portfolioSchedule(snapshot),resources=portfolioResources(snapshot,{schedule});
+ const base=projection?.snapshot===snapshot?projection:portfolioPlanningProjection(snapshot);
+ const {schedule,resources}=base;
  const group=resources.byId.get(resourceId);
  if(!group)throw Error("Плановый ресурс не найден");
  if(!group.overloadDays&&!group.unavailableDays)throw Error("У ресурса нет известных конфликтов по текущему плану");
- const workLevel=inspectWorkResourceLeveling(snapshot,resourceId);
- const projectLevel=inspectResourceLeveling(snapshot,resourceId);
+ const workLevel=inspectWorkResourceLeveling(snapshot,resourceId,base);
+ const projectLevel=inspectResourceLeveling(snapshot,resourceId,base);
  const projects=new Map(snapshot.projects.map(p=>[p.id,p]));
  const items=new Map(snapshot.projects.flatMap(p=>p.items.map(w=>[key(p.id,w.id),w])));
  const workCandidates=new Map(workLevel.candidates.map(w=>[w.id,w]));
@@ -56,8 +56,8 @@ function contextView(c){
   undatedWork:c.group.undatedWork,participants:c.participants,alternatives:c.alternatives,
   maxDelay:7,maxParticipants:4};
 }
-export function inspectResourceConflictResolution(snapshot,resourceId){
- return contextView(buildContext(snapshot,resourceId));
+export function inspectResourceConflictResolution(snapshot,resourceId,projection=/** @type {any} */(null)){
+ return contextView(buildContext(snapshot,resourceId,projection));
 }
 /**
  * Navigate with exact current Work identity, not just its title or an old

@@ -2,6 +2,7 @@
 import {validatePortfolioLinks} from "./portfolio.mjs";
 import {validCauseKey} from "./response.mjs";
 import toposort from "./vendor/toposort.mjs";
+import {MAX_WORK_ITEMS} from "./planning.mjs";
 export const SCHEMA="atlas.project/1";
 // One identity for an action in an existing change record. The directed
 // dependency is identified by both local Work IDs, not its display title.
@@ -279,6 +280,7 @@ export function validate(s){
    typeof stage.name!=="string"||!stage.name.trim()||!statuses.has(stage.status)||!validDate(stage.dueDate))throw Error("Invalid stage");
   for(const risk of p.risks)if(!risk||typeof risk.id!=="string"||!risk.id||
    typeof risk.title!=="string"||!risk.title.trim()||!["open","closed"].includes(risk.status))throw Error("Invalid risk");
+  if(p.items.length>MAX_WORK_ITEMS)throw Error("Project scheduling limit: "+MAX_WORK_ITEMS+" work items");
   const itemIds=new Set(p.items.map(x=>x.id)),stageIds=new Set(p.stages.map(x=>x.id)),sourceIds=new Set(p.sources.map(x=>x.id)),targetIds=new Set((p.targets||[]).map(x=>x.id)),changeIds=new Set((p.changes||[]).map(x=>x.id));
   if(itemIds.size!==p.items.length||stageIds.size!==p.stages.length||sourceIds.size!==p.sources.length)throw Error("Duplicate ID");
   for(const x of p.items){if(!x||typeof x.id!=="string"||!x.id||typeof x.title!=="string"||!x.title.trim()||

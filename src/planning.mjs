@@ -8,6 +8,7 @@
  */
 import toposort from './vendor/toposort.mjs';
 const MAX_DAYS = 36500;
+export const MAX_WORK_ITEMS = 5000;
 function plannedDuration(item) {
   const value = item.estimateDays ?? 1;
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_DAYS) {
@@ -46,7 +47,7 @@ export function scheduleProject(p,{calendarLibrary=[],startDate=undefined,includ
   if (!p || !Array.isArray(p.items) || !Array.isArray(p.dependencies))
     throw new Error('Invalid project');
   const items=p.items;
-  if(items.length>5000)throw Error('Project scheduling limit: 5000 work items');
+  if(items.length>MAX_WORK_ITEMS)throw Error('Project scheduling limit: '+MAX_WORK_ITEMS+' work items');
   const ids=items.map(item=>item.id),set=new Set(ids);
   if(set.size!==ids.length)throw Error('Duplicate work item ID');
   const edges=p.dependencies.map(edge=>{
