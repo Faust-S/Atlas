@@ -6,12 +6,30 @@
     "archiveSha256": "4f7cb4a7b87fd6496c37235943545d09821721cb72ae7e9c7212524af0308c5c",
     "runtimeSha256": "acac9576b9c30868592ae85c5983c8c00755c3c5c4b5f9e48d101a8735c7c60d",
     "releaseAccepted": false,
-    "productionActivation": false
+    "productionActivation": false,
+    "files": [
+      {
+        "path": "_iwxa/loader.js",
+        "sha256": "f38f9e716dab71b37b41d74864a55f69d064eacb85ed8a43adbd234376f30126"
+      },
+      {
+        "path": "_iwxa/validator.js",
+        "sha256": "457fee8f254eb061b9184c5bfcaeb31a3348c8f8b9fc9eee4755eb6bab16eba9"
+      },
+      {
+        "path": "_iwxa/current.json",
+        "sha256": "862e003a1b932e7ba20fa06a950404b4c565258e80c77365902b8e718847ee13"
+      },
+      {
+        "path": "_iwxa/runtime/0.3.6/runtime.js",
+        "sha256": "acac9576b9c30868592ae85c5983c8c00755c3c5c4b5f9e48d101a8735c7c60d"
+      }
+    ]
   },
   "oneCore": {
     "repository": "Faust-S/knowledge",
-    "revision": "fade4621a5c19e91b09e2f3b1c1ec69f4f4c71b3",
-    "tree": "1410e1a15308cef7502d41556cc280e166556b69"
+    "revision": "04075aabcac698ce433be04866944a2d8b1623af",
+    "tree": "786e4e69af4fbab4e7bb29d4f06c7143d5550fb7"
   },
   "nativeT3": {
     "repository": "Faust-S/T3",
@@ -19,6 +37,6 @@
   },
   "agent": {
     "repository": "Faust-S/iwxa-personal-agent",
-    "revision": "7b0b087fb92a0d714d22bb336abc127f3ca5225a"
+    "revision": "4281ece138a6235236b3045b32c5065f28d89195"
   }
 }

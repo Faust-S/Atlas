@@ -7,7 +7,6 @@ import {fileURLToPath} from 'node:url';
 
 const pin=JSON.parse(readFileSync(new URL('../desktop/installer/original-t3-working-source.json',import.meta.url),'utf8'));
 const identityPath='packages/t3-core/scripts/protected-k036-unified-candidate-identity.json';
-const runtimePath='_iwxa/runtime/0.3.6/runtime.js';
 const allowedModules=new Set([
   'packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs',
   'packages/t3-core/src/t3/native-result-continuation.mjs',
@@ -24,9 +23,8 @@ export function verifyWorkingKernelIdentity(identity){
     identity.artifactId===expected.artifactId&&identity.sourceCommit===expected.sourceCommit&&
     identity.archiveSha256===expected.archiveSha256&&
     identity.releaseAccepted===false&&identity.productionActivation===false&&
-    Array.isArray(identity.files)&&identity.files.length===4&&
-    identity.files.filter(row=>row.path===runtimePath).length===1&&
-    identity.files.find(row=>row.path===runtimePath)?.sha256===expected.runtimeSha256,
+    identity.fileCount===4&&Array.isArray(identity.files)&&identity.files.length===4&&
+    expected.files.every(file=>identity.files.filter(row=>row?.path===file.path&&row.sha256===file.sha256).length===1),
     'ATLAS_ORIGINAL_WORKING_KERNEL_IDENTITY_MISMATCH');
   return true;
 }
