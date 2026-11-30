@@ -127,3 +127,15 @@ test("0.11 keeps the accepted CPM and distinct source-evidence page",()=>{
  assert.match(src,/const plan=scheduleView\?\.display\?\?null/);
  assert.match(src,/Что известно о результате/);
 });
+
+
+test("Baseline comparison reuses the existing CPM and never rewrites recorded dates",async()=>{
+ const {portfolioPlanningProjection}=await import("../src/portfolio-resources.mjs");
+ const f=fixture(),captured=capturePlanBaseline(f.s,f.pid),snapshot=editItem(captured.state,f.pid,f.workId,{actualStartDate:"2026-11-23"});
+ const raw=serialize(snapshot),projection=portfolioPlanningProjection(snapshot),before=projection.memo.stats();
+ const actual=comparePlanBaseline(snapshot,f.pid,captured.id,{portfolio:projection.schedule,scheduleMemo:projection.memo});
+ assert.deepEqual(actual,comparePlanBaseline(snapshot,f.pid,captured.id));
+ assert.equal(projection.memo.stats().misses,before.misses);
+ assert.equal(actual.rows[0].actualStart,"2026-11-23");assert.equal(actual.rows[0].actualFinish,null);
+ assert.equal(serialize(snapshot),raw);
+});

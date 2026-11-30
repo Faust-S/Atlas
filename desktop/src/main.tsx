@@ -38,6 +38,8 @@ import {githubPortfolioCatalog,createProjectFromGitHubCatalog,githubPortfolioOve
 import {ProjectGantt,ProjectDependencyDiagram,PortfolioNetworkMap} from "./ProjectVisuals";
 import {AtlasDashboard} from "./AtlasDashboard";
 import {PortfolioTimeline} from "./PortfolioTimeline";
+import {PlanFactTimeline} from "./PlanFactTimeline";
+import {filterPlanFactRows} from "./scenario-timeline.mjs";
 import {AtlasSettings} from "./AtlasSettings";
 import {AtlasInspectorPreview} from "./AtlasInspectorPreview";
 import {atlasInspectorMaxWidth,atlasInspectorDisplayedWidth,
@@ -555,8 +557,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  >(null);
  const [recheckLimit,setRecheckLimit]=useState(25);
  const [controlPlanId,setControlPlanId]=useState<string|null>(null);
- const [controlPlanLimit,setControlPlanLimit]=useState(100);
- const [controlPlanOnlyChanges,setControlPlanOnlyChanges]=useState(true);
+ const [controlPlanPage,setControlPlanPage]=useState(0);
+ const [controlPlanFilter,setControlPlanFilter]=useState("changed");
+ const [controlPlanQuery,setControlPlanQuery]=useState("");
  const [previewWorkRequest,setPreviewWorkRequest]=useState<{id:string;serial:number}|null>(null);
  const [crossProjectReturn,setCrossProjectReturn]=useState<
   ReturnType<typeof beginCrossProjectWorkReturn>|null
@@ -727,13 +730,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const reality=useMemo(()=>project?compareProject(project):null,[project]);
  const controlPlans=project?.planBaselines??[];
  const selectedControlPlan=controlPlans.some((b:any)=>b.id===controlPlanId)?controlPlanId:null;
- const controlPlanComparison=useMemo(()=>project&&controlPlans.length?
-  comparePlanBaseline(data,project.id,selectedControlPlan,{portfolio:dates}):null,
-  [data,project,selectedControlPlan,dates]);
- const visibleControlPlanRows=useMemo(()=>controlPlanComparison?
-  (controlPlanOnlyChanges?controlPlanComparison.rows.filter((r:any)=>r.changed):
-   controlPlanComparison.rows).slice(0,controlPlanLimit):[],
-  [controlPlanComparison,controlPlanOnlyChanges,controlPlanLimit]);
+ const controlPlanComparison=useMemo(()=>project&&controlPlans.length&&(tab==="reality"||inspector)?
+  comparePlanBaseline(data,project.id,selectedControlPlan,{portfolio:dates,scheduleMemo:planningProjection.memo}):null,
+  [data,project,selectedControlPlan,dates,planningProjection,tab,inspector]);
+ const controlPlanRows=useMemo(()=>controlPlanComparison&&tab==="reality"?
+  filterPlanFactRows(controlPlanComparison.rows,{filter:controlPlanFilter,query:controlPlanQuery}):[],
+  [controlPlanComparison,tab,controlPlanFilter,controlPlanQuery]);
+ const controlPlanPageIndex=Math.min(controlPlanPage,Math.max(0,Math.ceil(controlPlanRows.length/100)-1));
+ const visibleControlPlanRows=controlPlanRows.slice(controlPlanPageIndex*100,(controlPlanPageIndex+1)*100);
  // This lookup is invalidated by an actual domain snapshot change, not by
  // every typed character, search filter, inspector toggle or tab switch.
  const impactByProject=useMemo(()=>{
@@ -1486,6 +1490,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(!afterSubmit)setMessage("");
   setWorkDependencyFilter("all");setWorkDeadlineFilter("all");setWorkFilter("all");setWorkTargetFilter("all");setWorkObservationFilter("all");setWorkHistoryLimits({});setWorkQuery("");setWorkSort("title");setWorkLimit(200);setRealityLimit(8);
   setHistoryQuery("");setHistoryType("all");setHistoryLimit(120);setRecheckLimit(25);
+  setControlPlanId(null);setControlPlanPage(0);setControlPlanFilter("changed");setControlPlanQuery("");
  };
  // Both a native launch argument and a pasted existing WorkRef use the same
  // saved-head check. This is navigation, never a write or permission grant.
@@ -3681,19 +3686,24 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         try{
          const result=capturePlanBaseline(latestSnapshot.current,project.id,{name});
          mutate(result.state,"Контрольный план создан в черновике. Нажмите «Сохранить» для записи на диск.");
-         setControlPlanId(result.id);setControlPlanLimit(100);setControlPlanOnlyChanges(true);
+         setControlPlanId(result.id);setControlPlanPage(0);setControlPlanFilter("changed");setControlPlanQuery("");
         }catch(error){issue(error)}
        }}>Зафиксировать план</Action></div>
      {controlPlans.length>0?<>
       <div className="button-row">
        <label>Редакция плана{" "}
         <select aria-label="Контрольная редакция плана" value={controlPlanComparison?.baseline.id??""}
-         onChange={e=>{setControlPlanId(e.target.value);setControlPlanLimit(100)}}>
+         onChange={e=>{setControlPlanId(e.target.value);setControlPlanPage(0)}}>
          {controlPlans.map((b:any)=><option key={b.id} value={b.id}>{b.name} · {b.recordedAt.slice(0,10)}</option>)}
         </select>
        </label>
-       <label><input type="checkbox" checked={controlPlanOnlyChanges}
-        onChange={e=>{setControlPlanOnlyChanges(e.target.checked);setControlPlanLimit(100)}}/> Только отклонения</label>
+       <label>Работы <select aria-label="Фильтр план-факт" value={controlPlanFilter} onChange={e=>{setControlPlanFilter(e.target.value);setControlPlanPage(0)}}>
+        <option value="changed">Отличия и введённые факты</option><option value="all">Все работы</option>
+        <option value="forecast-late">Расчётный финиш позже плана</option><option value="actual-late">Введённый финиш позже плана</option>
+        <option value="partial">Одна фактическая дата</option><option value="no-fact">Нет фактических дат</option><option value="structural">Добавлены / удалены</option>
+       </select></label>
+       <label>Поиск <input type="search" aria-label="Поиск работ план-факт" value={controlPlanQuery}
+        onChange={e=>{setControlPlanQuery(e.target.value);setControlPlanPage(0)}}/></label>
       </div>
       {controlPlanComparison&&<>
        <div className="metric-grid">
@@ -3705,21 +3715,27 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
        </div>
        <p className="minor">Исходная редакция №{controlPlanComparison.baseline.sourceRevision}.
         {" "}Отмеченное выполнение не заменяет подтверждение приёмки. Факт здесь вводится пользователем в карточке работы.</p>
+       <p className="minor" role="status">{"Работ в сравнении: "+controlPlanRows.length+" из "+controlPlanComparison.rows.length+"."}</p>
+       <PlanFactTimeline key={controlPlanComparison.baseline.id} rows={controlPlanRows} onOpenWork={openWorkContext}/>
        <div className="table-scroll"><table aria-label="Сравнение работ с контрольным планом">
-        <thead><tr><th>Работа</th><th>Исходный финиш</th><th>Прогноз</th><th>Сдвиг</th><th>Факт завершения</th><th>Основание расхождения</th><th></th></tr></thead>
+        <thead><tr><th>Работа</th><th>Исходный финиш</th><th>Прогноз</th><th>Сдвиг расчёта</th><th>Факт начала</th><th>Факт завершения</th><th>Сдвиг факта</th><th>Основание расхождения</th><th></th></tr></thead>
         <tbody>{visibleControlPlanRows.map((row:any)=><tr key={row.id}>
          <td><strong>{row.title}</strong></td>
          <td>{row.referenceFinish??"Не входила в план"}</td>
          <td>{row.forecastFinish??"Нет прогноза"}</td>
          <td>{row.shiftDays===null?"Не определён":(row.shiftDays>0?"+":"")+row.shiftDays+" дн."}</td>
-         <td>{row.actualFinish??"Не указан"}</td>
+         <td>{row.actualStart??"Не указан"}</td><td>{row.actualFinish??"Не указан"}</td>
+         <td>{row.actualShiftDays===null?"Не определён":(row.actualShiftDays>0?"+":"")+row.actualShiftDays+" дн."}</td>
          <td>{row.reasons.join("; ")||"Без отклонений"}</td>
          <td>{!row.removed&&<Action onClick={()=>openEditor("work:"+row.id)}>Работа</Action>}</td>
         </tr>)}</tbody>
        </table></div>
        {visibleControlPlanRows.length===0&&<p className="minor">Различий для выбранного фильтра нет.</p>}
-       {(controlPlanOnlyChanges?controlPlanComparison.totals.changed:controlPlanComparison.rows.length)>visibleControlPlanRows.length&&
-        <Action onClick={()=>setControlPlanLimit(n=>n+100)}>Показать ещё 100 работ</Action>}
+       {controlPlanRows.length>100&&<div className="button-row">
+        <Action disabled={!controlPlanPageIndex} onClick={()=>setControlPlanPage(controlPlanPageIndex-1)}>Предыдущие 100 работ</Action>
+        <small>{controlPlanPageIndex*100+1}–{Math.min((controlPlanPageIndex+1)*100,controlPlanRows.length)} из {controlPlanRows.length}</small>
+        <Action disabled={(controlPlanPageIndex+1)*100>=controlPlanRows.length} onClick={()=>setControlPlanPage(controlPlanPageIndex+1)}>Следующие 100 работ</Action>
+       </div>}
       </>}
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}

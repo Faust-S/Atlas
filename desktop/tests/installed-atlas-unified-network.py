@@ -85,6 +85,22 @@ def qualify():
     d.window_title_contains('Project 119',25)
     assert d.head()==saved
     print('ATLAS_UNIFIED_NATIVE_PORTFOLIO_TIMELINE_PASS',flush=True)
+    native.click_named('План / факт','Button')
+    d.wait_text('Контрольный план и исполнение',35)
+    click('График план / факт (2)')
+    d.wait_text('Начало: 2026-11-08; завершение не указано',35)
+    d.wait_text('Начало не указано; завершение: 2026-11-12',35)
+    assert d.head()==saved
+    v.capture('atlas-unified-plan-fact-820')
+    field=find('Поиск работ план-факт',role='Edit')
+    field.click_input()
+    keyboard.send_keys('Work 119-1',with_spaces=True)
+    d.wait_text('Работ в сравнении: 1 из 10.',35)
+    click('Открыть работу план-факт Work 119-1')
+    d.wait_text('Изменить работу',35)
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-119')==original['projects'][119]
+    print('ATLAS_UNIFIED_NATIVE_PLAN_FACT_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

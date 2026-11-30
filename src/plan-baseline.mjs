@@ -32,12 +32,12 @@ const findProject=(snapshot,id)=>{
  if(!project)throw Error("Проект не найден");
  return project;
 };
-const forecastFor=(snapshot,project,portfolio)=>{
+const forecastFor=(snapshot,project,portfolio,scheduleMemo=null)=>{
  const forecast=portfolio.byId.get(project.id);
  if(!forecast)throw Error("Прогноз проекта не найден");
  if(!forecast.projectedStart||!forecast.projectedFinish)return {forecast,plan:null};
  const plan=scheduleProject(project,{
-  startDate:forecast.projectedStart,calendarLibrary:snapshot.calendarLibrary??[]
+  startDate:forecast.projectedStart,calendarLibrary:snapshot.calendarLibrary??[],memo:scheduleMemo
  });
  if(plan.estimatedFinish!==forecast.projectedFinish)
   throw Error("Даты портфеля и календарного CPM различаются");
@@ -109,25 +109,27 @@ export function capturePlanBaseline(snapshot,projectId,{name=null,recordedAt=new
  * @param {any} snapshot
  * @param {string} projectId
  * @param {string|null} [baselineId]
- * @param {{portfolio?: any}} [options]
+ * @param {{portfolio?: any,scheduleMemo?: any}} [options]
  */
-export function comparePlanBaseline(snapshot,projectId,baselineId=null,{portfolio=null}={}){
+export function comparePlanBaseline(snapshot,projectId,baselineId=null,{portfolio=null,scheduleMemo=null}={}){
  validate(snapshot);
  const project=findProject(snapshot,projectId);
  const baselines=project.planBaselines??[];
  const baseline=baselineId===null?baselines.at(-1):
   baselines.find(b=>b.id===baselineId);
  if(!baseline)throw Error("Контрольный план не найден");
- const {forecast,plan}=forecastFor(snapshot,project,portfolio??portfolioSchedule(snapshot));
+ const {forecast,plan}=forecastFor(snapshot,project,portfolio??portfolioSchedule(snapshot,{scheduleMemo}),scheduleMemo);
  const planned=new Map(baseline.work.map(w=>[w.id,w]));
  const live=new Map(project.items.map(w=>[w.id,w]));
  const projected=new Map((plan?.rows??[]).map(w=>[w.id,w]));
  const labels=new Map((snapshot.resources??[]).map(r=>[r.id,r.label]));
  const ids=[...baseline.work.map(w=>w.id),...project.items.map(w=>w.id).filter(id=>!planned.has(id))];
  const startShift=difference(forecast.projectedStart,baseline.forecastStart);
+ const incoming=new Map(project.items.map(w=>[w.id,[]]));
+ for(const link of project.dependencies)incoming.get(link.to).push(link.from);
  const rows=ids.map(id=>{
   const reference=planned.get(id)??null,item=live.get(id)??null,now=projected.get(id)??null;
-  const predecessors=item?project.dependencies.filter(d=>d.to===id).map(d=>d.from):[];
+  const predecessors=item?(incoming.get(id)??[]):[];
   const referencePredecessors=reference?.predecessors??[];
   const sorted=arr=>[...arr].sort((a,b)=>a.localeCompare(b));
   const reasons=[];

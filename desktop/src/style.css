@@ -1912,3 +1912,10 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-portfolio-timeline-bar.clipped-finish{border-right:2px dashed currentColor;border-radius:2px 0 0 2px}
 .atlas-portfolio-timeline-deadline{position:absolute;top:-2px;height:18px;width:2px;background:#b45309;transform:translateX(-50%)}
 .atlas-portfolio-timeline-missing{display:block;font-size:9px;line-height:13px;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.atlas-plan-fact-lane{grid-template-columns:90px minmax(0,1fr)}
+.atlas-scenario-bar.reference{background:#64748b}.atlas-scenario-bar.forecast{background:#2563eb}
+.atlas-scenario-bar.actual{background:#0f766e}
+.atlas-scenario-bar.actual.partial{background:transparent;border:2px solid #0f766e;box-sizing:border-box}
+.atlas-plan-fact-timeline .atlas-scenario-track{margin:0 5px}
+.atlas-plan-fact-timeline .atlas-scenario-work small{overflow-wrap:anywhere}
