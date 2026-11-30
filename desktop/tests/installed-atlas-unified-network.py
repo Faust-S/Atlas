@@ -152,6 +152,40 @@ def qualify():
     assert d.head()==saved
     assert base.stored_project(saved,'load-project-118')==original['projects'][118]
     print('ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS',flush=True)
+    # Conditional execution impact for the actual source of the star graph.
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    field=find('Найти проект в графике портфеля',role='Edit')
+    field.click_input()
+    keyboard.send_keys('Project 0',with_spaces=True)
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 0')
+    d.window_title_contains('Project 0',25)
+    native.click_named('План / факт (раздел Atlas)','Button')
+    click('Открыть прогноз исполнения')
+    choice=find('Использовать плановую длительность не начатых работ',role='CheckBox')
+    choice.click_input()
+    assert choice.get_toggle_state()==1
+    impact=find('Оценить влияние на зависимые проекты',role='CheckBox')
+    impact.click_input()
+    assert impact.get_toggle_state()==1
+    click('Рассчитать прогноз исполнения')
+    expected=(max(date.today(),date(2026,11,3))+timedelta(days=4)).isoformat()
+    d.wait_text('Расчётный финиш остатка: '+expected,45)
+    field=find('Найти зависимый проект',role='Edit')
+    d.wait_text('Зависимых проектов по фильтру: 119 из 119.',35)
+    field.click_input()
+    keyboard.send_keys('Project 119',with_spaces=True)
+    d.wait_text('Зависимых проектов по фильтру: 1 из 119.',35)
+    d.wait_text('Есть сведения об исполнении. Уточните фактические даты, состояние и остаток проекта отдельно.',35)
+    assert d.head()==saved
+    v.capture('atlas-unified-execution-impact-820')
+    click('Открыть зависимый проект Project 119')
+    d.window_title_contains('Project 119',25)
+    d.wait_text('График работ',35)
+    assert d.head()==saved
+    assert base.stored_project(saved,'load-project-119')==original['projects'][119]
+    print('ATLAS_UNIFIED_NATIVE_EXECUTION_IMPACT_PASS',flush=True)
 
 if __name__=='__main__':
     try:qualify()

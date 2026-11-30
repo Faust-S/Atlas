@@ -3,7 +3,7 @@
 // acceptance, persisted scenario, or automatic change to the source plan.
 import {validate,isUnstartedWork} from "./core.mjs";
 import {scheduleProject,createScheduleProjectionMemo} from "./planning.mjs";
-import {portfolioSchedule} from "./portfolio-schedule.mjs";
+import {portfolioSchedule,previewPortfolioExecutionImpact} from "./portfolio-schedule.mjs";
 
 const DAY=86400000;
 function validDate(v){
@@ -83,10 +83,12 @@ export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForU
  * interdependencies enter the residual CPM. Recorded finishes are preserved
  * as facts, never treated as evidence of accepted deliverables.
  * @param {any} snapshot @param {string} projectId
- * @param {Parameters<typeof inspectExecutionInputs>[1]} [options]
+ * @param {NonNullable<Parameters<typeof inspectExecutionInputs>[1]>&{includePortfolioImpact?:boolean}} [options]
  */
 export function forecastProjectExecution(snapshot,projectId,options={}){
  validate(snapshot);
+ if(options.includePortfolioImpact!==undefined&&typeof options.includePortfolioImpact!=="boolean")
+  throw Error("Некорректное условие анализа портфеля");
  const project=snapshot.projects.find(p=>p.id===projectId);
  if(!project)throw Error("Проект не найден");
  const input=inspectExecutionInputs(project,options);
@@ -98,9 +100,10 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  conditions.push("Ресурсная доступность и приёмка результата отдельно не подтверждаются.");
  const result={...input,projectId,projectName:project.name,sourceRevision:snapshot.revision,
   currentPlanFinish:current.projectedFinish,deadline:current.deadline,conditions,
-  available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,
+  available:false,kind:"unavailable",remainingStart:null,finish:null,finishShiftDays:null,deadlineSlipDays:null,portfolioImpact:null,
   rows:input.rows.map(r=>({...r,currentPlanStart:null,currentPlanFinish:null,currentPlanCritical:null,projectedStart:null,projectedFinish:null,critical:null}))};
  if(input.globalIssues.length||input.totals.issues)return result;
+ const withImpact=value=>options.includePortfolioImpact?{...value,portfolioImpact:previewPortfolioExecutionImpact(snapshot,portfolio,{projectId,finish:value.finish,asOf:value.asOf,kind:value.kind},{scheduleMemo:memo})}:value;
  // Read the same dependency-adjusted Work plan from the calculation memo.
  // These are planned boundaries, never inferred actual dates.
  if(current.projectedStart){
@@ -113,8 +116,8 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  }
  const recordedFinish=maxDate(...input.rows.map(r=>r.actualFinish));
  if(input.totals.remaining===0){
-  return {...result,available:true,kind:"recorded_only",finish:recordedFinish,
-   finishShiftDays:difference(recordedFinish,current.projectedFinish),deadlineSlipDays:current.deadline?Math.max(0,difference(recordedFinish,current.deadline)):null};
+  return withImpact({...result,available:true,kind:"recorded_only",finish:recordedFinish,
+   finishShiftDays:difference(recordedFinish,current.projectedFinish),deadlineSlipDays:current.deadline?Math.max(0,difference(recordedFinish,current.deadline)):null});
  }
  if(project.status==="paused"||project.status==="cancelled"||project.status==="completed"){
   result.globalIssues.push("Состояние проекта не допускает прогноз продолжения. Сначала уточните состояние.");return result;
@@ -142,10 +145,10 @@ export function forecastProjectExecution(snapshot,projectId,options={}){
  }
  const rowsById=new Map(plan.rows.map(r=>[r.id,r]));
  const finish=maxDate(recordedFinish,plan.estimatedFinish);
- return {...result,available:true,kind:"remaining",remainingStart,finish,
+ return withImpact({...result,available:true,kind:"remaining",remainingStart,finish,
   finishShiftDays:difference(finish,current.projectedFinish),deadlineSlipDays:current.deadline?Math.max(0,difference(finish,current.deadline)):null,
   rows:result.rows.map(row=>{
    const projected=rowsById.get(row.id);
    return projected?{...row,projectedStart:projected.startDate,projectedFinish:projected.finishDate,critical:projected.critical}:row;
-  })};
+  })});
 }

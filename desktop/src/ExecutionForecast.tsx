@@ -3,6 +3,7 @@ import {inspectExecutionInputs} from "../../src/execution-forecast.mjs";
 import {createPlanningJobController} from "./planning-worker-client.mjs";
 import {executionTimeline} from "./scenario-timeline.mjs";
 import {Lane} from "./PlanFactTimeline";
+import {ExecutionPortfolioImpact} from "./ExecutionPortfolioImpact";
 import "./execution-forecast.css";
 
 type Estimate={days:string;readyDate:string};
@@ -12,9 +13,10 @@ const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+"
 const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
 
 /** Temporary scenario. All facts are read from the existing Work model. */
-export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;project:any;onOpenWork:(id:string)=>void}){
+export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject}:{snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void}){
  const [open,setOpen]=useState(false),[asOf,setAsOf]=useState(localDate),[usePlan,setUsePlan]=useState(false);
- const [showTimeline,setShowTimeline]=useState(true);
+ const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(false);
+ const hasDependents=useMemo(()=>(snapshot.portfolioLinks??[]).some(link=>link.from===project.id),[snapshot.portfolioLinks,project.id]);
  const [estimates,setEstimates]=useState<Record<string,Estimate>>({}),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
  const resultHeading=useRef<HTMLParagraphElement|null>(null);
@@ -22,10 +24,10 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
  if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
  const job=jobRef.current;
  const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("");setFilter(old=>old==="critical"?"remaining":old)};
- useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setFilter("issues");setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
+ useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setIncludeImpact(false);setFilter("issues");setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
  const remaining=useMemo(()=>Object.entries(estimates).flatMap(([workId,value])=>value.days!==""||value.readyDate!==""?
   [{workId,days:value.days===""?null:Number(value.days),readyDate:value.readyDate||null}]:[]),[estimates]);
- const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan}),[asOf,remaining,usePlan]);
+ const options=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan,includePortfolioImpact:hasDependents&&includeImpact}),[asOf,remaining,usePlan,hasDependents,includeImpact]);
  const inspection=useMemo(()=>open?inspectExecutionInputs(project,options):null,[open,project,options]);
  const result=calculation?.snapshot===snapshot?calculation?.value:null;
  const rows=useMemo(()=>{
@@ -56,7 +58,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
    <p className="minor">Это отдельный расчёт на дату оценки. Введённые здесь оценки временные и не сохраняются. При смене даты или редакции проекта их нужно уточнить заново. Контрольный план, текущие сроки, состояния и фактические даты не изменяются.</p>
    <div className="atlas-network-controls">
     <label>Дата оценки<input aria-label="Дата оценки исполнения" type="date" value={asOf}
-     onChange={e=>{invalidate();setAsOf(e.target.value);setEstimates({});setUsePlan(false);setPage(0)}}/></label>
+     onChange={e=>{invalidate();setAsOf(e.target.value);setEstimates({});setUsePlan(false);setIncludeImpact(false);setPage(0)}}/></label>
     <label>Поиск работы<input type="search" aria-label="Поиск работы для прогноза исполнения" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
     <label>Работы<select aria-label="Фильтр прогноза исполнения" value={filter} onChange={e=>{setFilter(e.target.value as Filter);setPage(0)}}>
      <option value="issues">Требуют уточнения / введены оценки</option><option value="remaining">Оставшиеся</option><option value="all">Все</option>
@@ -65,6 +67,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
    </div>
    <label className="atlas-check"><input type="checkbox" aria-label="Использовать плановую длительность не начатых работ" checked={usePlan}
     onChange={e=>{invalidate();setUsePlan(e.target.checked);setPage(0)}}/> Для работ без введённого начала использовать полную плановую длительность</label>
+   {hasDependents&&<label className="atlas-check"><input type="checkbox" aria-label="Оценить влияние на зависимые проекты" checked={includeImpact} onChange={e=>{invalidate();setIncludeImpact(e.target.checked)}}/> Оценить влияние на зависимые проекты</label>}
    <div className="metric-grid">
     <div><small>Работ с введённым финишем</small><strong>{inspection.totals.recordedFinish}</strong></div>
     <div><small>Оставшихся работ</small><strong>{inspection.totals.remaining}</strong></div>
@@ -74,7 +77,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
    <div className="button-row">
     <button type="button" className="action-button primary" disabled={running||!inspection.dateValid} onClick={calculate}>Рассчитать прогноз исполнения</button>
     {running&&<button type="button" className="action-button" onClick={invalidate}>Отменить расчёт</button>}
-    <button type="button" className="action-button" onClick={()=>{invalidate();setEstimates({});setUsePlan(false);setPage(0)}}>Очистить условия</button>
+    <button type="button" className="action-button" onClick={()=>{invalidate();setEstimates({});setUsePlan(false);setIncludeImpact(false);setPage(0)}}>Очистить условия</button>
    </div>
    {running&&<p role="status" className="minor">Вычисляется остаток проекта. Можно изменить условия или отменить расчёт.</p>}
    {error&&<p role="alert" className="atlas-schedule-warning">{error}</p>}
@@ -90,6 +93,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork}:{snapshot:any;pr
     </div>}
     {result.globalIssues.map((message:string)=><p className="atlas-schedule-warning" key={message}>{message}</p>)}
     {result.conditions.map((message:string)=><p className="minor" key={message}>{message}</p>)}
+    {result.portfolioImpact&&<ExecutionPortfolioImpact value={result.portfolioImpact} onOpenProject={onOpenProject}/>}
     {result.available&&<button type="button" className="action-button" aria-expanded={showTimeline} onClick={()=>setShowTimeline(v=>!v)}>{showTimeline?"Скрыть график исполнения":"Показать график исполнения"}</button>}
    </div>}
    {!result&&inspection.globalIssues.map(message=><p className="atlas-schedule-warning" key={message}>{message}</p>)}

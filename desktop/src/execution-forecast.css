@@ -3,3 +3,6 @@
 .atlas-execution-tracks{display:grid;gap:3px;min-width:0}
 .atlas-execution-tracks .atlas-scenario-track{margin:0 5px}
 .atlas-execution-assessment{position:absolute;top:-2px;bottom:-2px;border-left:2px dotted #64748b;pointer-events:none;transform:translateX(-50%)}
+.atlas-execution-impact{min-width:0;margin:9px 0;padding:8px 0;border-top:1px solid #8795a944}
+.atlas-execution-impact h3{margin:3px 0 6px;font-size:13px}
+.atlas-execution-impact .atlas-network-controls{margin:5px 0}

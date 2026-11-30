@@ -35,12 +35,34 @@ export function projectedFinishLabel(row){
 // A dependency means successor may start only after the predecessor's CPM finish.
 // The estimate uses the canonical calendar-aware CPM, not capacity or acceptance.
 export function portfolioSchedule(snapshot,{scheduleMemo=null}={}) {
+ return calculatePortfolioSchedule(snapshot,scheduleMemo,null);
+}
+
+// The private comparison path may substitute one conditional delivery
+// boundary from a residual forecast. The ordinary plan API cannot do so.
+function calculatePortfolioSchedule(snapshot,scheduleMemo,scenario){
  const order=validatePortfolioLinks(snapshot), projects=new Map(snapshot.projects.map(p=>[p.id,p]));
  const inputs=new Map(order.map(id=>[id,[]]));
  for(const link of snapshot.portfolioLinks||[])inputs.get(link.to).push(link.from);
  const byId=new Map();
  for(const id of order){
   const p=projects.get(id),incoming=inputs.get(id);
+  if(scenario){
+   const previous=scenario.before.byId.get(id);
+   if(id===scenario.id){
+    // Only the hypothetical delivery boundary changes. This private row
+    // is never a replacement project plan or evidence of delivery.
+    byId.set(id,{...previous,projectedFinishDay:scenario.finishDay,
+     projectedFinish:dateOf(scenario.finishDay),
+     deadlineSlipDays:previous.deadline?Math.max(0,scenario.finishDay-day(previous.deadline)):null});
+    continue;
+   }
+   // Reuse untouched projections. The same canonical loop recalculates
+   // just the affected successor paths at the changed calendar start.
+   if(incoming.every(from=>byId.get(from)===scenario.before.byId.get(from))){
+    byId.set(id,previous);continue;
+   }
+  }
   const plannedStartDay=day(p.startDate),dueDay=day(p.dueDate);
   const plannedPlan=scheduleProject(p,{calendarLibrary:snapshot.calendarLibrary??[],memo:scheduleMemo});
   const hasEstimate=p.items.length>0;
@@ -247,4 +269,42 @@ export function portfolioScheduleChangeSummary(before,after,sourceProjectId){
   shiftedTotal,laterTotal,earlierTotal,undatedTotal,restoredTotal,
   newDeadlineRisks,resolvedDeadlineRisks,rows
  };
+}
+
+/** Conditional downstream PLAN impact of an available residual execution
+ * calculation on this same immutable snapshot. Called from that calculation,
+ * with its existing baseline and memo; never updates saved dates or facts.
+ * @param {any} snapshot
+ * @param {ReturnType<typeof portfolioSchedule>} before
+ * @param {{projectId:string,finish:string,asOf:string,kind:string}} boundary
+ * @param {{scheduleMemo?:any}} [options]
+ */
+export function previewPortfolioExecutionImpact(snapshot,before,{projectId,finish,asOf,kind},{scheduleMemo=null}={}){
+ const unavailable=reason=>({available:false,kind:"conditional_plan_impact",reason});
+ const source=before.byId.get(projectId),finishDay=day(finish),asOfDay=day(asOf);
+ if(!source||!source.projectedStart||!source.projectedFinish||source.unavailableOrigins.length||
+    source.missingParents.length||finishDay===null||asOfDay===null||
+    !["remaining","recorded_only"].includes(kind)||finishDay<day(source.projectedStart)||
+    (kind==="remaining"?finishDay<asOfDay:finishDay>asOfDay))
+  return unavailable("Нет согласованной исходной границы для расчёта зависимых проектов.");
+ // A hypothetical result only supplies this boundary. Other project
+ // deliveries continue to use the exact existing dependency-adjusted plan.
+ let after;
+ try{
+  after=source.projectedFinishDay===finishDay?before:
+   calculatePortfolioSchedule(snapshot,scheduleMemo,{before,id:projectId,finishDay});
+ }catch(error){
+  return unavailable("Календарные последствия не рассчитаны: "+(error instanceof Error?error.message:String(error)));
+ }
+ const comparison=portfolioScheduleChangeSummary(before,after,projectId);
+ const projects=new Map(snapshot.projects.map(p=>[p.id,p]));
+ const rows=comparison.rows.map(row=>{
+  const project=projects.get(row.id);
+  const recordedFacts=project.items.filter(w=>w.actualStartDate||w.actualFinishDate).length;
+  const stateSignals=project.items.filter(w=>w.state!=="todo").length;
+  return {...row,recordedFacts,stateSignals,needsExecutionReview:recordedFacts>0||stateSignals>0||project.status==="completed"};
+ });
+ return {...comparison,rows,available:true,kind:"conditional_plan_impact",
+  executionReviewTotal:rows.filter(row=>row.needsExecutionReview).length,
+  warning:"Это условное изменение календарного плана зависимых проектов, а не прогноз их фактического исполнения. Даты поставок, факты, остатки и ресурсная доступность зависимых проектов не подтверждаются."};
 }
