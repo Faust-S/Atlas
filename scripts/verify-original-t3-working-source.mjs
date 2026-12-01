@@ -53,15 +53,23 @@ export function verifyOriginalConsumerBuildReceipt(log,digest){
   need(typeof log==='string'&&/^[a-f0-9]{64}$/.test(digest),
     'ATLAS_ORIGINAL_CONSUMER_RECEIPT_INVALID');
   const lines=log.split(/\r?\n/);
-  const exact=(key,value)=>{
+  const exact=(key,value,count=1)=>{
     const matches=lines.filter(line=>line.startsWith(key+'='));
-    return matches.length===1&&matches[0].slice(key.length+1).toLowerCase()===value.toLowerCase();
+    return matches.length===count&&matches.every(line=>line.slice(key.length+1).toLowerCase()===value.toLowerCase());
   };
-  need(exact('original_t3_head',pin.nativeT3.revision)&&
-    exact('original_consumer_sha256',digest)&&
+  const loader=pin.kernel.files.find(file=>file.path==='_iwxa/loader.js');
+  // The original builder reports the same consumer digest at compilation and Setup.
+  need(exact('private_t3_head',pin.nativeT3.revision)&&
+    exact('original_t3_head',pin.nativeT3.revision)&&
+    exact('one_core_head',pin.oneCore.revision)&&
+    exact('one_core_tree',pin.oneCore.tree)&&
+    exact('original_t2_loader_sha256',loader.sha256)&&
+    exact('original_t2_runtime_sha256',pin.kernel.runtimeSha256)&&
+    exact('original_consumer_sha256',digest,2)&&
     exact('installed_one_core_candidate',pin.kernel.artifactId)&&
     exact('installed_one_core_release_accepted','false')&&
-    lines.filter(line=>line==='CENTER_PRIVATE_T3_D3_SETUP_CORE_READY').length===1,
+    ['ORIGINAL_T3_D3_ONE_DIST_ASSEMBLED','ORIGINAL_T3_D3_OWNER_BUILD_DONE',
+      'CENTER_PRIVATE_T3_D3_SETUP_CORE_READY'].every(marker=>lines.filter(line=>line===marker).length===1),
     'ATLAS_ORIGINAL_CONSUMER_WORKING_PIN_MISMATCH');
   return true;
 }
