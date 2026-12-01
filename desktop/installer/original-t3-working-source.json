@@ -28,15 +28,15 @@
   },
   "oneCore": {
     "repository": "Faust-S/knowledge",
-    "revision": "04075aabcac698ce433be04866944a2d8b1623af",
-    "tree": "786e4e69af4fbab4e7bb29d4f06c7143d5550fb7"
+    "revision": "d6f96faed5d52241b2b525561118e1849c15d74e",
+    "tree": "b7fba2715726ee6ffc02087b2b9f92eeb7eac586"
   },
   "nativeT3": {
     "repository": "Faust-S/T3",
-    "revision": "8b391d95e23b455749f324f01b2f68a5ee0d500a"
+    "revision": "bdf9e10b35decaf528561bf3fbdabe8f2b8983ed"
   },
   "agent": {
     "repository": "Faust-S/iwxa-personal-agent",
-    "revision": "4281ece138a6235236b3045b32c5065f28d89195"
+    "revision": "fd6f9c638fb02cc0bd294b051481f01a58546ff3"
   }
 }
