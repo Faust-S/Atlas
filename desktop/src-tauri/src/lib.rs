@@ -19,6 +19,7 @@ use uuid::Uuid;
 const MAX_FILE: u64 = 100 * 1024 * 1024;
 const MAX_IWXA_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PROJECTS: usize = 5000;
+const MAX_PLANNING_REVIEW_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -434,6 +435,36 @@ pub fn planning_head_cli() -> Option<i32> {
     }
     #[cfg(not(windows))]
     { Some(1) }
+}
+// Use the existing native navigation queue. A positive reply means queued
+// for review only, not a rendered preview or a created/saved amendment.
+pub fn planning_review_cli()->Option<i32>{
+    let mut args=std::env::args_os().skip(1);
+    if args.next().as_deref()!=Some(std::ffi::OsStr::new("--iwxa-review-planning")){return None;}
+    if args.next().is_some(){return Some(2);}
+    #[cfg(windows)]
+    {
+        let result=(||->Result<&'static str,String>{
+            let mut bytes=Vec::new();
+            std::io::stdin().lock().take(MAX_PLANNING_REVIEW_BYTES as u64+1).read_to_end(&mut bytes)
+                .map_err(|_|"ATLAS_PLANNING_REVIEW_INVALID")?;
+            if bytes.len()>MAX_PLANNING_REVIEW_BYTES{return Err("ATLAS_PLANNING_REVIEW_INVALID".into());}
+            let raw:Value=serde_json::from_slice(&bytes).map_err(|_|"ATLAS_PLANNING_REVIEW_INVALID")?;
+            let request=parse_planning_review(&raw)?;
+            let root=setup_core_data_root()?.ok_or("ATLAS_SETUP_OWNER_REQUIRED")?;
+            check_planning_review_source(&root.join("atlas-store-v1"),&request)?;
+            Ok(work_navigation_windows::send_planning_review(&request))
+        })();
+        let status=match result{Ok(s)=>s.to_owned(),Err(e)=>e};
+        let packet=serde_json::json!({"status":status});
+        let Ok(bytes)=to_json(&packet) else{return Some(1)};
+        let mut stdout=std::io::stdout().lock();
+        if stdout.write_all(&bytes).and_then(|_|stdout.write_all(b"\n"))
+            .and_then(|_|stdout.flush()).is_err(){return Some(1);}
+        Some(if packet["status"]=="REQUEST_QUEUED"{0}else{1})
+    }
+    #[cfg(not(windows))]
+    {Some(1)}
 }
 // Read the exact historical owner edition without restoring or rewriting it.
 // Both the observed head and archived manifest are checked under one existing
@@ -1132,6 +1163,28 @@ mod persistence_tests{
         assert!(read_root_readonly(&root.0).is_err());
         assert!(!root.0.join("atlas.lock").exists());
     }
+    #[test]
+    fn planning_review_is_only_a_bounded_source_pinned_navigation_request(){
+        let root=scratch();
+        let saved=snapshot(1,&["Canonical"]);
+        let first=commit_root(&root.0,"none",saved).unwrap();
+        let head:Value=serde_json::from_slice(&planning_head_bytes(&root.0).unwrap()).unwrap();
+        let packet=serde_json::json!({"kind":"ATLAS_PLANNING_REVIEW/1",
+            "source":{"generation":first.generation,"revision":"1","snapshotSha256":head["snapshotSha256"]},
+            "operation":"project.recovery","optionId":"combined",
+            "input":{"projectId":"p","changeIds":["a","b"],"includeCombined":true,"options":{}}});
+        assert_eq!(parse_window_navigation_ref(&to_json(&packet).unwrap()).unwrap(),packet);
+        let before=fs::read(root.0.join("head.json")).unwrap();
+        assert_eq!(check_planning_review_source(&root.0,&packet).unwrap(),packet);
+        let mut invalid=packet.clone();
+        invalid["source"]["revision"]=Value::String("2".into());
+        assert!(check_planning_review_source(&root.0,&invalid).is_err());
+        let mut write=packet.clone();write["approved"]=Value::Bool(true);
+        assert!(parse_planning_review(&write).is_err());
+        let mut wrong=packet.clone();wrong["operation"]=Value::String("atlas_commit".into());
+        assert!(parse_planning_review(&wrong).is_err());
+        assert_eq!(fs::read(root.0.join("head.json")).unwrap(),before);
+    }
     #[test]fn native_planning_head_reads_the_original_store_and_never_recovers_silently(){
         let root=scratch();
         assert!(planning_head_bytes(&root.0).is_err());
@@ -1217,9 +1270,71 @@ fn parse_window_work_ref(bytes:&[u8])->Result<Value,String>{
         obj.get("revision").and_then(Value::as_str).ok_or("ATLAS_WORK_REFERENCE_INVALID")?.into()];
     launch_work_ref(&args)?.ok_or("ATLAS_WORK_REFERENCE_INVALID".into())
 }
+// A planning review is an untrusted local navigation intent, never an
+// approval, accepted Result, candidate snapshot or Store mutation.
+fn parse_planning_review(raw:&Value)->Result<Value,String>{
+    let invalid=||"ATLAS_PLANNING_REVIEW_INVALID".to_owned();
+    let object=raw.as_object().ok_or_else(invalid)?;
+    if object.len()!=5||raw["kind"]!="ATLAS_PLANNING_REVIEW/1"{
+        return Err(invalid());
+    }
+    let pin=raw["source"].as_object().ok_or_else(invalid)?;
+    let generation=raw["source"]["generation"].as_str().ok_or_else(invalid)?;
+    let revision=raw["source"]["revision"].as_str().ok_or_else(invalid)?;
+    let sha=raw["source"]["snapshotSha256"].as_str().ok_or_else(invalid)?;
+    if pin.len()!=3||!Uuid::parse_str(generation).is_ok_and(|id|id.to_string()==generation)||
+       revision.is_empty()||(revision.len()>1&&revision.starts_with('0'))||
+       !revision.bytes().all(|b|b.is_ascii_digit())||
+       !revision.parse::<u64>().is_ok_and(|n|n<=9_007_199_254_740_991)||
+       sha.len()!=64||!sha.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){
+        return Err(invalid());
+    }
+    let valid_id=|s:&str| !s.is_empty()&&s.len()<=1024&&s.trim()==s&&!s.chars().any(char::is_control);
+    let option=raw["optionId"].as_str().filter(|s|valid_id(s)).ok_or_else(invalid)?;
+    let input=raw["input"].as_object().ok_or_else(invalid)?;
+    match raw["operation"].as_str(){
+        Some("project.recovery")=>{
+            if input.len()!=4||option!="combined"||
+               !raw["input"]["projectId"].as_str().is_some_and(valid_id)||
+               raw["input"]["includeCombined"]!=true||
+               !raw["input"]["options"].is_object(){
+                return Err(invalid());
+            }
+            let ids=raw["input"]["changeIds"].as_array().ok_or_else(invalid)?;
+            if ids.len()!=2||ids[0]==ids[1]||
+               !ids.iter().all(|id|id.as_str().is_some_and(valid_id)){
+                return Err(invalid());
+            }
+        },
+        Some("resource.compare")=>{
+            if input.len()!=2||!raw["input"]["resourceId"].as_str().is_some_and(valid_id)||
+               !raw["input"]["selection"].is_object(){
+                return Err(invalid());
+            }
+        },
+        _=>return Err(invalid())
+    }
+    if to_json(raw)?.len()>MAX_PLANNING_REVIEW_BYTES{return Err(invalid());}
+    Ok(raw.clone())
+}
+fn check_planning_review_source(root:&Path,raw:&Value)->Result<Value,String>{
+    let request=parse_planning_review(raw)?;
+    let head:Value=serde_json::from_slice(&planning_head_bytes(root)?)
+        .map_err(|_|"ATLAS_PLANNING_NATIVE_HEAD_INVALID")?;
+    for key in ["generation","revision","snapshotSha256"]{
+        if request["source"][key]!=head[key]{return Err("ATLAS_PLANNING_REVIEW_SOURCE_CHANGED".into());}
+    }
+    Ok(request)
+}
+#[tauri::command]
+fn atlas_check_planning_review(app:AppHandle,request:Value)->Result<Value,String>{
+    check_planning_review_source(&path_for(&app)?,&request)
+}
 fn parse_window_navigation_ref(bytes:&[u8])->Result<Value,String>{
-    if bytes.is_empty()||bytes.len()>2048{return Err("ATLAS_WORK_REFERENCE_INVALID".into());}
+    if bytes.is_empty()||bytes.len()>MAX_PLANNING_REVIEW_BYTES{return Err("ATLAS_WORK_REFERENCE_INVALID".into());}
     let raw:Value=serde_json::from_slice(bytes).map_err(|_|"ATLAS_WORK_REFERENCE_INVALID")?;
+    if raw["kind"]=="ATLAS_PLANNING_REVIEW/1"{return parse_planning_review(&raw);}
+    if bytes.len()>2048{return Err("ATLAS_WORK_REFERENCE_INVALID".into());}
     if let Some(obj)=raw.as_object(){
         if obj.len()==2&&obj.contains_key("handoffId")&&obj.contains_key("archiveSha256"){
             return result_handoff_ref(raw["handoffId"].as_str().ok_or("ATLAS_RESULT_HANDOFF_INVALID")?,
@@ -1231,8 +1346,8 @@ fn parse_window_navigation_ref(bytes:&[u8])->Result<Value,String>{
 
 #[cfg(windows)]
 mod work_navigation_windows {
-    use super::{parse_window_navigation_ref,Value};
-    use std::{ffi::c_void,sync::Mutex};
+    use super::{parse_window_navigation_ref,Value,MAX_PLANNING_REVIEW_BYTES};
+    use std::{ffi::c_void,sync::Mutex,path::PathBuf};
     use tauri::{AppHandle,Emitter};
 
     const WM_COPYDATA:u32=0x004a;
@@ -1261,6 +1376,15 @@ mod work_navigation_windows {
         fn GetWindowThreadProcessId(hwnd:isize,pid:*mut u32)->u32;
         fn SendMessageTimeoutW(hwnd:isize,msg:u32,w:usize,l:isize,
             flags:u32,timeout:u32,result:*mut usize)->isize;
+        fn EnumWindows(callback:Option<unsafe extern "system" fn(isize,isize)->i32>,data:isize)->i32;
+        fn IsWindowVisible(hwnd:isize)->i32;
+        fn SetForegroundWindow(hwnd:isize)->i32;
+    }
+    #[link(name="kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(access:u32,inherit:i32,pid:u32)->isize;
+        fn QueryFullProcessImageNameW(handle:isize,flags:u32,name:*mut u16,len:*mut u32)->i32;
+        fn CloseHandle(handle:isize)->i32;
     }
     fn property()->Vec<u16>{PROPERTY.encode_utf16().chain(Some(0)).collect()}
     unsafe extern "system" fn receive(hwnd:isize,msg:u32,w:usize,l:isize,
@@ -1270,7 +1394,7 @@ mod work_navigation_windows {
             // synchronous message. Never keep its pointer after returning.
             let data=&*(l as *const CopyData);
             if data.kind==DATA_KIND {
-                if data.data.is_null()||data.len==0||data.len>2048{return 0;}
+                if data.data.is_null()||data.len==0||data.len as usize>MAX_PLANNING_REVIEW_BYTES{return 0;}
                 let bytes=std::slice::from_raw_parts(data.data.cast::<u8>(),data.len as usize);
                 let Ok(work)=parse_window_navigation_ref(bytes) else{return 0};
                 let Ok(mut pending)=PENDING.lock() else{return 0};
@@ -1331,6 +1455,52 @@ mod work_navigation_windows {
             if result!=1{return "REQUEST_NOT_QUEUED";}
         }
         "REQUEST_QUEUED"
+    }
+    // Route only to a visible navigation-capable window of this exact
+    // installed executable. No caller-supplied HWND/PID or automatic second
+    // writer. Ambiguous or absent windows require a human action.
+    fn process_image(pid:u32)->Option<PathBuf>{
+        if pid==0{return None;}
+        unsafe{
+            let handle=OpenProcess(0x1000,0,pid);
+            if handle==0{return None;}
+            let mut buf=vec![0u16;32768];
+            let mut len=buf.len() as u32;
+            let ok=QueryFullProcessImageNameW(handle,0,buf.as_mut_ptr(),&mut len);
+            CloseHandle(handle);
+            if ok==0||len==0||len as usize>buf.len(){return None;}
+            PathBuf::from(String::from_utf16(&buf[..len as usize]).ok()?).canonicalize().ok()
+        }
+    }
+    unsafe extern "system" fn collect_candidate(hwnd:isize,state:isize)->i32{
+        let candidates=&mut *(state as *mut Vec<(isize,u32)>);
+        if candidates.len()>=1024{return 0;}
+        if IsWindowVisible(hwnd)!=0&&GetPropW(hwnd,property().as_ptr())==1{
+            let mut pid=0u32;
+            if GetWindowThreadProcessId(hwnd,&mut pid)!=0&&pid!=0{
+                candidates.push((hwnd,pid));
+            }
+        }
+        1
+    }
+    pub(super) fn send_planning_review(request:&Value)->&'static str{
+        let Some(exe)=std::env::current_exe().ok().and_then(|p|p.canonicalize().ok())
+            else{return "INSTALLATION_UNVERIFIED"};
+        let mut candidates=Vec::<(isize,u32)>::new();
+        let listed=unsafe{EnumWindows(Some(collect_candidate),&mut candidates as *mut _ as isize)};
+        if listed==0{return "WINDOW_ENUMERATION_UNAVAILABLE";}
+        let matches:Vec<_>=candidates.into_iter().filter(|(_,pid)|
+            process_image(*pid).is_some_and(|p|p.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy()))
+        ).collect();
+        if matches.is_empty(){return "WINDOW_NOT_FOUND";}
+        if matches.len()!=1{return "WINDOW_AMBIGUOUS";}
+        let (hwnd,pid)=matches[0];
+        if !process_image(pid).is_some_and(|p|p.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy())){
+            return "INSTALLATION_UNVERIFIED";
+        }
+        let status=send(hwnd,pid,request);
+        if status=="REQUEST_QUEUED"{unsafe{SetForegroundWindow(hwnd);}}
+        status
     }
 }
 #[tauri::command]
@@ -1625,7 +1795,7 @@ pub fn run(){
             atlas_export_iwxa,atlas_select_iwxa,atlas_restore_previous,
             atlas_list_history,atlas_restore_history,atlas_launch_work_ref,atlas_take_work_ref,
             atlas_read_revision,atlas_t3_capabilities,atlas_t3_inspect,atlas_t3_readback,
-            atlas_read_local_signed_result
+            atlas_read_local_signed_result,atlas_check_planning_review
         ])
         .run(tauri::generate_context!())
         .expect("IWXA Atlas desktop window could not be started");
