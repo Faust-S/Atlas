@@ -11,7 +11,8 @@ import {createInstalledAtlasT3Host,createInstalledAtlasSignedFileSurfacePorts}
 // recipient, registers it as nativeContinuationOwner, then passes its signed
 // D6 continuation to Stage 2. Both use the SAME Atlas Tauri Store.
 export {createInstalledAtlasT3NativeRecipient,
- createInstalledAtlasT3SignedFileRecipient,createInstalledAtlasT3Host} from "./atlas-t3-installed-host.mjs";
+ createInstalledAtlasT3SignedFileRecipient} from "./atlas-t3-installed-host.mjs";
+export {createInstalledAtlasT3Host} from "./atlas-t3-installed-host.mjs";
 export {createOriginalAgentExchangeReceiptPort} from "./atlas-t3-original-agent-exchange.mjs";
 // A ShadowRoot persists after unmount. Reuse only the one created by Atlas;
  // an unrelated host's existing shadow surface must remain untouched.
