@@ -82,12 +82,25 @@ def qualify():
     assert head.returncode==0,head.stderr
     pin=json.loads(head.stdout)
     source={key:pin[key] for key in ('generation','revision','snapshotSha256')}
-    packet={'kind':'ATLAS_PLANNING_REVIEW/1','source':source,
+    packet={'kind':'ATLAS_PLANNING_REVIEW/1','source':source,'reviewRef':'a'*64,
         'operation':'resource.compare','optionId':'assignment','input':{
         'resourceId':b['resourceId'],'selection':{
         'focus':{'projectId':project['id'],'workId':b['id']},
         'targetResourceIds':[free['id']],'workDelayDays':0,
         'projectDelayDays':0,'allowSequence':False}}}
+    def review_state():
+        read=cli('--iwxa-read-planning-head')
+        assert read.returncode==0
+        observed=json.loads(read.stdout)
+        request={key:observed[key] for key in ('generation','revision','snapshotSha256','snapshotText')}
+        request.update(operation='review.status',input={'reviewRef':packet['reviewRef'],
+            'sourceRevision':source['revision'],'installationSha256':'b'*64})
+        result=subprocess.run(['node',str(Path(__file__).resolve().parents[2]/'scripts'/'atlas-planning-native.mjs')],
+            input=json.dumps(request,ensure_ascii=False).encode('utf-8'),stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,timeout=35,creationflags=subprocess.CREATE_NO_WINDOW)
+        assert result.returncode==0,result.stderr
+        return json.loads(result.stdout)['value']
+    assert review_state()['state']=='NOT_OBSERVED'
     stale={**packet,'source':{**source,'snapshotSha256':'0'*64}}
     denied=cli('--iwxa-review-planning',stale)
     assert denied.returncode!=0 and json.loads(denied.stdout)['status']!='REQUEST_QUEUED'
@@ -166,6 +179,16 @@ def qualify():
     assert d.head()==saved
     click('Рассмотреть решение: Переназначение: Свободная бригада')
     d.wait_text('Назначение: Монтажный участок → Свободная бригада; конфликт: 2 / 0 → 0 / 0 дн.',35)
+    # Reopen the Agent-linked alternative after checking the existing routes.
+    click('Закрыть устранение конфликта')
+    queued=cli('--iwxa-review-planning',packet)
+    assert queued.returncode==0 and json.loads(queued.stdout)['status']=='REQUEST_QUEUED'
+    d.wait_text('Предложение по плану получено.',35)
+    click('Рассмотреть предложение по плану')
+    d.wait_text('Устранение конфликта: Монтажный участок',35)
+    click('Сравнить решения конфликта')
+    d.wait_text('Назначение: Монтажный участок → Свободная бригада; конфликт: 2 / 0 → 0 / 0 дн.',35)
+    assert review_state()['state']=='NOT_OBSERVED'
     fill('Обоснование решения конфликта',REASON)
     assert d.head()==saved
     v.capture('atlas-conflict-resolution-selection-820')
@@ -180,6 +203,10 @@ def qualify():
     assert base.stored_project(drafted,other['id'])==other
     proposal=p['changes'][-1]
     assert proposal['status']=='proposed' and not proposal.get('planAppliedAt')
+    feedback=review_state()
+    assert feedback['complete'] and feedback['state']=='PROPOSED' and not feedback['allApplied']
+    assert feedback['proposals'][0]['changeId']==proposal['id']
+    assert proposal['reference']=='iwxa:atlas:review:'+packet['reviewRef']+':'+source['revision']+':1:1'
     assert REASON in proposal['description'] and len(proposal['planAmendments'])==1
     action=proposal['planAmendments'][0]
     # Focal Work B came from its direct project link, not a name-based default.
@@ -196,6 +223,11 @@ def qualify():
     v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
     v.await_no_form()
     assert d.head()==drafted
+    assert review_state()['state']=='PROPOSED','unsaved approval exposed'
+    native.click_named('Сохранить','Button')
+    approved=v.await_saved(drafted)
+    assert review_state()['state']=='APPROVED'
+    drafted=approved
     click('Применить утверждённый план')
     keyboard.send_keys('{ENTER}')
     d.wait_text('План изменён в черновике.',35)
@@ -221,6 +253,10 @@ def qualify():
     assert not any('Устранить конфликт ресурса Монтажный участок'==x.window_text()
         for x in d.window().descendants(control_type='Button'))
     v.capture('atlas-conflict-resolution-cold-restore-820')
+    feedback=review_state()
+    assert feedback['state']=='APPLIED' and feedback['allApplied'] and feedback['complete']
+    assert feedback['proposals'][0]['changeId']==proposal['id'] and feedback['proposals'][0]['applicationDecisionId']
+    print('ATLAS13_NATIVE_REVIEW_FEEDBACK_COLD_RESTORE_PASS',flush=True)
     print('ATLAS12_NATIVE_CONFLICT_RESOLUTION_APPROVE_APPLY_COLD_RESTORE_PASS',flush=True)
 
 def qualify_four():
