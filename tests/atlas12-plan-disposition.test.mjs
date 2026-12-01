@@ -93,7 +93,7 @@ test('Direct queue navigation and independent native qualifications preserve a s
  assert.match(main,/openProjectTab\(projectId,target,validChange\?signal.ref!\:null\)/);
  assert.match(main,/r\.cause\.pendingPlanChangeId/);
  assert.match(app,/changes:"#atlas-plan-amendments"/);
- assert.match(wf,/Atlas-0.12-unqualified-candidate-/);
+ assert.match(wf,/Atlas-0.13-unqualified-candidate-/);
  assert.match(wf,/id: resource_qualification\s+continue-on-error: true/);
  assert.match(wf,/id: compound_qualification\s+continue-on-error: true/);
  assert.match(wf,/steps\.resource_qualification\.outcome/);
