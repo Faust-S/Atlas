@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
-const version="0.12.1";
+const version="0.13.0";
 
-test("Atlas 0.12 stable candidate keeps one product version and the original Setup Core",()=>{
+test("Atlas 0.13 stable candidate keeps one product version and the original Setup Core",()=>{
  const pkg=JSON.parse(read("desktop/package.json"));
  const lock=JSON.parse(read("desktop/package-lock.json"));
  const tauri=JSON.parse(read("desktop/src-tauri/tauri.conf.json"));
@@ -18,10 +18,10 @@ test("Atlas 0.12 stable candidate keeps one product version and the original Set
  assert.equal(product.id,"iwxa.atlas");
  assert.equal(product.data_namespace,tauri.identifier);
  assert.equal(product.entrypoint,"iwxa-atlas-desktop.exe");
- assert.match(read("desktop/src-tauri/Cargo.toml"),/^version = "0\.12\.1"$/m);
- assert.match(read("desktop/src-tauri/Cargo.lock"),/name = "iwxa-atlas-desktop"\nversion = "0\.12\.1"/);
+ assert.match(read("desktop/src-tauri/Cargo.toml"),/^version = "0\.13\.0"$/m);
+ assert.match(read("desktop/src-tauri/Cargo.lock"),/name = "iwxa-atlas-desktop"\nversion = "0\.13\.0"/);
  const setup=read("desktop/installer/build-setup-core.ps1");
- assert.match(setup,/IWXA-Atlas-0\.12\.1-Setup\.exe/);
+ assert.match(setup,/IWXA-Atlas-0\.13\.0-Setup\.exe/);
  assert.doesNotMatch(setup,/0\.12\.0-dev/);
  const workflow=read(".github/workflows/atlas-0-10-calendar-windows.yml");
  assert.match(workflow,/on:\n  workflow_dispatch:/);

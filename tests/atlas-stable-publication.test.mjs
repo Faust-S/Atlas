@@ -83,7 +83,7 @@ test("Only exact successful qualification with every required final gate can ide
   [v=>v.jobs[2].run_id=124,/REQUIRED_JOB_FAILED/],
   [v=>v.jobs[2].steps.find(s=>s.name==="Require all independent native qualifications").conclusion="skipped",/REQUIRED_STEP_FAILED/],
   [v=>v.jobs[1].steps=v.jobs[1].steps.filter(s=>s.name!=="Verify final dist assets, licenses and absence of source diagnostics"),/REQUIRED_STEP_FAILED/],
-  [v=>v.artifacts[0].name="Atlas-0.12-unqualified-candidate-"+prepared,/ACCEPTED_ARTIFACT_MISSING/],
+  [v=>v.artifacts[0].name="Atlas-0.13-unqualified-candidate-"+prepared,/ACCEPTED_ARTIFACT_MISSING/],
   [v=>v.artifacts.push({...v.artifacts[0]}),/ACCEPTED_ARTIFACT_MISSING/],
   [v=>v.artifacts[0].expired=true,/ARTIFACT_MISMATCH/],
   [v=>v.artifacts[0].digest="sha256:wrong",/ARTIFACT_MISMATCH/],

@@ -1,6 +1,6 @@
 // Exact stable publication contract. This never compiles or dispatches code.
 export const repository="Faust-S/Atlas";
-export const version="0.12.1";
+export const version="0.13.0";
 export const tag="v"+version;
 export const releaseRef="release/"+version;
 export const workflow="atlas-stable-publication";

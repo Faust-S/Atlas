@@ -1,4 +1,4 @@
-name: Atlas 0.12.1 plan revision source qualification
+name: Atlas 0.13.0 plan revision source qualification
 
 on:
   workflow_dispatch:

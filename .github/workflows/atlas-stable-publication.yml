@@ -1,4 +1,4 @@
-name: IWXA Atlas 0.12.1 publish exact accepted installer
+name: IWXA Atlas 0.13.0 publish exact accepted installer
 
 on:
   push:
@@ -55,9 +55,9 @@ jobs:
       ARTIFACT_SHA256: ${{ needs.gate.outputs.artifact_sha256 }}
       INSTALLER_SHA256: ${{ needs.gate.outputs.installer_sha256 }}
       REVIEW_REF: ${{ needs.gate.outputs.review_ref }}
-      RELEASE_TAG: v0.12.1
-      RELEASE_REF: release/0.12.1
-      RELEASE_ARTIFACT: IWXA-Atlas-0.12.1-Setup
+      RELEASE_TAG: v0.13.0
+      RELEASE_REF: release/0.13.0
+      RELEASE_ARTIFACT: IWXA-Atlas-0.13.0-Setup
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,9 +69,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$PREPARED"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_REF" --jq .object.sha)" = "$PREPARED"
-          test "$(jq -r .version desktop/package.json)" = 0.12.1
-          test "$(jq -r .version desktop/src-tauri/tauri.conf.json)" = 0.12.1
-          test "$(jq -r .version desktop/installer/atlas.json)" = 0.12.1
+          test "$(jq -r .version desktop/package.json)" = 0.13.0
+          test "$(jq -r .version desktop/src-tauri/tauri.conf.json)" = 0.13.0
+          test "$(jq -r .version desktop/installer/atlas.json)" = 0.13.0
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > accepted.zip
           printf '%s  accepted.zip\n' "$ARTIFACT_SHA256" | sha256sum --check -
           python - <<'PY'
@@ -89,7 +89,7 @@ jobs:
           test "$(sha256sum "publish/$RELEASE_ARTIFACT.exe" | cut -d' ' -f1)" = "$INSTALLER_SHA256"
           test "$(tr -d '\r\n' < "publish/$RELEASE_ARTIFACT.exe.sha256")" = "$INSTALLER_SHA256 *$RELEASE_ARTIFACT.exe"
           (cd publish && sha256sum --check "$RELEASE_ARTIFACT.exe.sha256")
-          cp docs/ATLAS_0_12_1_RELEASE_RU.md release-notes.txt
+          cp docs/ATLAS_0_13_0_RELEASE_RU.md release-notes.txt
           printf '\n## Принятая поставка\n\n- Исходная редакция: `%s`\n- Квалификация: %s/%s/actions/runs/%s\n- SHA-256 установщика: `%s`\n- Решение о публикации: %s\n' "$PREPARED" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$QUALIFIED_RUN" "$INSTALLER_SHA256" "$REVIEW_REF" >> release-notes.txt
       - name: Stage draft and compare uploaded bytes
         shell: bash
@@ -99,7 +99,7 @@ jobs:
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 1; fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then exit 1; fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_REF" --jq .object.sha)" = "$PREPARED"
-          gh release create "$RELEASE_TAG" "publish/$RELEASE_ARTIFACT.exe" "publish/$RELEASE_ARTIFACT.exe.sha256" --repo "$GITHUB_REPOSITORY" --target "$PREPARED" --title 'IWXA Atlas 0.12.1' --notes-file release-notes.txt --draft
+          gh release create "$RELEASE_TAG" "publish/$RELEASE_ARTIFACT.exe" "publish/$RELEASE_ARTIFACT.exe.sha256" --repo "$GITHUB_REPOSITORY" --target "$PREPARED" --title 'IWXA Atlas 0.13.0' --notes-file release-notes.txt --draft
           release="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish,assets)"
           test "$(jq -r .targetCommitish <<<"$release")" = "$PREPARED"
           test "$(jq -r .isDraft <<<"$release")" = true

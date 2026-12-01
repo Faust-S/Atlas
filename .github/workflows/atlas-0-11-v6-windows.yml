@@ -1,4 +1,4 @@
-name: IWXA Atlas 0.12.1 Windows stable candidate qualification
+name: IWXA Atlas 0.13.0 Windows stable candidate qualification
 
 on:
   workflow_dispatch:
@@ -84,10 +84,10 @@ jobs:
       - name: Preserve built candidate for diagnosis (not accepted)
         uses: actions/upload-artifact@v4
         with:
-          name: Atlas-0.12-unqualified-candidate-${{ inputs.prepared_sha || github.sha }}
+          name: Atlas-0.13-unqualified-candidate-${{ inputs.prepared_sha || github.sha }}
           path: |
-            artifacts/IWXA-Atlas-0.12.1-Setup.exe
-            artifacts/IWXA-Atlas-0.12.1-Setup.exe.sha256
+            artifacts/IWXA-Atlas-0.13.0-Setup.exe
+            artifacts/IWXA-Atlas-0.13.0-Setup.exe.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -342,10 +342,10 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: IWXA-Atlas-0.12.1-Setup
+          name: IWXA-Atlas-0.13.0-Setup
           path: |
-            artifacts/IWXA-Atlas-0.12.1-Setup.exe
-            artifacts/IWXA-Atlas-0.12.1-Setup.exe.sha256
+            artifacts/IWXA-Atlas-0.13.0-Setup.exe
+            artifacts/IWXA-Atlas-0.13.0-Setup.exe.sha256
           if-no-files-found: error
           retention-days: 30
 
