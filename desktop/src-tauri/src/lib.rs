@@ -1275,7 +1275,11 @@ fn parse_window_work_ref(bytes:&[u8])->Result<Value,String>{
 fn parse_planning_review(raw:&Value)->Result<Value,String>{
     let invalid=||"ATLAS_PLANNING_REVIEW_INVALID".to_owned();
     let object=raw.as_object().ok_or_else(invalid)?;
-    if object.len()!=5||raw["kind"]!="ATLAS_PLANNING_REVIEW/1"{
+    if (object.len()!=5&&!(object.len()==6&&object.contains_key("reviewRef")))||raw["kind"]!="ATLAS_PLANNING_REVIEW/1"{
+        return Err(invalid());
+    }
+    if object.contains_key("reviewRef")&&!raw["reviewRef"].as_str().is_some_and(|s|
+        s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))){
         return Err(invalid());
     }
     let pin=raw["source"].as_object().ok_or_else(invalid)?;

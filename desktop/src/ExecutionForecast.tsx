@@ -16,7 +16,7 @@ const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+"
 const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
 
 /** Temporary scenario. All facts are read from the existing Work model. */
-export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork,onCreateCombined,initialReview}:{initialReview?:RecoveryReview;snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void;onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string})=>boolean}){
+export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork,onCreateCombined,initialReview}:{initialReview?:RecoveryReview;snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void;onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string},options?:unknown)=>boolean}){
  const initial=initialReview?.input.options;
  const [open,setOpen]=useState(Boolean(initial)),[asOf,setAsOf]=useState(initial?.asOf??localDate()),[usePlan,setUsePlan]=useState(initial?.usePlanForUnstarted??false);
  const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(initial?.includePortfolioImpact??false),[includeResources,setIncludeResources]=useState(initial?.includeResources??false);

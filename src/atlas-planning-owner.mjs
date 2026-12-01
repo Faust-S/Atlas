@@ -6,10 +6,11 @@ import {forecastProjectExecution} from "./execution-forecast.mjs";
 import {compareExecutionRecovery} from "./execution-recovery.mjs";
 import {inspectResourceConflictResolution,compareResourceConflictResolution} from "./resource-conflict-resolution.mjs";
 import {createCombinedExecutionAmendment} from "./plan-amendment.mjs";
+import {inspectPlanningReview} from "./atlas-planning-review.mjs";
 
 export const ATLAS_PLANNING_OPERATIONS=Object.freeze([
  "portfolio.schedule","portfolio.resources","project.inspect","project.forecast",
- "project.recovery","resource.inspect","resource.compare"
+ "project.recovery","resource.inspect","resource.compare","review.status"
 ]);
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const deny=()=>{throw Object.assign(Error("ATLAS_PLANNING_NOT_AUTHORIZED"),{code:"ATLAS_PLANNING_NOT_AUTHORIZED",outcome:"DENIED"});};
@@ -130,6 +131,7 @@ function calculate(snapshot,operation,input){
    fields(input,["resourceId"]);return inspectResourceConflictResolution(snapshot,id(input.resourceId));
   case "resource.compare":
    fields(input,["resourceId","selection"]);return compareResourceConflictResolution(snapshot,id(input.resourceId),cleanSelection(input.selection));
+  case "review.status":return inspectPlanningReview(snapshot,input);
   default:fail("ATLAS_PLANNING_OPERATION_UNSUPPORTED");
  }
 }

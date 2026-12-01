@@ -8,7 +8,7 @@ const status:Record<string,string>={proposed:"Предложена",deferred:"О
 /** Compare ordinary existing changes in the current residual assessment. */
 export function ExecutionRecoveryComparison({snapshot,project,reference,options,onOpenChange,onCreateCombined,initialReview}:{initialReview?:RecoveryReview;
  snapshot:any;project:any;reference:any;options:any;onOpenChange:(id:string|null)=>void;
- onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string})=>boolean}){
+ onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string},options?:unknown)=>boolean}){
  const [expanded,setExpanded]=useState(Boolean(initialReview)),[first,setFirst]=useState(initialReview?.input.changeIds[0]??""),[second,setSecond]=useState(initialReview?.input.changeIds[1]??"");
  const [includeCombined,setIncludeCombined]=useState(initialReview?.input.includeCombined??false),[draftOpen,setDraftOpen]=useState(false);
  const [title,setTitle]=useState("Совместное восстановление исполнения"),[rationale,setRationale]=useState("");
@@ -95,7 +95,7 @@ export function ExecutionRecoveryComparison({snapshot,project,reference,options,
         <label>Обоснование<textarea aria-label="Обоснование составной заявки" maxLength={2000} rows={3} value={rationale} onChange={e=>setRationale(e.target.value)}/></label>
         <p className="minor">Проверьте совместные действия и отдельно утвердите новую заявку в разделе изменений. Сохранение черновика и применение плана остаются отдельными действиями.</p>
         <button type="button" className="action-button primary" disabled={!title.trim()||rationale.trim().length<8||running}
-         onClick={()=>{if(onCreateCombined(snapshot,o.changeIds,{title,rationale})){setDraftOpen(false);setRationale("")}}}>Создать составную заявку в черновике</button>
+         onClick={()=>{if(onCreateCombined(snapshot,o.changeIds,{title,rationale},options)){setDraftOpen(false);setRationale("")}}}>Создать составную заявку в черновике</button>
        </div>}
       </>}
      </article>)}

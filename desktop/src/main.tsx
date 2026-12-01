@@ -71,7 +71,7 @@ import {findConfirmedAtlasT3Decision} from "../../src/atlas-t3-confirmed-project
 import {invokeAtlasHost,type AtlasEmbeddedHost,
  type AtlasT3SignedFilePreview,type AtlasT3SignedFileRoute} from "./embedded-host";
 import {openStandaloneAtlasSignedFileRoute} from "./atlas-t3-standalone-recipient.mjs";
-import {parsePlanningReview,assertPlanningReviewCurrent,type PlanningReview} from "../../src/atlas-planning-review.mjs";
+import {parsePlanningReview,assertPlanningReviewCurrent,linkPlanningReview,type PlanningReview} from "../../src/atlas-planning-review.mjs";
 
 // Show the same product version that was packaged in Tauri, without leaking
 // a previous release's branding into a development installation.
@@ -927,14 +927,18 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");
  };
  const issue=(e:unknown)=>{setError(deepFreezeError(e));setMessage("");};
- const prepareCombinedExecution=(source:Atlas,projectId:string,ids:string[],details:{title:string;rationale:string})=>{
+ const prepareCombinedExecution=(source:Atlas,projectId:string,ids:string[],details:{title:string;rationale:string},options?:unknown)=>{
   if(!ready||busyRef.current||!requireClosedForm())return false;
   try{
    if(latestSnapshot.current!==source||active!==projectId)throw Error("Проект изменился. Рассчитайте совместный вариант заново.");
    const result=createCombinedExecutionAmendment(source,projectId,ids,details);
-   mutate(result.state,"Составная заявка подготовлена в черновике.");
+   const request=currentPlanningReview?.source===source?currentPlanningReview.request:undefined;
+   const linked=options?linkPlanningReview(source,result.state,[{projectId,changeId:result.changeId}],request,
+     {operation:"project.recovery",optionId:"combined",input:{projectId,changeIds:ids,includeCombined:true,options}}):{state:result.state,linked:false};
+   mutate(linked.state,"Составная заявка подготовлена в черновике.");
    openProjectTab(projectId,"changes",result.changeId);
-   setMessage("Составная заявка подготовлена в черновике. Сохраните и рассмотрите её отдельно.");
+   setMessage("Составная заявка подготовлена в черновике. Сохраните и рассмотрите её отдельно."+
+     (request?.reviewRef?(linked.linked?" После сохранения её состояние будет доступно в Agent.":" Условия изменены; заявка не связана с исходным предложением Agent."):""));
    return true;
   }catch(e){issue(e);return false}
  };
@@ -2873,8 +2877,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
          onDraft={(comparison,optionId,choice)=>{
           if(!requireClosedForm()||busyRef.current)return false;
           try{
-           const result=createResourceConflictProposals(latestSnapshot.current,comparison,optionId,choice);
-           mutate(result.state,"Заявки по ресурсному конфликту подготовлены в черновике. Сохраните и рассмотрите их.");
+           const before=latestSnapshot.current;
+           const result=createResourceConflictProposals(before,comparison,optionId,choice);
+           const request=currentPlanningReview?.source===before?currentPlanningReview.request:undefined;
+           const linked=linkPlanningReview(before,result.state,result.refs,request,
+             {operation:"resource.compare",optionId,input:{resourceId:comparison.resourceId,selection:comparison.selection}});
+           mutate(linked.state,"Заявки по ресурсному конфликту подготовлены в черновике. Сохраните и рассмотрите их."+
+             (request?.reviewRef?(linked.linked?" После сохранения их состояние будет доступно в Agent.":" Условия изменены; заявки не связаны с исходным предложением Agent."):""));
            setResourceResolutionId(null);setResourceResolutionFocus(null);setResourceComparisonId(null);
            setPortfolioPlanSelection({first:result.refs,second:[],expanded:true});
            setPortfolioJump("plan-sets");return true;
@@ -3829,7 +3838,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}
     {tab==="reality"&&<ExecutionForecast key={project.id+":"+(currentPlanningReview?.request.operation==="project.recovery"?currentPlanningReview.serial:0)} snapshot={data} project={project}
-     initialReview={currentPlanningReview?.request.operation==="project.recovery"&&currentPlanningReview.request.input.projectId===project.id?currentPlanningReview.request:undefined} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details)=>prepareCombinedExecution(source,project.id,ids,details)}/>}
+     initialReview={currentPlanningReview?.request.operation==="project.recovery"&&currentPlanningReview.request.input.projectId===project.id?currentPlanningReview.request:undefined} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details,options)=>prepareCombinedExecution(source,project.id,ids,details,options)}/>}
     {tab==="reality"&&<section className="surface"><div className="section-heading"><div><h2>Что известно о результате</h2>
      <p>Посмотрите, что подтверждено записями, какие сведения устарели и что ещё нужно проверить.</p></div>
      <div className="button-row"><Action onClick={()=>openEditor("target")}>＋ Требование</Action><Action onClick={()=>openEditor("finding")} disabled={!project.targets?.length}>＋ Наблюдение</Action></div></div>
