@@ -531,7 +531,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [workLinkText,setWorkLinkText]=useState("");
  const launchWorkRequested=useRef(false);
  const [localResultHandoffs,setLocalResultHandoffs]=useState<LocalResultHandoff[]>([]);
- const [pendingPlanningReview,setPendingPlanningReview]=useState<PlanningReview|null>(null);
+ const [planningReviewQueue,setPlanningReviewQueue]=useState<PlanningReview[]>([]);
+ const pendingPlanningReview=planningReviewQueue[0]??null;
  const [planningReview,setPlanningReview]=useState<{source:Atlas;request:PlanningReview;serial:number}|null>(null);
  const planningReviewSerial=useRef(0);
  const currentPlanningReview=planningReview?.source===data?planningReview:null;
@@ -1580,7 +1581,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     setResourceComparisonId(null);setResourceResolutionFocus(nav.focus);setResourceResolutionId(nav.resourceId);setPortfolioJump("resources");
    }
    setPlanningReview({source:started,request:review,serial:++planningReviewSerial.current});
-   setPendingPlanningReview(old=>old===request?null:old);
+   setPlanningReviewQueue(old=>old[0]===request?old.slice(1):old);
    setError("");setMessage("Условия предложения получены. Пересчитайте вариант в Atlas, рассмотрите последствия и отдельно подготовьте обычную заявку.");
   }catch(e){
    issue(Error("Не удалось открыть предложение по плану. "+deepFreezeError(e)));
@@ -1590,7 +1591,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(raw&&typeof raw==="object"&&"kind" in raw&&(raw as {kind?:unknown}).kind==="ATLAS_PLANNING_REVIEW/1"){
    try{
     const request=parsePlanningReview(raw);
-    setPendingPlanningReview(old=>old??request);
+    setPlanningReviewQueue(old=>old.some(item=>JSON.stringify(item)===JSON.stringify(request))?old:[...old,request]);
    }catch(e){issue(e)}
    return;
   }
@@ -2632,7 +2633,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    {error&&<div className="alert error" role="alert">{error}<button onClick={()=>setError("")} aria-label="Закрыть сообщение">×</button></div>}
    {message&&<div className="alert notice" role="status">{message}<button onClick={()=>setMessage("")} aria-label="Закрыть сообщение">×</button></div>}
    {!embedded&&pendingPlanningReview&&<div className="alert notice" role="status">
-    <div><strong>Предложение по плану получено.</strong>
+    <div><strong>Предложение по плану получено.</strong>{planningReviewQueue.length>1&&<p className="minor">В очереди: {planningReviewQueue.length}.</p>}
      <p className="minor">{pendingPlanningReview.source.generation!==generation||pendingPlanningReview.source.revision!==String(data.revision)?
        "Редакция предложения отличается от открытого портфеля. Перечитайте актуальный план в Agent.":
        dirty||editor||!persisted?"Сохраните портфель и закройте формы. Если редакция изменится, понадобится новый расчёт.":
@@ -2641,7 +2642,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
        Boolean(signedResultPreview)||pendingImport!==null||savedVersions!==null||savedRefPreview!==null||
        pendingPlanningReview.source.generation!==generation||pendingPlanningReview.source.revision!==String(data.revision)}
        onClick={()=>void openPlanningReview()}>Рассмотреть предложение по плану</Action>
-      <Action disabled={busy} onClick={()=>setPendingPlanningReview(null)}>Закрыть предложение</Action></div>
+      <Action disabled={busy} onClick={()=>setPlanningReviewQueue(old=>old.slice(1))}>Закрыть предложение</Action></div>
     </div>
    </div>}
    {!embedded&&localResultHandoffs.length>0&&<div className="alert notice" role="status">

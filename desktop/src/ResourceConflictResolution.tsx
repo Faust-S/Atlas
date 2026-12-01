@@ -23,7 +23,7 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
  onDraft:(comparison:any,optionId:string,choice:{rationale:string;confirmTradeoff:boolean;confirmTechnology:boolean})=>boolean}){
  const initial=initialReview?.input.selection;
  const workKey=(w:{projectId:string;workId:string}|null|undefined)=>w?JSON.stringify([w.projectId,w.workId]):"";
- const [focusId,setFocusId]=useState(()=>workKey(initial?.focus??initialFocus)),[companionId,setCompanionId]=useState(()=>workKey(initial?.companion));
+ const [focusId,setFocusId]=useState(()=>initial?workKey(initial.focus):initialFocus?JSON.stringify([initialFocus.projectId,initialFocus.workId]):""),[companionId,setCompanionId]=useState(()=>workKey(initial?.companion));
  const [targetIds,setTargetIds]=useState<string[]>(()=>initial?.targetResourceIds.length?[...initial.targetResourceIds]:[""]),[workDelay,setWorkDelay]=useState(initial?.workDelayDays??7),[projectDelay,setProjectDelay]=useState(initial?.projectDelayDays??0);
  const [companionTargetIds,setCompanionTargetIds]=useState<string[]>(()=>[...(initial?.companionTargetResourceIds??[])]);
  const [extraIds,setExtraIds]=useState<string[]>(()=>(initial?.additionalWorks??[]).map(workKey));

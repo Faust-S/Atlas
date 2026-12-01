@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import sys
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -70,6 +71,42 @@ def qualify():
     d.stop()
     launch()
     assert d.head()==saved
+    # Send the exact saved-head proposal through the installed executable.
+    # This is the same navigation command used by Personal Agent, not test IPC.
+    def cli(command,packet=None):
+        return subprocess.run([str(d.APP),command],
+            input=None if packet is None else json.dumps(packet,ensure_ascii=False).encode('utf-8'),
+            stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=35,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+    head=cli('--iwxa-read-planning-head')
+    assert head.returncode==0,head.stderr
+    pin=json.loads(head.stdout)
+    source={key:pin[key] for key in ('generation','revision','snapshotSha256')}
+    packet={'kind':'ATLAS_PLANNING_REVIEW/1','source':source,
+        'operation':'resource.compare','optionId':'assignment','input':{
+        'resourceId':b['resourceId'],'selection':{
+        'focus':{'projectId':project['id'],'workId':b['id']},
+        'targetResourceIds':[free['id']],'workDelayDays':0,
+        'projectDelayDays':0,'allowSequence':False}}}
+    stale={**packet,'source':{**source,'snapshotSha256':'0'*64}}
+    denied=cli('--iwxa-review-planning',stale)
+    assert denied.returncode!=0 and json.loads(denied.stdout)['status']!='REQUEST_QUEUED'
+    assert d.head()==saved
+    queued=cli('--iwxa-review-planning',packet)
+    assert queued.returncode==0,queued.stdout
+    assert json.loads(queued.stdout)['status']=='REQUEST_QUEUED'
+    d.wait_text('Предложение по плану получено.',35)
+    assert d.head()==saved
+    click('Рассмотреть предложение по плану')
+    d.wait_text('Устранение конфликта: Монтажный участок',35)
+    assert d.head()==saved
+    click('Сравнить решения конфликта')
+    d.wait_text('Рассчитано решений конфликта: 1; доступны для заявки: 1.',35)
+    d.wait_text('Назначение: Монтажный участок → Свободная бригада; конфликт: 2 / 0 → 0 / 0 дн.',35)
+    assert d.head()==saved
+    v.capture('atlas-agent-planning-review-820')
+    click('Закрыть устранение конфликта')
+    print('ATLAS13_NATIVE_PLANNING_REVIEW_INTAKE_PASS',flush=True)
     # The dashboard and resource table must open the same decision surface.
     native.click_named('Ресурсы','Button')
     click('Устранить конфликт ресурса Монтажный участок')
