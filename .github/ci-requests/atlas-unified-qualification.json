@@ -1,0 +1,12 @@
+{
+  "workflow": "atlas-unified-qualification",
+  "prepared_sha": "017ce0163f0f20752b8a29a90eaff22512ec0e23",
+  "profile": "full-source-original-integration-installed-windows",
+  "pins": {
+    "originalT3": "55bce290ae6ae46504ce3952112d9ec80792b2a3",
+    "publicCenter": "52229f4e9f0d41ff835bad3e9f1f722a84599ff8",
+    "centerAtlas": "e5cc6ff593aa12eec3da8e8940ad5af5819b66fd",
+    "setupCore": "0ef7544e2a6fd5fab5994f7f25abbb960063908c"
+  },
+  "reason": "Qualify saved ordinary planning review feedback and real installed approval/application readback"
+}
