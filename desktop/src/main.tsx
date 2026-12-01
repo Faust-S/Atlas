@@ -932,7 +932,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   try{
    if(latestSnapshot.current!==source||active!==projectId)throw Error("Проект изменился. Рассчитайте совместный вариант заново.");
    const result=createCombinedExecutionAmendment(source,projectId,ids,details);
-   const request=currentPlanningReview?.source===source?currentPlanningReview.request:undefined;
+   const request=currentPlanningReview&&currentPlanningReview.source===source?currentPlanningReview.request:undefined;
    const linked=options?linkPlanningReview(source,result.state,[{projectId,changeId:result.changeId}],request,
      {operation:"project.recovery",optionId:"combined",input:{projectId,changeIds:ids,includeCombined:true,options}}):{state:result.state,linked:false};
    mutate(linked.state,"Составная заявка подготовлена в черновике.");
@@ -2879,7 +2879,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
           try{
            const before=latestSnapshot.current;
            const result=createResourceConflictProposals(before,comparison,optionId,choice);
-           const request=currentPlanningReview?.source===before?currentPlanningReview.request:undefined;
+           const request=currentPlanningReview&&currentPlanningReview.source===before?currentPlanningReview.request:undefined;
            const linked=linkPlanningReview(before,result.state,result.refs,request,
              {operation:"resource.compare",optionId,input:{resourceId:comparison.resourceId,selection:comparison.selection}});
            mutate(linked.state,"Заявки по ресурсному конфликту подготовлены в черновике. Сохраните и рассмотрите их."+
