@@ -1,0 +1,10 @@
+export type ReviewWork={projectId:string;workId:string};
+export type ReviewSelection={focus:ReviewWork;companion?:ReviewWork|null;additionalWorks?:ReviewWork[];targetResourceIds:string[];companionTargetResourceIds?:string[];workDelayDays:number;projectDelayDays:number;allowSequence:boolean};
+export type ReviewOptions={asOf:string;remaining:{workId:string;days?:number|null;readyDate?:string|null}[];usePlanForUnstarted:boolean;includePortfolioImpact:boolean;includeResources:boolean};
+type Source={generation:string;revision:string;snapshotSha256:string};
+type Base={kind:"ATLAS_PLANNING_REVIEW/1";source:Source;optionId:string};
+export type RecoveryReview=Base&{operation:"project.recovery";input:{projectId:string;options:ReviewOptions;changeIds:string[];includeCombined:true}};
+export type ResourceReview=Base&{operation:"resource.compare";input:{resourceId:string;selection:ReviewSelection}};
+export type PlanningReview=RecoveryReview|ResourceReview;
+export function parsePlanningReview(raw:unknown):PlanningReview;
+export function assertPlanningReviewCurrent(snapshot:any,generation:string,raw:unknown):PlanningReview;

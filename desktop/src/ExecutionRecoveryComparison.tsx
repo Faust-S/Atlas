@@ -1,15 +1,16 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
 import {createPlanningJobController} from "./planning-worker-client.mjs";
 import {ScenarioTimeline} from "./ScenarioTimeline";
+import type {RecoveryReview} from "../../src/atlas-planning-review.mjs";
 
 const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+" дн.";
 const status:Record<string,string>={proposed:"Предложена",deferred:"Отложена",approved:"Утверждена",in_progress:"В работе"};
 /** Compare ordinary existing changes in the current residual assessment. */
-export function ExecutionRecoveryComparison({snapshot,project,reference,options,onOpenChange,onCreateCombined}:{
+export function ExecutionRecoveryComparison({snapshot,project,reference,options,onOpenChange,onCreateCombined,initialReview}:{initialReview?:RecoveryReview;
  snapshot:any;project:any;reference:any;options:any;onOpenChange:(id:string|null)=>void;
  onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string})=>boolean}){
- const [expanded,setExpanded]=useState(false),[first,setFirst]=useState(""),[second,setSecond]=useState("");
- const [includeCombined,setIncludeCombined]=useState(false),[draftOpen,setDraftOpen]=useState(false);
+ const [expanded,setExpanded]=useState(Boolean(initialReview)),[first,setFirst]=useState(initialReview?.input.changeIds[0]??""),[second,setSecond]=useState(initialReview?.input.changeIds[1]??"");
+ const [includeCombined,setIncludeCombined]=useState(initialReview?.input.includeCombined??false),[draftOpen,setDraftOpen]=useState(false);
  const [title,setTitle]=useState("Совместное восстановление исполнения"),[rationale,setRationale]=useState("");
  const [result,setResult]=useState<any>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
  const heading=useRef<HTMLParagraphElement|null>(null);

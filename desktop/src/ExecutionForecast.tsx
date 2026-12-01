@@ -6,6 +6,7 @@ import {Lane} from "./PlanFactTimeline";
 import {ExecutionPortfolioImpact} from "./ExecutionPortfolioImpact";
 import {ExecutionRecoveryComparison} from "./ExecutionRecoveryComparison";
 import {ExecutionResourceCoverage,executionResourceIssue,executionResourceLabel} from "./ExecutionResourceCoverage";
+import type {RecoveryReview} from "../../src/atlas-planning-review.mjs";
 
 
 type Estimate={days:string;readyDate:string};
@@ -15,22 +16,31 @@ const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+"
 const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
 
 /** Temporary scenario. All facts are read from the existing Work model. */
-export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork,onCreateCombined}:{snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void;onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string})=>boolean}){
- const [open,setOpen]=useState(false),[asOf,setAsOf]=useState(localDate),[usePlan,setUsePlan]=useState(false);
- const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(false),[includeResources,setIncludeResources]=useState(false);
+export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork,onCreateCombined,initialReview}:{initialReview?:RecoveryReview;snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void;onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string})=>boolean}){
+ const initial=initialReview?.input.options;
+ const [open,setOpen]=useState(Boolean(initial)),[asOf,setAsOf]=useState(initial?.asOf??localDate()),[usePlan,setUsePlan]=useState(initial?.usePlanForUnstarted??false);
+ const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(initial?.includePortfolioImpact??false),[includeResources,setIncludeResources]=useState(initial?.includeResources??false);
  const hasDependents=useMemo(()=>(snapshot.portfolioLinks??[]).some(link=>link.from===project.id),[snapshot.portfolioLinks,project.id]);
- const [estimates,setEstimates]=useState<Record<string,Estimate>>({}),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
+ const [estimates,setEstimates]=useState<Record<string,Estimate>>(()=>Object.fromEntries((initial?.remaining??[]).map(row=>[row.workId,{days:row.days==null?"":String(row.days),readyDate:row.readyDate??""}]))),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
  const resultHeading=useRef<HTMLParagraphElement|null>(null),workHeading=useRef<HTMLParagraphElement|null>(null);
  const jobRef=useRef<ReturnType<typeof createPlanningJobController>|null>(null);
  if(!jobRef.current)jobRef.current=createPlanningJobController(()=>new Worker(new URL("./planning.worker.mjs",import.meta.url),{type:"module"}));
  const job=jobRef.current;
  const invalidate=()=>{job.cancel();setCalculation(null);setRunning(false);setError("");setFilter(old=>old==="critical"||old==="resource"||old==="late"?"remaining":old)};
- useLayoutEffect(()=>{setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setIncludeImpact(false);setIncludeResources(false);setFilter("issues");setPage(0);setError("");return ()=>job.cancel()},[snapshot,project.id,job]);
+ const previous=useRef({snapshot,projectId:project.id});
+ useLayoutEffect(()=>{
+  if(previous.current.snapshot!==snapshot||previous.current.projectId!==project.id){
+   setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setIncludeImpact(false);setIncludeResources(false);setFilter("issues");setPage(0);setError("");
+   previous.current={snapshot,projectId:project.id};
+  }
+  return ()=>job.cancel()
+ },[snapshot,project.id,job]);
  const remaining=useMemo(()=>Object.entries(estimates).flatMap(([workId,value])=>value.days!==""||value.readyDate!==""?
   [{workId,days:value.days===""?null:Number(value.days),readyDate:value.readyDate||null}]:[]),[estimates]);
  const inputOptions=useMemo(()=>({asOf,remaining,usePlanForUnstarted:usePlan}),[asOf,remaining,usePlan]);
- const options=useMemo(()=>({...inputOptions,includePortfolioImpact:hasDependents&&includeImpact,includeResources}),[inputOptions,hasDependents,includeImpact,includeResources]);
+ const showImpact=hasDependents||initial?.includePortfolioImpact===true;
+ const options=useMemo(()=>({...inputOptions,includePortfolioImpact:showImpact&&includeImpact,includeResources}),[inputOptions,showImpact,includeImpact,includeResources]);
  const inspection=useMemo(()=>open?inspectExecutionInputs(project,inputOptions):null,[open,project,inputOptions]);
  const result=calculation?.snapshot===snapshot?calculation?.value:null;
  const resourceRows=useMemo(()=>new Map<string,any>((result?.resourceAssessment?.workRows??[]).map((r:any)=>[r.workId,r])),[result]);
@@ -59,6 +69,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
   <div className="section-heading"><div><h2>Прогноз исполнения</h2><p>Когда могут закончиться оставшиеся работы, если учесть введённые даты и оценки остатка.</p></div>
    <button type="button" className="action-button" aria-expanded={open} onClick={()=>{if(open)invalidate();setOpen(v=>!v)}}>{open?"Скрыть прогноз исполнения":"Открыть прогноз исполнения"}</button></div>
   {open&&inspection&&<>
+   {initialReview&&<p className="minor">Условия предложения по плану заполнены. Рассчитайте прогноз, затем совместный вариант исходных заявок.</p>}
    <p className="minor">Это отдельный расчёт на дату оценки. Введённые здесь оценки временные и не сохраняются. При смене даты или редакции проекта их нужно уточнить заново. Контрольный план, текущие сроки, состояния и фактические даты не изменяются.</p>
    <div className="atlas-network-controls">
     <label>Дата оценки<input aria-label="Дата оценки исполнения" type="date" value={asOf}
@@ -73,7 +84,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
    </div>
    <label className="atlas-check"><input type="checkbox" aria-label="Использовать плановую длительность не начатых работ" checked={usePlan}
     onChange={e=>{invalidate();setUsePlan(e.target.checked);setPage(0)}}/> Для работ без введённого начала использовать полную плановую длительность</label>
-   {hasDependents&&<label className="atlas-check"><input type="checkbox" aria-label="Оценить влияние на зависимые проекты" checked={includeImpact} onChange={e=>{invalidate();setIncludeImpact(e.target.checked)}}/> Оценить влияние на зависимые проекты</label>}
+   {showImpact&&<label className="atlas-check"><input type="checkbox" aria-label="Оценить влияние на зависимые проекты" checked={includeImpact} onChange={e=>{invalidate();setIncludeImpact(e.target.checked)}}/> Оценить влияние на зависимые проекты</label>}
    <label className="atlas-check"><input type="checkbox" aria-label="Проверить ресурсы остатка" checked={includeResources} onChange={e=>{invalidate();setIncludeResources(e.target.checked)}}/> Проверить загрузку ресурсов остатка</label>
    <div className="metric-grid">
     <div><small>Работ с введённым финишем</small><strong>{inspection.totals.recordedFinish}</strong></div>
@@ -105,7 +116,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
     {result.resourceAssessment&&<ExecutionResourceCoverage value={result.resourceAssessment} onOpenResource={onOpenResource}
      onOpenWork={(pid,wid)=>pid===project.id?onOpenWork(wid):onOpenRelatedWork(pid,wid)}
      onFilterIssues={()=>{setFilter("resource");setQuery("");setPage(0);workHeading.current?.scrollIntoView({block:"nearest",behavior:"auto"});workHeading.current?.focus({preventScroll:true})}}/>}
-    {result.available&&result.kind==="remaining"&&<ExecutionRecoveryComparison snapshot={snapshot} project={project} reference={result} options={options} onOpenChange={onOpenChange} onCreateCombined={onCreateCombined}/>}
+    {result.available&&result.kind==="remaining"&&<ExecutionRecoveryComparison snapshot={snapshot} project={project} reference={result} options={options} initialReview={initialReview} onOpenChange={onOpenChange} onCreateCombined={onCreateCombined}/>}
     {result.portfolioImpact&&<ExecutionPortfolioImpact value={result.portfolioImpact} onOpenProject={onOpenProject}/>}
     {result.available&&<button type="button" className="action-button" aria-expanded={showTimeline} onClick={()=>setShowTimeline(v=>!v)}>{showTimeline?"Скрыть график исполнения":"Показать график исполнения"}</button>}
    </div>}

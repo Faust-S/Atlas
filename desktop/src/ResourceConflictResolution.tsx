@@ -4,6 +4,7 @@ import {createPlanningJobController} from "./planning-worker-client.mjs";
 import {AmendmentAnalysis} from "./PlanAlternativesComparison";
 import {ScenarioTimeline} from "./ScenarioTimeline";
 import {ConflictPeriodPage} from "./ResourceAlternatives";
+import type {ResourceReview} from "../../src/atlas-planning-review.mjs";
 
 const labels:Record<string,string>={assignment:"Переназначение",work_shift:"Резерв работ",sequence:"Порядок",project_shift:"Старт проектов"};
 const classification:Record<string,string>={FOCUS_CLEARED:"Конфликт выбранной работы устранён",RELIEVED:"Ограничение сокращено",
@@ -17,14 +18,17 @@ const optionTitle=(o:any)=>(labels[o.kind]??o.kind)+": "+o.title;
 const delayOptions=(max:number)=>Array.from({length:max+1},(_,i)=><option key={i} value={i}>{i?i+" дн.":"Не переносить"}</option>);
 
 /** Same selected conflict, one current portfolio, ordinary plan proposals. */
-export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,planningProjection=null,initialFocus=null,onClose,onDraft,disabled=false}:{
+export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,planningProjection=null,initialFocus=null,initialReview,onClose,onDraft,disabled=false}:{initialReview?:ResourceReview;
  snapshot:any;resourceId:string;resourceGroup:any;planningProjection?:any;initialFocus?:{projectId:string;workId:string}|null;onClose:()=>void;disabled?:boolean;
  onDraft:(comparison:any,optionId:string,choice:{rationale:string;confirmTradeoff:boolean;confirmTechnology:boolean})=>boolean}){
- const [focusId,setFocusId]=useState(()=>initialFocus?JSON.stringify([initialFocus.projectId,initialFocus.workId]):""),[companionId,setCompanionId]=useState("");
- const [targetIds,setTargetIds]=useState<string[]>([""]),[workDelay,setWorkDelay]=useState(7),[projectDelay,setProjectDelay]=useState(0);
- const [companionTargetIds,setCompanionTargetIds]=useState<string[]>([]);
- const [extraIds,setExtraIds]=useState<string[]>([]);
- const [allowSequence,setAllowSequence]=useState(false);
+ const initial=initialReview?.input.selection;
+ const workKey=(w:{projectId:string;workId:string}|null|undefined)=>w?JSON.stringify([w.projectId,w.workId]):"";
+ const [focusId,setFocusId]=useState(()=>workKey(initial?.focus??initialFocus)),[companionId,setCompanionId]=useState(()=>workKey(initial?.companion));
+ const [targetIds,setTargetIds]=useState<string[]>(()=>initial?.targetResourceIds.length?[...initial.targetResourceIds]:[""]),[workDelay,setWorkDelay]=useState(initial?.workDelayDays??7),[projectDelay,setProjectDelay]=useState(initial?.projectDelayDays??0);
+ const [companionTargetIds,setCompanionTargetIds]=useState<string[]>(()=>[...(initial?.companionTargetResourceIds??[])]);
+ const [extraIds,setExtraIds]=useState<string[]>(()=>(initial?.additionalWorks??[]).map(workKey));
+ const [allowSequence,setAllowSequence]=useState(initial?.allowSequence??false);
+ const preferredOption=useRef(initialReview?.optionId??"");
  const [conditionsOpen,setConditionsOpen]=useState(true);
  const [showPeriods,setShowPeriods]=useState(false);
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null);
@@ -61,7 +65,7 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
   companionTargetIds.some(id=>id&&!companionTargetResources.some(r=>r.id===id)));
  const result=calculation&&calculation.snapshot===snapshot?calculation.value:null;
  const chosen=result?.options.find((o:any)=>o.id===choice);
- const invalidate=()=>{job.cancel();setRunning(false);setCalculation(null);setChoice("");setError("");setConfirmTradeoff(false);setConfirmTechnology(false);setConditionsOpen(true)};
+ const invalidate=()=>{preferredOption.current="";job.cancel();setRunning(false);setCalculation(null);setChoice("");setError("");setConfirmTradeoff(false);setConfirmTechnology(false);setConditionsOpen(true)};
  const selectOption=(id:string)=>{setChoice(id);setConfirmTradeoff(false);setConfirmTechnology(false);setRationale("")};
  useLayoutEffect(()=>{
   sectionRef.current?.scrollIntoView({block:"start",behavior:"auto"});
@@ -82,7 +86,14 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
    workDelayDays:workDelay,projectDelayDays:projectDelay,allowSequence:allowSequence&&Boolean(companion&&focus.projectId===companion.projectId)
   };
   job.run({kind:"resource-conflict",snapshot,resourceId,selection},{
-   onResult:(value:any)=>{setRunning(false);setCalculation({snapshot,value});setConditionsOpen(false)},
+   onResult:(value:any)=>{
+    setRunning(false);setCalculation({snapshot,value});setConditionsOpen(false);
+    const preferred=preferredOption.current;preferredOption.current="";
+    if(preferred){
+     if(value.options.some((o:any)=>o.id===preferred&&o.valid&&o.canDraft))setChoice(preferred);
+     else setError("Предложенный вариант больше недоступен. Рассмотрите результаты нового расчёта.");
+    }
+   },
    onError:(message:string)=>{setRunning(false);setCalculation(null);setError(message)}
   });
  };
@@ -92,6 +103,7 @@ export function ResourceConflictResolution({snapshot,resourceId,resourceGroup,pl
    <h3>{"Устранение конфликта: "+(model?.resourceLabel??resourceGroup?.label??"ресурс")}</h3>
    <button type="button" aria-label="Закрыть устранение конфликта" onClick={()=>{job.cancel();onClose()}}>Закрыть</button>
   </div>
+  {initialReview&&<p className="minor">Условия предложения по плану заполнены. Пересчитайте варианты и проверьте выбранное решение. Подтверждение компромисса и технологического порядка остаётся отдельным действием.</p>}
   {info&&"error" in info&&<p role="alert">{info.error}</p>}
   {model&&!focus&&participants.length>0&&<>
    <p role="alert">Выбранная ранее работа больше не участвует в конфликте. Выберите другую работу для нового расчёта.</p>
