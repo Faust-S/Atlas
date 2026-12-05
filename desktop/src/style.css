@@ -2030,3 +2030,6 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-weekly-transfer-preview{padding:8px;border:1px solid #cbdbea;border-radius:7px}
 .atlas-weekly-review-form .button-row,.atlas-weekly-history .button-row{flex-wrap:wrap}
 .atlas-weekly-history details,.atlas-weekly-review-summary{max-width:100%;overflow-wrap:anywhere}
+
+.atlas-weekly-corrective{display:grid;gap:5px;min-width:0;padding:7px;border:1px solid #cbdbea;border-radius:7px;overflow-wrap:anywhere}
+.atlas-weekly-corrective>.atlas-dash-secondary{justify-self:start;white-space:normal;text-align:left;max-width:100%}

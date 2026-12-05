@@ -12,6 +12,7 @@ export type WeeklyProps={
  onView:(view:WeeklyViewState)=>void;onPending:(pending:boolean)=>void;
  onCapture:(source:any,request:WeeklyCaptureRequest)=>boolean;
  onCaptureReview:(source:any,request:WeeklyReviewRequest)=>boolean;
+ onPropose:(projectId:string,causeKey:string)=>void;onOpenChange:(projectId:string,changeId:string)=>void;
  onWork:(projectId:string,workId:string)=>void;onReview:(projectId:string,workId:string)=>void;
 };
 const statusLabels=weeklyStatusLabels;
@@ -26,7 +27,7 @@ function matches(row:any,query:string){
 const dateAfter=(date:string,offset:number)=>new Date(Date.parse(date+"T00:00:00Z")+offset*86400000).toISOString().slice(0,10);
 const title=(row:any)=>row.title??row.workTitle;
 const label=(row:any)=>title(row)+" проекта "+row.projectName;
-export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onView,onPending,onCapture,onCaptureReview,onWork,onReview}:WeeklyProps){
+export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onView,onPending,onCapture,onCaptureReview,onPropose,onOpenChange,onWork,onReview}:WeeklyProps){
  const asOf=localWorkdayDate();
  const [open,setOpen]=useState(initialView?.open??false),[weekStart,setWeekStart]=useState(()=>initialView?.weekStart??weekStartFor(asOf));
  const [mode,setMode]=useState<"records"|"candidates">(initialView?.mode??"records"),[query,setQuery]=useState(initialView?.query??"");
@@ -120,7 +121,7 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
      {Object.entries(statusLabels).map(([id,name])=><div key={id}><strong>{view.totals[id]}</strong><span>{name}</span></div>)}
     </div>
     <small>Внесённый финиш не равен приёмке результата. Сводка не восстанавливает прошлое состояние портфеля.</small>
-    <WeeklyReviewSummary summary={view.reviewSummary} recurring={view.recurringCauses}/>
+    <WeeklyReviewSummary summary={view.reviewSummary} recurring={view.recurringCauses} corrective={view.correctiveSummary}/>
     <div className="atlas-workday-controls">
      <button className="atlas-dash-secondary" type="button" aria-pressed={mode==="records"} disabled={pending} onClick={()=>chooseMode("records")}>Принятые обязательства</button>
      <button className="atlas-dash-secondary" type="button" aria-pressed={mode==="candidates"} disabled={!view.canCapture||reviewDraft!==null}
@@ -162,7 +163,8 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
          <small>{"Ожидаемый результат: "+row.expectedResult}</small>
          <small>{"Зафиксировано: "+row.confirmedOn+" · редакция "+row.sourceRevision}</small>
          <small>{"План при фиксации: "+(row.plannedStart??"нет даты")+" / "+(row.plannedFinish??"нет даты")}</small>
-         <WeeklyReviewHistory key={row.id} row={row} pending={pending} onJump={jumpTo}/>
+         <WeeklyReviewHistory key={row.id} row={row} pending={pending} canEdit={canEdit} onJump={jumpTo}
+          onPropose={onPropose} onOpenChange={onOpenChange} onWork={onWork}/>
          {row.canReview&&<button className="atlas-dash-secondary" type="button" disabled={pending||!canEdit} aria-label={"Разобрать обязательство "+label(row)} data-weekly-review-id={row.id} onClick={()=>startReview(row)}>{row.latestReview?"Дополнить разбор":"Разобрать обязательство"}</button>}
         </>:<>
          <small>{(categories[row.category]??row.category)+". План: "+(row.startDate??"нет даты")+" / "+(row.finishDate??"нет даты")}</small>

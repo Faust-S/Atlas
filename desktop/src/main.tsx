@@ -1798,7 +1798,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    resetWorkspaceScroll();
    setActive(projectId);setHomeOpen(false);setSettingsOpen(false);
    setTab(action.startsWith("plan-")||action.startsWith("resource-amendment:")||
-    action.startsWith("sequence-amendment:")?"changes":"reality");
+    action.startsWith("sequence-amendment:")||action.startsWith("respond:weekly-review%3A")?"changes":"reality");
    inspectorEditorReturnRef.current=false;
    setEditor({action,spec:editorSpec(p,action,data),resourceProposal,sequenceProposal});setInspector(true);
    if(!embedded&&window.innerWidth<1150)setNavPanelOpen(false);
@@ -1855,6 +1855,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     setMessage(editor.action.startsWith("resource-amendment:")?
      "Ресурсный вариант добавлен в заявку. Текущая Work не изменена. Проверьте общий сценарий и сохраните заявку.":
      "Порядок добавлен в заявку. Текущий граф не изменён. Проверьте общий сценарий и сохраните заявку.");
+   }
+   if(editor.action.startsWith("respond:weekly-review%3A")&&result.changeId&&formProject){
+    setTab("changes");setForecastId(result.changeId);setChangeJump({projectId:formProject,changeId:result.changeId});
+    setMessage("Предложение по разбору создано в черновике. План не изменён. Рассмотрите предложение и сохраните портфель.");
    }
    if(editor.action.startsWith("amend-review:")&&result.changeId&&formProject){
     setTab("changes");setForecastId(result.changeId);
@@ -2715,6 +2719,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      onWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onReviewWork={openDailyExecution}
      workdayView={workdayView.current} onWorkdayView={rememberWorkday}
      weeklyPending={weeklyPending} weekly={{initialView:weeklyView.current,onView:rememberWeekly,onPending:updateWeeklyPending,
+      onPropose:(pid,key)=>openEditorFor(pid,"respond:"+encodeURIComponent(key)),onOpenChange:(pid,id)=>openProjectTab(pid,"changes",id),
       canEdit:ready&&!busy&&!editor&&!executionFactsPending&&pendingImport===null&&savedVersions===null,
       onCapture:(source:Atlas,request:WeeklyCaptureRequest)=>{
        if(!ready||busyRef.current||!requireClosedForm(false,true))return false;

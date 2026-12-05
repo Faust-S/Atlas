@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {empty,createProject,editProject,createItem,editItem,removeItem,serialize,deserialize,validate} from "../src/core.mjs";
 import {addTarget,planChange,decideChange} from "../src/trace.mjs";
 import {captureWeeklyCommitments,weeklyCommitmentView} from "../src/weekly-commitments.mjs";
@@ -113,4 +114,17 @@ test("Review provenance remains valid after deleting the original Work; foreign 
  const forged=structuredClone(made.state);forged.projects[0].changes[0].causeKey="weekly-review:foreign";
  assert.throws(()=>validate(forged),/Invalid change record/);
  assert.throws(()=>planChange(made.state,f.q,{title:"Чужая причина",causeKey:f.key}),/Unknown response cause/);
+});
+
+test("Weekly action UI opens only the original proposal editor and exact Change and Work routes",()=>{
+ const source=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+ const ui=source("../desktop/src/AtlasWeeklyCommitments.tsx"),review=source("../desktop/src/AtlasWeeklyReview.tsx"),main=source("../desktop/src/main.tsx");
+ assert.match(ui,/onPropose=\{onPropose\} onOpenChange=\{onOpenChange\} onWork=\{onWork\}/);
+ assert.match(review,/onPropose\(row.projectId,response.causeKey\)/);
+ assert.match(review,/onOpenChange\(row.projectId,change.id\)/);
+ assert.match(review,/onWork\(row.projectId,w.id\)/);
+ assert.match(main,/onPropose:\(pid,key\)=>openEditorFor\(pid,"respond:"\+encodeURIComponent\(key\)\)/);
+ assert.match(main,/onOpenChange:\(pid,id\)=>openProjectTab\(pid,"changes",id\)/);
+ assert.match(main,/editor.action.startsWith\("respond:weekly-review%3A"\)&&result.changeId&&formProject/);
+ assert.doesNotMatch(review,/nativeInvoke|localStorage|planChange\(|createItem\(/);
 });
