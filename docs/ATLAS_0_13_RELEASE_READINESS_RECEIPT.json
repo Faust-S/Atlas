@@ -365,14 +365,14 @@
       "initial_source_tests_fail": 4,
       "initial_source_tests_skip": 0,
       "new_weekly_tests_pass": 13,
-      "iwxa_roundtrip": "PASS_INITIAL_SOURCE",
+      "iwxa_roundtrip": "PASS",
       "initial_failure": "Four existing source-text assertions on added weekly draft navigation, save, title status and close guards. Subject and IWXA tests passed.",
       "correction": "Preserved old Save/title priority and extended existing navigation/close assertions to also require weekly guards.",
       "qualification_request": "2c7d24cd0b0fd2f88c0a86a72a322715698dcf85",
       "qualification_run": 47565886449,
       "qualification": "IN_PROGRESS",
-      "source": "IN_PROGRESS",
-      "installed": "NOT_RUN",
+      "source": "PASS",
+      "installed": "IN_PROGRESS",
       "upgrade_execution": "NOT_RUN",
       "independent_acceptance": "NOT_RECEIVED",
       "included_in_qualified_installer": false,
@@ -381,7 +381,17 @@
       "explicit_failure_cause_history": "NOT_IMPLEMENTED",
       "native_witness": "Cross-project batch, Ctrl+S guard, persisted block identity, cold restore",
       "original_store": "UNCHANGED",
-      "iwxa_profile": "UNCHANGED"
+      "iwxa_profile": "UNCHANGED",
+      "source_job": 145817465272,
+      "source_tests_pass": 1213,
+      "source_tests_fail": 0,
+      "source_tests_skip": 0,
+      "original_contract_tests_pass": 43,
+      "center_real_source_contract": "PASS",
+      "full_build": "PASS",
+      "one_dist": "PASS",
+      "dist_audit": "PASS",
+      "installed_job": 145817664382
     }
   }
 }
