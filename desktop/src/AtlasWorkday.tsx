@@ -1,11 +1,12 @@
 import React,{useLayoutEffect,useMemo,useState} from "react";
 import {portfolioWorkday,filterPortfolioWorkday,localWorkdayDate} from "../../src/portfolio-workday.mjs";
+import {AtlasWeeklyCommitments,type WeeklyProps} from "./AtlasWeeklyCommitments";
 
 const labels:Record<string,string>={period:"Все работы периода",attention:"Требуют уточнения",progress:"В работе по записи",
  ready:"К началу по плану",waiting:"Ожидают условий",later:"Позже периода",recorded:"С введённым финишем",inactive:"В приостановленных и отменённых проектах"};
 const mainCategories=["attention","progress","ready","waiting"];
 export type WorkdayView={asOf:string;days:number;category:string;query:string;page:number;expanded:boolean};
-export function AtlasWorkday({data,projection,onWork,onReview,initialView,onView}:{data:any;projection:any;onWork:(projectId:string,workId:string)=>void;onReview:(projectId:string,workId:string)=>void;initialView:WorkdayView|null;onView:(view:WorkdayView)=>void}){
+export function AtlasWorkday({data,projection,onWork,onReview,initialView,onView,weekly}:{data:any;projection:any;onWork:(projectId:string,workId:string)=>void;onReview:(projectId:string,workId:string)=>void;initialView:WorkdayView|null;onView:(view:WorkdayView)=>void;weekly:Omit<WeeklyProps,'data'|'projection'|'onWork'|'onReview'>}){
  const [asOf,setAsOf]=useState(()=>initialView?.asOf??localWorkdayDate()),[days,setDays]=useState(initialView?.days??1),[category,setCategory]=useState(initialView?.category??"period"),[query,setQuery]=useState(initialView?.query??""),[page,setPage]=useState(initialView?.page??0),[expanded,setExpanded]=useState(initialView?.expanded??false);
  const calculated=useMemo(()=>{try{return {view:portfolioWorkday(data,{asOf,days,projection}),error:""}}catch(e){return {view:null,error:e instanceof Error?e.message:String(e)}}},[data,projection,asOf,days]);
  const view=calculated.view;
@@ -54,5 +55,6 @@ export function AtlasWorkday({data,projection,onWork,onReview,initialView,onView
     {filtered.length>limit&&<div className="button-row"><button type="button" className="atlas-dash-secondary" disabled={!current} onClick={()=>setPage(current-1)}>Предыдущие работы дня</button><small>{current*limit+1}–{Math.min((current+1)*limit,filtered.length)} из {filtered.length}</small><button type="button" className="atlas-dash-secondary" disabled={(current+1)*limit>=filtered.length} onClick={()=>setPage(current+1)}>Следующие работы дня</button></div>}
    </>}
   </>}
+  <AtlasWeeklyCommitments {...weekly} data={data} projection={projection} onWork={onWork} onReview={onReview}/>
  </div>;
 }

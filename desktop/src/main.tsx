@@ -38,6 +38,9 @@ import {githubPortfolioCatalog,createProjectFromGitHubCatalog,githubPortfolioOve
 import {ProjectGantt,ProjectDependencyDiagram,PortfolioNetworkMap} from "./ProjectVisuals";
 import {AtlasDashboard} from "./AtlasDashboard";
 import type {WorkdayView} from "./AtlasWorkday";
+import type {WeeklyViewState,WeeklyCaptureRequest} from "./AtlasWeeklyCommitments";
+import {captureWeeklyCommitments} from "../../src/weekly-commitments.mjs";
+import {localWorkdayDate} from "../../src/portfolio-workday.mjs";
 import {PortfolioTimeline} from "./PortfolioTimeline";
 import {PlanFactTimeline} from "./PlanFactTimeline";
 import {ExecutionForecast} from "./ExecutionForecast";
@@ -434,6 +437,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [homeOpen,setHomeOpen]=useState(()=>!host);
  const workdayView=useRef<WorkdayView|null>(null);
  const rememberWorkday=useCallback((view:WorkdayView)=>{workdayView.current=view},[]);
+ const weeklyView=useRef<WeeklyViewState|null>(null);
+ const rememberWeekly=useCallback((view:WeeklyViewState)=>{weeklyView.current=view},[]);
+ const [weeklyPending,setWeeklyPending]=useState(false),weeklyPendingRef=useRef(false);
+ const updateWeeklyPending=useCallback((pending:boolean)=>{weeklyPendingRef.current=pending;setWeeklyPending(pending)},[]);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [portfolioJump,setPortfolioJump]=useState<"resources"|"ecosystem"|"review"|"plan-sets"|"network"|"schedule"|null>(null);
  useEffect(()=>{
@@ -639,11 +646,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const dirtyRef=useRef(false),busyRef=useRef(false),editorOpenRef=useRef(false);
  const editorDirtyRef=useRef(false);
  const inspectorEditorReturnRef=useRef(false);
- dirtyRef.current=dirty||executionFactsPending;busyRef.current=busy;editorOpenRef.current=!!editor;
+ dirtyRef.current=dirty||executionFactsPending||weeklyPending;busyRef.current=busy;editorOpenRef.current=!!editor;
  // The host can prevent U04 detachment while the Atlas draft is unsaved.
  useEffect(()=>{
-  host?.onStateChange?.({ready,dirty,formOpen:!!editor||executionFactsPending,busy,revision:String(data.revision),generation});
- },[host,ready,dirty,editor,executionFactsPending,busy,data.revision,generation]);
+  host?.onStateChange?.({ready,dirty,formOpen:!!editor||executionFactsPending||weeklyPending,busy,revision:String(data.revision),generation});
+ },[host,ready,dirty,editor,executionFactsPending,weeklyPending,busy,data.revision,generation]);
  const native=embedded||isTauri();
  // One disposable calculated view per immutable portfolio revision. An
  // invalid edit is checked before setData; reuse its prepared projection.
@@ -929,7 +936,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(prepared&&prepared.snapshot===next)return prepared;
   const value=portfolioPlanningProjection(next);preparedPlanning.current=value;return value;
  };
- const mutate=(next:Atlas,notice:string,allowExecutionFacts=false)=>{
+ const mutate=(next:Atlas,notice:string,allowExecutionFacts=false,allowWeekly=false)=>{
+  if(weeklyPendingRef.current&&!allowWeekly)throw Error("Сначала зафиксируйте или отмените подготовку недельных обязательств.");
   if(executionFactsPendingRef.current&&!allowExecutionFacts)throw Error("Сначала зафиксируйте или отмените правки факта.");
   preparePlanning(next); // Reject an uncalculable draft before changing any UI state.
   workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");
@@ -973,7 +981,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  };
  // Open forms keep local, unapplied input state. A project/tab change or
  // competing action must never unmount that form without explicit cancellation.
- const requireClosedForm=(allowExecutionFacts=false)=>{
+ const requireClosedForm=(allowExecutionFacts=false,allowWeekly=false)=>{
+  if(weeklyPendingRef.current&&!allowWeekly){
+   issue(Error("Сначала зафиксируйте или отмените подготовку недельных обязательств."));return false;
+  }
   if(executionFactsPendingRef.current&&!allowExecutionFacts){
    issue(Error("Сначала зафиксируйте или отмените правки факта в прогнозе исполнения."));
    return false;
@@ -1482,7 +1493,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     if(!busyRef.current)setSavedVersions(null);
     return;
    }
-   if(dirtyRef.current||busyRef.current||editorDirtyRef.current||executionFactsPendingRef.current){
+   if(dirtyRef.current||busyRef.current||editorDirtyRef.current||executionFactsPendingRef.current||weeklyPendingRef.current){
     event.preventDefault();
     setCloseGuard(true);
    }
@@ -1928,6 +1939,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   }catch(e){issue(e)}
  };
  const save=async():Promise<boolean>=>{
+  if(weeklyPendingRef.current){issue(Error("Сначала зафиксируйте или отмените подготовку недельных обязательств."));return false;}
   if(executionFactsPendingRef.current){
    issue(Error("Сначала зафиксируйте или отмените правки факта. Затем сохраните портфель."));return false;
   }
@@ -2531,7 +2543,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    (embedded?" atlas-embedded":" atlas-v6-shell")+(connectOpen?" atlas-connect-focused":"")}
   style={!embedded?{"--atlas-v6-dock-width":inspectorDockWidth+"px"} as React.CSSProperties:undefined}>
   {!embedded&&<AtlasChromeTopbar logoUrl={logoUrl}
-   statusLabel={editor?"Форма не применена":dirty?"Не сохранено":persisted?"Сохранено":"Новый портфель"}
+   statusLabel={weeklyPending?"Подготовка обязательств":editor?"Форма не применена":dirty?"Не сохранено":persisted?"Сохранено":"Новый портфель"}
    canBack={routeControls.back}
    canForward={routeControls.forward} onBack={()=>moveRoute(-1)} onForward={()=>moveRoute(1)}
    onTogglePanel={toggleNavPanel}
@@ -2540,7 +2552,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    onReality={()=>goProjectTab("reality")}
    onNewProject={()=>openEditor("new")} onNewWork={()=>openEditor("item")}
    onEditProject={()=>openEditor("project-edit")}
-   onSave={()=>void save()} canSave={dirty&&!busy&&!editor}
+   onSave={()=>void save()} canSave={dirty&&!busy&&!editor&&!weeklyPending}
    canEdit={Boolean(project)&&!busy&&!editor}
    onExportIwxa={()=>void exportIwxa()} onImportIwxa={()=>void importIwxa()}
    onExportJson={()=>void exportJson()} onImportJson={()=>void importJson()}
@@ -2688,7 +2700,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     workCount={data.projects.reduce((n:number,p:any)=>n+p.items.length,0)}
     revision={data.revision} saved={persisted} dirty={dirty} native={native}
     t3Available={signedFileOwnerAvailable} onBack={()=>setSettingsOpen(false)} onHome={goHome}
-    onSave={()=>void save()} canSave={dirty&&!busy&&!editor}
+    onSave={()=>void save()} canSave={dirty&&!busy&&!editor&&!weeklyPending}
     onExport={()=>void exportIwxa()} onImport={()=>void importIwxa()}
     onHistory={()=>void showNativeHistory()} onPortfolio={goPortfolio}
     canImport={!busy&&!editor&&pendingImport===null}/>:
@@ -2700,6 +2712,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      onOpenProject={(id,target="overview")=>openProjectTab(id,target)}
      onWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onReviewWork={openDailyExecution}
      workdayView={workdayView.current} onWorkdayView={rememberWorkday}
+     weeklyPending={weeklyPending} weekly={{initialView:weeklyView.current,onView:rememberWeekly,onPending:updateWeeklyPending,
+      canEdit:ready&&!busy&&!editor&&!executionFactsPending&&pendingImport===null&&savedVersions===null,
+      onCapture:(source:Atlas,request:WeeklyCaptureRequest)=>{
+       if(!ready||busyRef.current||!requireClosedForm(false,true))return false;
+       try{
+        if(latestSnapshot.current!==source||request.asOf!==localWorkdayDate())throw Error("Портфель или дата изменились. Подготовьте обязательства заново.");
+        const result=captureWeeklyCommitments(source,{...request,projection:planningProjection});
+        mutate(result.state,"Недельные обязательства зафиксированы в черновике: "+result.count+". Для записи на диск нажмите «Сохранить».",false,true);
+        return true;
+       }catch(error){issue(error);return false}
+      }}}
      onResources={goResources} onOpenResourceConflict={id=>openResourceConflict(id)}
      onCalendar={()=>project?goProjectTab("timeline"):data.projects.length?
        openProjectTab(data.projects[0].id,"timeline"):goPortfolio()}
@@ -4416,13 +4439,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     <section className="atlas-close-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-close-title">
      <h2 id="atlas-close-title">Закрыть IWXA Atlas?</h2>
      <p>{busy?"Завершается запись или чтение. Закрытие пока недоступно.":
+      weeklyPending?"Недельные обязательства ещё не зафиксированы. Вернитесь к рабочему дню, зафиксируйте или отмените подготовку.":
       executionFactsPending?"Правки факта ещё не зафиксированы. Вернитесь к прогнозу исполнения, зафиксируйте их или отмените.":
       editor?"Открытая форма ещё не применена. Вернитесь, примените её к черновику и сохраните.":
       dirty?"В портфеле есть изменения, которые пока не записаны на диск.":
       "Все изменения портфеля сохранены."}</p>
      <div className="button-row">
       <Action onClick={()=>setCloseGuard(false)} primary>Вернуться в Atlas</Action>
-      {dirty&&!editor&&!executionFactsPending&&<Action onClick={()=>void saveAndClose()} disabled={busy}>Сохранить и закрыть</Action>}
+      {dirty&&!editor&&!executionFactsPending&&!weeklyPending&&<Action onClick={()=>void saveAndClose()} disabled={busy}>Сохранить и закрыть</Action>}
       <Action onClick={()=>void closeWindow()} disabled={busy} title="Несохранённые изменения и открытая форма будут потеряны">Закрыть без сохранения</Action>
      </div>
     </section>
@@ -4477,7 +4501,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      onClose={()=>setInspector(false)} onEditWork={id=>openEditor("work:"+id,undefined,true)}
      onEditProject={()=>openEditor("project-edit",undefined,true)} onOpenTab={goProjectTab}
      resourceConflicts={projectResourceConflictIndex} onOpenResourceConflict={(resourceId,workId)=>project&&openResourceConflict(resourceId,{projectId:project.id,workId})}
-     onSave={()=>void save()} canSave={dirty&&!busy&&!editor}/>
+     onSave={()=>void save()} canSave={dirty&&!busy&&!editor&&!weeklyPending}/>
    </div>}
    {editor?<EditorPanel key={editor.action} editor={editor} onSubmit={submit}
     onCancel={cancelEditor} onDirtyChange={changed=>{editorDirtyRef.current=changed}}

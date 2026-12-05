@@ -2004,3 +2004,19 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-workday-row .button-row{flex-wrap:wrap}
 .atlas-workday [role=status]{margin:0}
 @media(max-width:820px){.atlas-workday-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.atlas-weekly{display:grid;gap:8px;min-width:0;border-top:1px solid #cbdbea;padding-top:8px}
+.atlas-weekly-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.atlas-weekly-totals>div{min-width:0;display:grid;gap:3px;padding:8px;border:1px solid #dbe5f1;border-radius:8px;background:#f6faff;color:#305478;overflow-wrap:anywhere}
+.atlas-weekly-totals strong{font-size:20px;color:#1c3d68}
+.atlas-weekly-totals span{font-size:11px}
+.atlas-weekly-row{align-items:flex-start;flex-wrap:wrap}
+.atlas-weekly-row>div:first-child{flex:1 1 220px;min-width:0}
+.atlas-weekly-row .button-row{flex-wrap:wrap}
+.atlas-weekly-fields{padding:7px 0}
+.atlas-weekly-fields label:has(input[type=text]){flex:1 1 200px;min-width:0}
+.atlas-weekly-fields input{width:100%}
+.atlas-weekly-check{display:flex;align-items:center;gap:6px}
+.atlas-weekly-groups>div{display:grid;gap:3px;padding:6px 0}
+.atlas-weekly button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:820px){.atlas-weekly-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}

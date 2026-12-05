@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {AtlasWorkday,type WorkdayView} from "./AtlasWorkday";
+import type {WeeklyProps} from "./AtlasWeeklyCommitments";
 import {projectHistoryRows} from "./history-view.mjs";
 import {ATLAS_DASHBOARD_WIDGETS,DEFAULT_ATLAS_DASHBOARD,
  normalizeAtlasDashboardLayout,restoreAtlasDashboardLayout,toggleAtlasDashboardWidget,
@@ -17,6 +18,7 @@ type Props={
  onOpenResourceConflict:(resourceId:string)=>void;
  onPortfolioSchedule:()=>void;onInspectSignal:(projectId:string,signal:{kind:string;panel:string;ref?:string})=>void;
  workdayView:WorkdayView|null;onWorkdayView:(view:WorkdayView)=>void;
+ weekly:Omit<WeeklyProps,'data'|'projection'|'onWork'|'onReview'>;weeklyPending:boolean;
  onWork:(projectId:string,workId:string)=>void;onReviewWork:(projectId:string,workId:string)=>void;
  onCalendar:()=>void;onReview:()=>void;onEcosystem:()=>void;onNetwork:()=>void;onPlanSets:()=>void;onHistory:(projectId:string)=>void;
 };
@@ -33,7 +35,7 @@ const status:Record<string,string>={
 };
 const count=(value:number)=>value.toLocaleString("ru-RU");
 export function AtlasDashboard({data,dates,resources,projection,command,reviews,sourceQueue,ecosystemRows,dirty,
- onPortfolio,onNewProject,onConnect,onOpenProject,onWork,onReviewWork,workdayView,onWorkdayView,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory,onPortfolioSchedule,onInspectSignal}:Props){
+ onPortfolio,onNewProject,onConnect,onOpenProject,onWork,onReviewWork,workdayView,onWorkdayView,weekly,weeklyPending,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory,onPortfolioSchedule,onInspectSignal}:Props){
  const [layout,setLayout]=useState<string[]>(initialLayout);
  const [editing,setEditing]=useState(false);
  const [dragged,setDragged]=useState<string|null>(null);
@@ -84,7 +86,7 @@ export function AtlasDashboard({data,dates,resources,projection,command,reviews,
      {projects.length>1&&<button className="atlas-dash-secondary" onClick={onPlanSets}>Сравнить планы</button>}</div>
    </div>:<div className="atlas-dash-empty">Пока нет проектов с расчётным сроком. Добавьте проект и укажите дату начала и работы.
     <button onClick={onPortfolio}>Портфель</button><button onClick={onPortfolioSchedule}>График портфеля</button></div>;
-   case "workday":return <AtlasWorkday data={data} projection={projection} onWork={onWork} onReview={onReviewWork} initialView={workdayView} onView={onWorkdayView}/>;
+   case "workday":return <AtlasWorkday data={data} projection={projection} onWork={onWork} onReview={onReviewWork} initialView={workdayView} onView={onWorkdayView} weekly={weekly}/>;
    case "attention":return attention.length?<div className="atlas-dash-rows">
     {attention.slice(0,5).map(({project,forecast,primary}:any)=><div className="atlas-dash-row" key={project.id}>
      <div><button className="atlas-dash-link" onClick={()=>onOpenProject(project.id,"overview")}>{project.name}</button>
@@ -167,17 +169,17 @@ export function AtlasDashboard({data,dates,resources,projection,command,reviews,
    <div className="atlas-dash-actions">
     {dirty&&<span className="atlas-dash-unsaved">Есть несохранённые изменения портфеля</span>}
     {layout.includes("workday")&&<button className="atlas-dash-secondary" type="button" aria-label="К рабочему дню" onClick={()=>{workdayRef.current?.focus({preventScroll:true});workdayRef.current?.scrollIntoView({block:"start",behavior:"auto"})}}>Рабочий день</button>}
-    <button className="atlas-dash-secondary" type="button" aria-expanded={editing}
+    <button className="atlas-dash-secondary" type="button" aria-expanded={editing} disabled={weeklyPending}
      onClick={()=>setEditing(!editing)}>{editing?"Готово":"Настроить дашборд"}</button>
     <button className="atlas-dash-primary" type="button" onClick={onNewProject}>Новый проект</button>
    </div></div>
   {editing&&<div className="atlas-dash-chooser" aria-label="Добавить и убрать блоки">
     <strong>Блоки главной</strong>
     {ATLAS_DASHBOARD_WIDGETS.map(w=><label key={w.id}>
-     <input type="checkbox" checked={layout.includes(w.id)}
+     <input type="checkbox" checked={layout.includes(w.id)} disabled={weeklyPending}
       onChange={e=>setLayout(old=>toggleAtlasDashboardWidget(old,w.id,e.target.checked))}/>{w.title}</label>)}
     <button className="atlas-dash-secondary" type="button"
-     onClick={()=>setLayout([...DEFAULT_ATLAS_DASHBOARD])}>Вернуть расположение</button>
+     disabled={weeklyPending} onClick={()=>setLayout([...DEFAULT_ATLAS_DASHBOARD])}>Вернуть расположение</button>
     <small>Перетаскивайте блоки. Для клавиатуры используйте кнопки вверх и вниз.</small>
    </div>}
   <div className="atlas-dash-grid">
@@ -197,7 +199,7 @@ export function AtlasDashboard({data,dates,resources,projection,command,reviews,
         onClick={()=>setLayout(old=>shiftAtlasDashboardWidget(old,id,-1))}>↑</button>
        <button aria-label={"Переместить блок вниз: "+def.title} disabled={layout.at(-1)===id}
         onClick={()=>setLayout(old=>shiftAtlasDashboardWidget(old,id,1))}>↓</button>
-       <button aria-label={"Скрыть блок: "+def.title}
+       <button aria-label={"Скрыть блок: "+def.title} disabled={weeklyPending}
         onClick={()=>setLayout(old=>toggleAtlasDashboardWidget(old,id,false))}>×</button>
       </div>}</div>
      {widget(id)}

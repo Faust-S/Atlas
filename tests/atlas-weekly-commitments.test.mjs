@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {empty,createProject,editProject,createItem,editItem,removeItem,serialize,deserialize,validate,connect} from "../src/core.mjs";
 import {addPlanningResource} from "../src/resource-planning.mjs";
 import {portfolioPlanningProjection} from "../src/portfolio-resources.mjs";
@@ -118,4 +119,17 @@ test("The existing snapshot validator rejects corrupt historical commitments",()
  }
  const duplicate=structuredClone(saved);duplicate.projects[0].weeklyCommitments.push({...duplicate.projects[0].weeklyCommitments[0],id:"another"});
  assert.throws(()=>validate(duplicate),/Повторное/);
+});
+
+test("Weekly commitments use the existing home, Work, execution review, and guarded ordinary Save path",()=>{
+ const source=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+ const week=source("../desktop/src/AtlasWeeklyCommitments.tsx"),workday=source("../desktop/src/AtlasWorkday.tsx"),
+  home=source("../desktop/src/AtlasDashboard.tsx"),main=source("../desktop/src/main.tsx");
+ assert.match(workday,/<AtlasWeeklyCommitments/);assert.match(home,/weekly=\{weekly\}/);
+ assert.match(week,/onCapture\(prepared.current.source/);assert.match(week,/onWork\(row.projectId,row.workId\)/);assert.match(week,/onReview\(row.projectId,row.workId\)/);
+ assert.match(main,/latestSnapshot.current!==source\|\|request.asOf!==localWorkdayDate\(\)/);
+ assert.match(main,/captureWeeklyCommitments\(source,\{\.\.\.request,projection:planningProjection\}\)/);
+ assert.match(main,/weeklyPendingRef.current&&!allowWeekly/);assert.match(main,/dirtyRef.current=dirty\|\|executionFactsPending\|\|weeklyPending/);
+ assert.match(home,/checked=\{layout.includes\(w.id\)\} disabled=\{weeklyPending\}/);
+ assert.doesNotMatch(week,/localStorage|nativeInvoke|scheduleProject\(/);
 });
