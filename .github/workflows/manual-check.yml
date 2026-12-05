@@ -57,7 +57,7 @@ jobs:
           ref: d055952b2fb56371dcf36559187d2afb9b70db89
           path: t3-original
           persist-credentials: false
-      - name: Confirm exact stable T3 0.4.0 native source and publisher
+      - name: Confirm exact stable T3 0.4.1 native source and publisher
         shell: bash
         run: |
           test "$(git -C t3-original rev-parse HEAD)" = "d055952b2fb56371dcf36559187d2afb9b70db89"
