@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {performance} from 'node:perf_hooks';
 import {createProject,empty,editProject,editItem,createItem,createWorkCalendar,connect,serialize,deserialize} from '../src/core.mjs';
 import {inspectDeadlineRecovery,compareDeadlineRecovery,createDeadlineRecoveryProposal} from '../src/plan-recovery.mjs';
+import {deadlineRecoveryOverview} from '../desktop/src/recovery-overview.mjs';
 import {portfolioSchedule} from '../src/portfolio-schedule.mjs';
 import {portfolioResources,planningResourceTotals} from '../src/portfolio-resources.mjs';
 import {previewPlanAmendment,applyPlanAmendment} from '../src/plan-amendment.mjs';
@@ -199,4 +200,24 @@ test('Compact recovery editor keeps all variants in one list while opening exact
  assert.ok(ui.indexOf('Работ включено: ')<ui.indexOf('Добавить работу для расчёта'));
  assert.match(ui,/Изменить параметры варианта /);
  assert.match(ui,/variants\.map\(v=>\(\{itemId:v\.itemId,/);
+});
+
+test('Recovery overview projects the actual original deadline-recovery output without changing the proposal',()=>{
+ const f=fixture(),r=compareDeadlineRecovery(f.snapshot,f.projectId,inputs(f)),before=JSON.stringify(r);
+ const view=deadlineRecoveryOverview(r);
+ assert.equal(view.rows.length,r.options.length+1);
+ assert.equal(view.rows[0].finish,r.context.finish);assert.equal(view.rows[0].slip,r.context.slipDays);
+ for(const [index,o] of r.options.entries()){
+  const row=view.rows[index+1];assert.equal(row.id,o.id);assert.equal(row.valid,o.valid);
+  assert.equal(row.finish,o.effect.afterFinish);assert.equal(row.slip,o.effect.remainingSlip);
+  assert.equal(row.conflictBefore,o.effect.projectConflictWorksBefore);assert.equal(row.conflictAfter,o.effect.projectConflictWorks);
+  assert.equal(row.assessment,o.effect.resourceAssessment);assert.equal(row.tradeoff,o.effect.tradeoff);
+  assert.ok(row.marker>=0&&row.marker<=100);
+ }
+ assert.equal(JSON.stringify(r),before);
+ assert.ok(createDeadlineRecoveryProposal(f.snapshot,r,'combined',reason).changeId);
+ const ui=readFileSync(new URL('../desktop/src/PlanRecoveryComparison.tsx',import.meta.url),'utf8');
+ assert.match(ui,/<RecoveryOverview comparison={current} onSelect={showOption}\/>/);
+ assert.match(ui,/optionRefs\.current\.get\(id\)/);
+ assert.match(ui,/onDraft\(current,o\.id,rationale\)/);
 });

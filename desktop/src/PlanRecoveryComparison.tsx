@@ -1,6 +1,7 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
 import {inspectDeadlineRecovery,compareDeadlineRecovery} from "../../src/plan-recovery.mjs";
 import {AmendmentAnalysis} from "./PlanAlternativesComparison";
+import {RecoveryOverview} from "./RecoveryOverview";
 
 type WorkVariant={itemId:string;estimateDays:string;resourceId:string;allocationPct:string};
 type SequenceVariant={from:string;to:string;present:boolean};
@@ -25,6 +26,10 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
  const [editingWork,setEditingWork]=useState<string|null>(null);
  const workInputs=useRef(new Map<string,HTMLInputElement>());
  const resultsHeading=useRef<HTMLParagraphElement|null>(null);
+ const optionRefs=useRef(new Map<string,HTMLDivElement>());
+ const rationaleRef=useRef<HTMLTextAreaElement|null>(null);
+ const showOption=(id:string)=>{const node=optionRefs.current.get(id);if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"start",behavior:"auto"})}};
+ const showRationale=()=>{rationaleRef.current?.focus({preventScroll:true});rationaleRef.current?.scrollIntoView({block:"nearest",behavior:"auto"})};
  const context=useMemo(()=>{
   if(!expanded)return null;
   try{return {value:inspectDeadlineRecovery(snapshot,projectId)}}catch(e){return {error:e instanceof Error?e.message:"Расчёт недоступен"}}
@@ -160,10 +165,12 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
      {stale&&<p role="alert">План изменился. Рассчитайте варианты заново.</p>}
      {current&&<>
       <p role="status" tabIndex={-1} ref={resultsHeading}>{"Рассчитано вариантов: "+current.options.filter((o:any)=>o.valid).length+" из "+current.options.length}</p>
+      <RecoveryOverview comparison={current} onSelect={showOption}/>
       <label className="atlas-recovery-reason">Обоснование выбранного варианта
-       <textarea aria-label="Обоснование восстановления срока" rows={2} maxLength={2000} value={rationale} onChange={e=>setRationale(e.target.value)}/>
+       <textarea ref={rationaleRef} aria-label="Обоснование восстановления срока" rows={2} maxLength={2000} value={rationale} onChange={e=>setRationale(e.target.value)}/>
       </label>
-      <div className="atlas-plan-comparison-cards">{current.options.map((o:any)=><div className="atlas-amendment-row" key={o.id}>
+      <div className="atlas-plan-comparison-cards">{current.options.map((o:any)=><div className="atlas-amendment-row" key={o.id} tabIndex={-1}
+       ref={node=>{if(node)optionRefs.current.set(o.id,node);else optionRefs.current.delete(o.id)}}>
        <strong>{o.title}</strong>
        {!o.valid?<p role="alert">{o.reason}</p>:<>
         <small>{effectLabel[o.effect.dateEffect]}</small>
@@ -190,6 +197,7 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
          {w.projectName+": "+w.title+" · "+w.resourceLabel+" · перегрузка "+w.overloadDays+" дн., вне доступности "+w.unavailableDays+" дн."}
         </small>)}
         <details><summary>Последствия варианта</summary><AmendmentAnalysis result={o.preview} compact/></details>
+        {rationale.trim().length<8&&<button type="button" className="text-link" onClick={showRationale}>Указать обоснование</button>}
         <button type="button" className="action-button" disabled={rationale.trim().length<8}
          aria-label={"Подготовить заявку: "+o.title} onClick={()=>{if(onDraft(current,o.id,rationale)){setExpanded(false);setVariants([]);setEditingWork(null);setFocusWork(null);setEdges([]);setRationale("");invalidate()}}}>Подготовить заявку</button>
        </>}

@@ -1967,3 +1967,6 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-execution-readiness-row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:start;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
 .atlas-execution-readiness-row>div{display:grid;gap:3px;min-width:0}
 .atlas-execution-readiness-row .text-link{justify-self:start;text-align:left}
+
+.atlas-recovery-overview-link{max-width:100%;font-size:11px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.atlas-plan-comparison-cards>.atlas-amendment-row:focus-visible{outline:2px solid #4285ef;outline-offset:2px}
