@@ -22,8 +22,8 @@ export function assertQualifiedDevelopmentArtifact(workflow){
  assert.doesNotMatch(gate.step,/^        continue-on-error: true$/m);
  assert.match(upload.step,/^        if: success\(\)$/m);
  assert.match(upload.step,/^        uses: actions\/upload-artifact@v4$/m);
- assert.ok(upload.step.includes("          name: Atlas-post-0.13.0-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}\n"));
- assert.match(upload.step,/^          path: \|\n            artifacts\/IWXA-Atlas-0\.13\.0-Setup\.exe\n            artifacts\/IWXA-Atlas-0\.13\.0-Setup\.exe\.sha256$/m);
+ assert.ok(upload.step.includes("          name: Atlas-0.13.1-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}\n"));
+ assert.match(upload.step,/^          path: \|\n            artifacts\/IWXA-Atlas-0\.13\.1-Setup\.exe\n            artifacts\/IWXA-Atlas-0\.13\.1-Setup\.exe\.sha256$/m);
  assert.match(upload.step,/^          if-no-files-found: error$/m);
- assert.doesNotMatch(upload.step,/^          name: IWXA-Atlas-0\.13\.0-Setup$/m);
+ assert.doesNotMatch(upload.step,/^          name: IWXA-Atlas-0\.13\.[01]-Setup$/m);
 }

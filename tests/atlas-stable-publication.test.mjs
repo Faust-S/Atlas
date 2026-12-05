@@ -112,3 +112,15 @@ test("A published review record must bind the exact source, qualification and in
   assert.throws(()=>assertReviewEvidence(request,bad),/REVIEW_(?:MISSING|MISMATCH)/);
  }
 });
+
+// The historical 0.13.0 publication gate stays pinned to its accepted package.
+test("The current 0.13.1 candidate cannot pass the frozen 0.13.0 publication identity",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const identity={pkg:JSON.parse(read("desktop/package.json")),lock:JSON.parse(read("desktop/package-lock.json")),tauri:JSON.parse(read("desktop/src-tauri/tauri.conf.json")),profile:JSON.parse(read("desktop/installer/atlas.json")),cargo:read("desktop/src-tauri/Cargo.toml"),rustLock:read("desktop/src-tauri/Cargo.lock")};
+ assert.equal(version,"0.13.0");
+ assert.equal(identity.pkg.version,"0.13.1");
+ assert.throws(()=>assertStableIdentity(identity),/VERSION_MISMATCH/);
+ assert.equal(artifactName,"IWXA-Atlas-0.13.0-Setup");
+ const evidence=fixture();evidence.artifacts[0].name="Atlas-0.13.1-qualified-development-"+prepared;
+ assert.throws(()=>assertQualificationEvidence(request,evidence),/ACCEPTED_ARTIFACT_MISSING/);
+});

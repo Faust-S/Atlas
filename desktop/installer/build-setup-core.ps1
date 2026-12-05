@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [string]$SetupCoreRoot = "setup-core-source",
-    [string]$Output = "artifacts/IWXA-Atlas-0.13.0-Setup.exe",
+    [string]$Output = "artifacts/IWXA-Atlas-0.13.1-Setup.exe",
     [switch]$InstallForQualification,
     [string]$OriginalT3ConsumerPath = ""
 )

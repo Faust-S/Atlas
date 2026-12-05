@@ -4,11 +4,11 @@ import {readFileSync} from "node:fs";
 import {assertQualifiedDevelopmentArtifact} from "./fixtures/native-qualified-artifact.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 
-test("Atlas 0.13 final package preserves the accepted product identity and exact release version",()=>{
+test("Atlas 0.13.1 development package preserves the accepted product identity and exact release version",()=>{
  const desktop=JSON.parse(read("desktop/package.json"));
  const tauri=JSON.parse(read("desktop/src-tauri/tauri.conf.json"));
  const setup=JSON.parse(read("desktop/installer/atlas.json"));
- assert.equal(desktop.version,"0.13.0");
+ assert.equal(desktop.version,"0.13.1");
  assert.equal(tauri.version,desktop.version);
  assert.equal(setup.version,desktop.version);
  assert.equal(tauri.identifier,"ru.iwxa.atlas");
@@ -19,7 +19,7 @@ test("Atlas 0.13 final package preserves the accepted product identity and exact
  assert.equal(setup.entrypoint,"iwxa-atlas-desktop.exe");
  assert.equal(tauri.bundle.active,false);
  assert.doesNotMatch(read("desktop/installer/build-setup-core.ps1"),/0\.12\.0-dev/);
- assert.match(read("desktop/tests/installed-atlas11-v6-design.py"),/d\.wait_text\("0\.13\.0",20\)/);
+ assert.match(read("desktop/tests/installed-atlas11-v6-design.py"),/d\.wait_text\("0\.13\.1",20\)/);
 });
 test("Stable publication depends on complete source, original integration and native jobs in the same run",()=>{
  const release=read(".github/workflows/atlas-0-12-release.yml");
@@ -91,7 +91,8 @@ test("Development artifact gate rejects renamed identity, failed or bypassed nat
  assertQualifiedDevelopmentArtifact(renamed);
  const mutations=[
   win.replace("id: qualified_installer_artifact\n        if: success()","id: qualified_installer_artifact\n        if: always()"),
-  win.replace("Atlas-post-0.13.0-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}","IWXA-Atlas-0.13.0-Setup"),
+  win.replace("Atlas-0.13.1-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}","IWXA-Atlas-0.13.1-Setup"),
+  win.replace("Atlas-0.13.1-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}","IWXA-Atlas-0.13.0-Setup"),
   win.replace("$env:RECOVERY_OUTCOME -ne 'success'","$env:RECOVERY_OUTCOME -ne 'failure'"),
   win.replace("id: native_qualification_gate\n        shell: pwsh","id: native_qualification_gate\n        continue-on-error: true\n        shell: pwsh"),
   win.replace("id: qualified_installer_artifact","id: unrecognized_artifact"),

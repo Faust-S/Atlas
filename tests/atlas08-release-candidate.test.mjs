@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 
-test("Atlas 0.13 stable candidate packaging leaves historical 0.8 and 0.9 release workflows intact",()=>{
+test("Atlas 0.13.1 development candidate packaging leaves historical 0.8 and 0.9 release workflows intact",()=>{
  const pkg=JSON.parse(read("../desktop/package.json"));
  const manifest=JSON.parse(read("../desktop/installer/atlas.json"));
  const tauri=JSON.parse(read("../desktop/src-tauri/tauri.conf.json"));
- assert.equal(pkg.version,"0.13.0");
+ assert.equal(pkg.version,"0.13.1");
  assert.equal(manifest.version,pkg.version);
  assert.equal(tauri.version,pkg.version);
  assert.equal(manifest.entrypoint,"iwxa-atlas-desktop.exe");
