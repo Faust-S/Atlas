@@ -229,10 +229,31 @@
       "upgrade_evidence_tests_pass": 5,
       "one_dist": "PASS",
       "installed_job": 145757598764,
-      "installed": "IN_PROGRESS",
-      "upgrade_execution": "NOT_STARTED",
+      "installed": "PASS",
+      "upgrade_execution": "PASS",
       "recovery_focus_included": true,
-      "previous_installer_not_substituted": true
+      "previous_installer_not_substituted": true,
+      "installed_directions_pass": 9,
+      "qualification_run_conclusion": "FAIL_UPGRADE_WITNESS_ONLY",
+      "upgrade_failure": "Duplicate Portfolio button on old dashboard, before import",
+      "recovery_navigation_pass": 3,
+      "artifact_id": 15943844514,
+      "archive_bytes": 3286590,
+      "archive_sha256": "066811bf0ce47de2d99e109e34e0654f6822fbd4fcb544e88b7d2a2b2b46f961",
+      "installer_bytes": 3472896,
+      "installer_sha256": "b416eabecc23cdc73de1c974794e3998081fc4ab1c73e2c0c7b671c44b1c1203",
+      "local_archive_crc_and_exact_installer_hash": "PASS",
+      "upgrade_witness_commit": "97eaffb4bb8a3625dc11628d72a8e9acee46f0cf",
+      "upgrade_reuse_run": 47549759915,
+      "upgrade_reuse_gate_job": 145766505936,
+      "upgrade_reuse_windows_job": 145766589179,
+      "rollback": "PASS",
+      "reconfirmation": "PASS",
+      "original_data_preserved": "PASS",
+      "same_installer_bytes": "PASS",
+      "automatic_qualification": "PASS",
+      "independent_acceptance": "NOT_RECEIVED",
+      "public_release": "NOT_PUBLISHED"
     },
     "execution_history_candidate": {
       "commit": "a08b4cb0231d1cdd950b4fcdb01ad554cc1d6849",
@@ -249,6 +270,23 @@
       "full_build": "NOT_RUN",
       "installed": "NOT_RUN",
       "included_in_current_qualification": false
+    },
+    "daily_execution_candidate": {
+      "version": "0.13.1",
+      "branch": "work/2026-12-05-atlas-0-13-1-daily-execution",
+      "implementation_commit": "a6b7edecf0b58e524c844b8d1c6687284fa5c204",
+      "commit": "503895757d2e9ffcaef3073c2f1ab2f3a5ce01cd",
+      "tree": "89dc343b49d6ce17d0dc6d92dba2898d16eab2bf",
+      "changed_files_verified": 13,
+      "addressed_node_tests_pass": 30,
+      "local_general_tests_pass": 1119,
+      "local_missing_fflate_failures": 9,
+      "tsx_transpile": "PASS",
+      "python_syntax": "PASS",
+      "qualification_request": "26757091742ccf582cbce298fc58725511cdb488",
+      "qualification_run": 47550402001,
+      "qualification": "QUEUED",
+      "included_in_qualified_installer": false
     }
   }
 }
