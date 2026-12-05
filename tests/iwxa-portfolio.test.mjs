@@ -11,6 +11,7 @@ import {createRequire} from "node:module";
 const {zipSync,unzipSync,strToU8,strFromU8}=createRequire(new URL("../desktop/package.json",import.meta.url))("fflate");
 import {empty,createProject,createItem,createDecision,editProject,attach,editItem,serialize,upsertCalendarDraft,reviewExecutionFacts} from "../src/core.mjs";
 import {captureExecutionAssessment,captureExecutionReview,forecastProjectExecution} from "../src/execution-forecast.mjs";
+import {captureWeeklyCommitments} from "../src/weekly-commitments.mjs";
 import {buildIwxaPortfolio,readIwxaPortfolio,IWXA_PROFILE,IWXA_ADOPTION,
  IWXA_MAX_BYTES,toBase64,fromBase64} from "../desktop/src/iwxa-portfolio.mjs";
 const fixture=()=>{
@@ -314,4 +315,16 @@ test("IWXA retains both entered Work facts and historical before/after values fr
  assert.equal(serialize(opened.snapshot),serialize(saved.state));
  assert.deepEqual(opened.snapshot.projects[0].executionAssessments[0].factReview,saved.record.factReview);
  assert.equal(opened.snapshot.projects[0].items[0].actualStartDate,"2026-12-05");
+});
+
+test("Existing IWXA carrier preserves explicit weekly commitments and the original work",async()=>{
+ const p=createProject(empty(),{name:"Проект недели"});let s=editProject(p.state,p.id,{status:"active",startDate:"2026-12-07"});
+ const w=createItem(s,p.id,{title:"Монтаж",assignee:"Бригада"});s=w.state;
+ const got=captureWeeklyCommitments(s,{sourceRevision:s.revision,weekStart:"2026-12-07",asOf:"2026-12-07",
+  recordedAt:"2026-12-07T12:00:00.000Z",entries:[{projectId:p.id,workId:w.id,agreedFinish:"2026-12-11",expectedResult:"Смонтированный узел"}]});
+ const archive=await buildIwxaPortfolio(got.state,{now:"2026-12-07T12:00:00.000Z"});
+ const raw=JSON.parse(strFromU8(unzipSync(archive)["content/objects.ndjson"]).trim()).data.snapshot;
+ assert.deepEqual(raw.projects[0].weeklyCommitments,got.state.projects[0].weeklyCommitments);
+ assert.deepEqual(raw.projects[0].items,s.projects[0].items);
+ assert.equal(serialize((await readIwxaPortfolio(archive)).snapshot),serialize(got.state));
 });
