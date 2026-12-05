@@ -19,7 +19,9 @@ test("Tauri close-requested path can destroy only the authorized main window",()
  assert.ok(!capability.permissions.some(p=>/^(fs|shell|http|process|opener):/.test(p)));
 });
 test("React guards dirty drafts and forms, explicit close still uses granted Tauri command",()=>{
- assert.match(app,/if\(dirtyRef\.current\|\|busyRef\.current\|\|editorDirtyRef\.current\|\|executionFactsPendingRef\.current\)/);
+ assert.match(app,/if\(dirtyRef\.current\|\|busyRef\.current\|\|editorDirtyRef\.current\|\|executionFactsPendingRef\.current\|\|weeklyPendingRef\.current\)/);
+ assert.match(app,/dirtyRef\.current=dirty\|\|executionFactsPending\|\|weeklyPending/);
+ assert.match(app,/\{dirty&&!editor&&!executionFactsPending&&!weeklyPending&&<Action/);
  assert.match(app,/event\.preventDefault\(\)/);
  assert.match(app,/setCloseGuard\(true\)/);
  assert.match(app,/aria-modal="true"/);

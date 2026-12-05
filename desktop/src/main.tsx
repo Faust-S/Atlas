@@ -1939,10 +1939,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   }catch(e){issue(e)}
  };
  const save=async():Promise<boolean>=>{
-  if(weeklyPendingRef.current){issue(Error("Сначала зафиксируйте или отмените подготовку недельных обязательств."));return false;}
   if(executionFactsPendingRef.current){
    issue(Error("Сначала зафиксируйте или отмените правки факта. Затем сохраните портфель."));return false;
   }
+  if(weeklyPendingRef.current){issue(Error("Сначала зафиксируйте или отмените подготовку недельных обязательств."));return false;}
   if(pendingImportOpenRef.current||savedVersionsOpenRef.current){
    issue(Error("Закройте диалог импорта или истории прежде чем сохранять портфель."));
    return false;
@@ -2543,7 +2543,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    (embedded?" atlas-embedded":" atlas-v6-shell")+(connectOpen?" atlas-connect-focused":"")}
   style={!embedded?{"--atlas-v6-dock-width":inspectorDockWidth+"px"} as React.CSSProperties:undefined}>
   {!embedded&&<AtlasChromeTopbar logoUrl={logoUrl}
-   statusLabel={weeklyPending?"Подготовка обязательств":editor?"Форма не применена":dirty?"Не сохранено":persisted?"Сохранено":"Новый портфель"}
+   statusLabel={editor?"Форма не применена":weeklyPending?"Подготовка обязательств":dirty?"Не сохранено":persisted?"Сохранено":"Новый портфель"}
    canBack={routeControls.back}
    canForward={routeControls.forward} onBack={()=>moveRoute(-1)} onForward={()=>moveRoute(1)}
    onTogglePanel={toggleNavPanel}

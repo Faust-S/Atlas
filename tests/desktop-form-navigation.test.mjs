@@ -5,7 +5,9 @@ import {readFileSync} from "node:fs";
 const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
 
 test("all project, tab and editor navigation preserves unapplied forms",()=>{
- assert.match(ui,/const requireClosedForm=\(allowExecutionFacts=false\)=>/);
+ assert.match(ui,/const requireClosedForm=\(allowExecutionFacts=false,allowWeekly=false\)=>/);
+ assert.match(ui,/if\(executionFactsPendingRef.current&&!allowExecutionFacts\)/);
+ assert.match(ui,/if\(weeklyPendingRef.current&&!allowWeekly\)/);
  assert.match(ui,/if\(!editorOpenRef\.current\)return true/);
  assert.match(ui,/const selectProject=\(id:string\|null,afterSubmit=false\)=>\{\s*if\(!afterSubmit&&!requireClosedForm\(\)\)return/);
  assert.match(ui,/const openEditor=\(action:string,projectId\?:string,fromInspector=false\)=>\{\s*if\(!requireClosedForm\(\)\|\|busyRef\.current\)return/);

@@ -130,6 +130,11 @@ test("Weekly commitments use the existing home, Work, execution review, and guar
  assert.match(main,/latestSnapshot.current!==source\|\|request.asOf!==localWorkdayDate\(\)/);
  assert.match(main,/captureWeeklyCommitments\(source,\{\.\.\.request,projection:planningProjection\}\)/);
  assert.match(main,/weeklyPendingRef.current&&!allowWeekly/);assert.match(main,/dirtyRef.current=dirty\|\|executionFactsPending\|\|weeklyPending/);
+ const save=main.slice(main.indexOf(' const save=async()'),main.indexOf(' const saveAndClose=async()'));
+ assert.match(save,/if\(executionFactsPendingRef.current\)/);
+ assert.match(save,/if\(weeklyPendingRef.current\)/);
+ assert.ok(save.indexOf('if(weeklyPendingRef.current)')<save.indexOf('await commitWithReadback'));
+ assert.match(main,/statusLabel=\{editor\?"Форма не применена":weeklyPending\?"Подготовка обязательств"/);
  assert.match(home,/checked=\{layout.includes\(w.id\)\} disabled=\{weeklyPending\}/);
  assert.doesNotMatch(week,/localStorage|nativeInvoke|scheduleProject\(/);
 });
