@@ -35,6 +35,7 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
  const [notice,setNotice]=useState("");
  const [focusKey,setFocusKey]=useState<string|null>(initialView?.focusKey??null);
  const [reviewDraft,setReviewDraft]=useState<{source:any;asOf:string;row:any}|null>(null);
+ const reviewReturn=useRef<string|null>(null),weeklyRoot=useRef<HTMLElement|null>(null);
  const batchPending=draft.size>0,pending=batchPending||reviewDraft!==null;
  const stale=batchPending&&(prepared.current?.source!==data||prepared.current?.asOf!==asOf);
  const reviewStale=reviewDraft!==null&&(reviewDraft.source!==data||reviewDraft.asOf!==asOf);
@@ -56,8 +57,17 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
  };
  const chooseMode=(value:"records"|"candidates")=>{setMode(value);setQuery("");setFocusKey(null);setPage(0);setSelectedOnly(false);setNotice("")};
  const jumpTo=(week:string,key:string)=>{if(pending)return;changeWeek(week);setFocusKey(key)};
+ const recordListRef=useRef<HTMLDivElement|null>(null);
+ useLayoutEffect(()=>{if(focusKey&&mode==="records"){recordListRef.current?.scrollIntoView({block:"start",behavior:"auto"});recordListRef.current?.focus({preventScroll:true})}},[focusKey,weekStart,mode]);
  const startReview=(row:any)=>{if(pending||!canEdit||!row.canReview)return;setReviewDraft({source:data,asOf,row});onPending(true);setNotice("")};
- const cancelReview=()=>{setReviewDraft(null);onPending(batchPending)};
+ const cancelReview=()=>{reviewReturn.current=reviewDraft?.row.id??null;setReviewDraft(null);onPending(batchPending)};
+ useLayoutEffect(()=>{
+  if(reviewDraft||!reviewReturn.current)return;
+  const id=reviewReturn.current;reviewReturn.current=null;
+  const target=Array.from(weeklyRoot.current?.querySelectorAll<HTMLButtonElement>("[data-weekly-review-id]")??[])
+   .find(button=>button.dataset.weeklyReviewId===id);
+  if(target){target.scrollIntoView({block:"center",behavior:"auto"});target.focus({preventScroll:true})}
+ },[reviewDraft]);
  const commitReview=(request:WeeklyReviewRequest)=>{
   if(!reviewDraft||!canEdit||reviewStale)return;
   if(onCaptureReview(reviewDraft.source,request)){
@@ -88,7 +98,7 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
    changeDraft(new Map());chooseMode("records");setNotice("Зафиксировано обязательств в черновике: "+entries.length+". Для записи на диск сохраните портфель.");
   }
  };
- return <section className="atlas-weekly" aria-label="Недельное управление исполнением">
+ return <section ref={weeklyRoot} className="atlas-weekly" aria-label="Недельное управление исполнением">
   <button className="atlas-dash-secondary" type="button" aria-expanded={open} disabled={pending}
    onClick={()=>setOpen(v=>!v)}>{open?"Скрыть недельные обязательства":"Недельные обязательства"}</button>
   {open&&<>
@@ -140,7 +150,7 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
      {stale&&<p role="alert">Портфель или дата оценки изменились. Отмените подготовку и выберите работы заново.</p>}
     </>}
     <p role="status">{"Найдено недельных записей: "+rows.length+"."}</p>
-    <div className="atlas-dash-rows">
+    <div ref={recordListRef} tabIndex={-1} className="atlas-dash-rows">
      {rows.slice(current*PAGE,(current+1)*PAGE).map(row=>{
       const entry=draft.get(row.key),isRecord=mode==="records";
       return <div key={row.key} className="atlas-dash-row atlas-weekly-row">
@@ -153,7 +163,7 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
          <small>{"Зафиксировано: "+row.confirmedOn+" · редакция "+row.sourceRevision}</small>
          <small>{"План при фиксации: "+(row.plannedStart??"нет даты")+" / "+(row.plannedFinish??"нет даты")}</small>
          <WeeklyReviewHistory key={row.id} row={row} pending={pending} onJump={jumpTo}/>
-         {row.canReview&&<button className="atlas-dash-secondary" type="button" disabled={pending||!canEdit} aria-label={"Разобрать обязательство "+label(row)} onClick={()=>startReview(row)}>{row.latestReview?"Дополнить разбор":"Разобрать обязательство"}</button>}
+         {row.canReview&&<button className="atlas-dash-secondary" type="button" disabled={pending||!canEdit} aria-label={"Разобрать обязательство "+label(row)} data-weekly-review-id={row.id} onClick={()=>startReview(row)}>{row.latestReview?"Дополнить разбор":"Разобрать обязательство"}</button>}
         </>:<>
          <small>{(categories[row.category]??row.category)+". План: "+(row.startDate??"нет даты")+" / "+(row.finishDate??"нет даты")}</small>
          <button className="atlas-dash-secondary" type="button" aria-pressed={Boolean(entry)} aria-label={(entry?"Исключить ":"Включить ")+label(row)+" в обязательства"}

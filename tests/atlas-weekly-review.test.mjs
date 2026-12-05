@@ -136,3 +136,14 @@ test("Review form uses explicit confirmation, existing weekly guard and exact su
  assert.match(main,/latestSnapshot.current!==source\|\|request.asOf!==localWorkdayDate\(\)/);
  assert.doesNotMatch(form,/nativeInvoke|localStorage|scheduleProject\(/);
 });
+
+test("Native qualification requires the ordinary Save, exact linked rows and cold-restored history",()=>{
+ const route=readFileSync(new URL("../desktop/tests/installed-atlas-unified-network.py",import.meta.url),"utf8");
+ assert.match(route,/ATLAS_WEEKLY_REVIEW_TRANSFER_NATIVE_ATOMIC_SAVE_PASS/);
+ assert.match(route,/ATLAS_WEEKLY_REVIEW_NATIVE_LINKS_PASS/);
+ assert.match(route,/ATLAS_WEEKLY_REVIEW_NATIVE_COLD_RESTORE_PASS/);
+ assert.match(route,/reviewed_head\['revision'\]==weekly_head\['revision'\]\+1/);
+ assert.match(route,/project\['weeklyCommitments'\]\[0\]==previous\['weeklyCommitments'\]\[0\]/);
+ assert.match(route,/review\['followupCommitmentId'\]==successor\['id'\]/);
+ assert.match(route,/assert d.head\(\)==reviewed_head/);
+});

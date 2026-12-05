@@ -638,6 +638,73 @@ def qualify():
     v.capture('atlas-weekly-commitments-cold-restore-820')
     print('ATLAS_WEEKLY_COMMITMENTS_NATIVE_COLD_RESTORE_PASS',flush=True)
 
+    # Review the first existing commitment and create a later linked one
+    # without rewriting its recorded deadline or its Work.
+    enter_search('Поиск недельных обязательств','Mounted node verified')
+    find('Найдено недельных записей: 1.')
+    click('Разобрать обязательство '+first)
+    cause=find('Категория причины обязательства',role='ComboBox',require_hit=True)
+    cause.click_input()
+    keyboard.send_keys('{HOME}{DOWN}{DOWN}{DOWN}{ENTER}')
+    enter_search('Пояснение причины обязательства','Supply shipment not received')
+    enter_search('Дальнейшее действие по обязательству','Confirm delivery and mount node')
+    keyboard.send_keys('^s')
+    d.wait_text('Сначала зафиксируйте или отмените подготовку недельных обязательств.',25)
+    assert d.head()==weekly_head
+    transfer=find('Согласовать перенос обязательства',role='CheckBox',require_hit=True)
+    transfer.click_input()
+    find('План нового обязательства')
+    find('Ответственный: Проверочная бригада А')
+    v.capture('atlas-weekly-review-transfer-preview-820')
+    click('Зафиксировать разбор и перенос')
+    find('Разбор и перенос зафиксированы в черновике.',contains=True)
+    assert d.head()==weekly_head
+    native.click_named('Сохранить','Button')
+    reviewed_head=v.await_saved(weekly_head)
+    assert reviewed_head['revision']==weekly_head['revision']+1
+    previous=base.stored_project(weekly_head,'load-project-118')
+    project=base.stored_project(reviewed_head,'load-project-118')
+    assert project['weeklyCommitments'][0]==previous['weeklyCommitments'][0]
+    assert len(project['weeklyCommitments'])==2 and len(project['weeklyCommitmentReviews'])==1
+    original,successor=project['weeklyCommitments']
+    review=project['weeklyCommitmentReviews'][0]
+    assert review['commitmentId']==original['id'] and review['followupCommitmentId']==successor['id']
+    assert review['sourceRevision']==weekly_head['revision']==successor['sourceRevision']
+    assert review['cause']=='supply' and review['explanation']=='Supply shipment not received'
+    assert review['action']=='Confirm delivery and mount node'
+    assert successor['expectedResult']==original['expectedResult'] and successor['workId']==original['workId']
+    assert date.fromisoformat(successor['weekStart'])==date.fromisoformat(original['weekStart'])+timedelta(days=7)
+    assert date.fromisoformat(successor['agreedFinish'])==date.fromisoformat(original['agreedFinish'])+timedelta(days=7)
+    assert {k:value for k,value in project.items() if k not in ('weeklyCommitments','weeklyCommitmentReviews')}=={k:value for k,value in previous.items() if k!='weeklyCommitments'}
+    old_blocks={x['id']:x['sha256'] for x in weekly_head['projects']}
+    new_blocks={x['id']:x['sha256'] for x in reviewed_head['projects']}
+    assert old_blocks.keys()==new_blocks.keys()
+    assert {pid for pid in old_blocks if old_blocks[pid]!=new_blocks[pid]}=={'load-project-118'}
+    print('ATLAS_WEEKLY_REVIEW_TRANSFER_NATIVE_ATOMIC_SAVE_PASS',flush=True)
+    click('К новому обязательству')
+    find('Найдено недельных записей: 1.')
+    find('Ожидаемый результат: Mounted node verified')
+    find('Перенесено с обязательства на '+original['agreedFinish']+'.')
+    click('К исходному обязательству')
+    find('Найдено недельных записей: 1.')
+    find('Последняя записанная причина: Материалы и поставки')
+    find('Согласован новый срок: '+successor['agreedFinish']+'. Исходное обязательство сохранено.')
+    assert d.head()==reviewed_head
+    print('ATLAS_WEEKLY_REVIEW_NATIVE_LINKS_PASS',flush=True)
+    d.stop()
+    launch()
+    assert d.head()==reviewed_head
+    click('К рабочему дню')
+    click('Недельные обязательства')
+    enter_search('Поиск недельных обязательств','Mounted node verified')
+    find('Найдено недельных записей: 1.')
+    find('Последняя записанная причина: Материалы и поставки')
+    click('История разборов (1)')
+    find('Пояснение: Supply shipment not received')
+    assert d.head()==reviewed_head
+    v.capture('atlas-weekly-review-cold-restore-820')
+    print('ATLAS_WEEKLY_REVIEW_NATIVE_COLD_RESTORE_PASS',flush=True)
+
 
 
 if __name__=='__main__':

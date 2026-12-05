@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from "react";
+import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
 import {WEEKLY_CAUSES,validWeeklyReviewDetails} from "../../src/weekly-review-records.mjs";
 import {weekStartFor,validWeeklyAssessmentDate} from "../../src/weekly-commitment-records.mjs";
 import {previewWeeklyTransfer} from "../../src/weekly-review.mjs";
@@ -55,6 +55,8 @@ export function AtlasWeeklyReview({data,projection,row,asOf,sourceRevision,stale
  onConfirm:(request:WeeklyReviewRequest)=>void;onCancel:()=>void
 }){
  const [cause,setCause]=useState(""),[explanation,setExplanation]=useState(""),[action,setAction]=useState("");
+ const formRef=useRef<HTMLElement|null>(null),causeRef=useRef<HTMLSelectElement|null>(null);
+ useLayoutEffect(()=>{formRef.current?.scrollIntoView({block:"start",behavior:"auto"});causeRef.current?.focus({preventScroll:true})},[]);
  const [transfer,setTransfer]=useState(false);
  const [finish,setFinish]=useState(()=>{
   const next=after(row.weekStart,7),current=weekStartFor(asOf);
@@ -73,13 +75,13 @@ export function AtlasWeeklyReview({data,projection,row,asOf,sourceRevision,stale
   if(disabled||!valid||transfer&&!preview.value)return;
   onConfirm({projectId:row.projectId,commitmentId:row.id,sourceRevision,asOf,details,transferFinish:transfer?finish:null});
  };
- return <section className="atlas-weekly-review-form" aria-label="Разбор выбранного обязательства">
+ return <section ref={formRef} className="atlas-weekly-review-form" aria-label="Разбор выбранного обязательства">
   <h3>Разбор обязательства</h3>
   <strong>{row.workTitle+" · "+row.projectName}</strong>
   <small>{"Первоначальный срок: "+row.agreedFinish+"; "+weeklyStatusLabels[row.status]+". Ожидаемый результат: "+row.expectedResult}</small>
   <small>Запишите установленную причину или отметьте, что она ещё не установлена. Прежние записи не изменятся.</small>
   <div className="atlas-weekly-review-fields">
-   <label>Категория причины<select aria-label="Категория причины обязательства" value={cause} disabled={disabled} onChange={e=>setCause(e.target.value)}>
+   <label>Категория причины<select ref={causeRef} aria-label="Категория причины обязательства" value={cause} disabled={disabled} onChange={e=>setCause(e.target.value)}>
     <option value="">Выберите причину</option>{Object.entries(WEEKLY_CAUSES).map(([id,name])=><option key={id} value={id}>{name}</option>)}
    </select></label>
    <label>Пояснение<input type="text" aria-label="Пояснение причины обязательства" maxLength={1000} value={explanation} disabled={disabled} onChange={e=>setExplanation(e.target.value)}/></label>
