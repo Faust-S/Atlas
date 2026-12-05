@@ -334,7 +334,14 @@ export function validate(s){
      throw Error("Invalid finding revision review");
    }
   }
-  for(const c of changes)if(!Array.isArray(c.targetIds)||!c.targetIds.every(id=>targetIds.has(id))||!["proposed","approved","in_progress","implemented","deferred","rejected"].includes(c.status)||typeof c.title!=="string"||!c.title||(c.causeKey!==undefined&&!validCauseKey(p,c.causeKey)))throw Error("Invalid change record");
+  const weeklyReviewIds=new Set((p.weeklyCommitmentReviews??[]).map(r=>r.id)),weeklyProposalKeys=new Set();
+  for(const c of changes){
+   if(!Array.isArray(c.targetIds)||!c.targetIds.every(id=>targetIds.has(id))||!["proposed","approved","in_progress","implemented","deferred","rejected"].includes(c.status)||typeof c.title!=="string"||!c.title||(c.causeKey!==undefined&&!validCauseKey(p,c.causeKey,weeklyReviewIds)))throw Error("Invalid change record");
+   if(typeof c.causeKey==="string"&&c.causeKey.startsWith("weekly-review:")){
+    if(weeklyProposalKeys.has(c.causeKey))throw Error("Для одного разбора обязательства допускается одно связанное изменение");
+    weeklyProposalKeys.add(c.causeKey);
+   }
+  }
   for(const c of changes){
    if(c.planAmendments===undefined&&c.planAppliedAt===undefined)continue;
    if(!Array.isArray(c.planAmendments)||c.planAmendments.length>60)throw Error("Invalid plan amendments");

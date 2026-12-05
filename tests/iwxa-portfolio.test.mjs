@@ -13,6 +13,8 @@ import {empty,createProject,createItem,createDecision,editProject,attach,editIte
 import {captureExecutionAssessment,captureExecutionReview,forecastProjectExecution} from "../src/execution-forecast.mjs";
 import {captureWeeklyCommitments} from "../src/weekly-commitments.mjs";
 import {captureWeeklyReview} from "../src/weekly-review.mjs";
+import {planChange,decideChange} from "../src/trace.mjs";
+import {weeklyReviewCauseKey} from "../src/weekly-response.mjs";
 import {buildIwxaPortfolio,readIwxaPortfolio,IWXA_PROFILE,IWXA_ADOPTION,
  IWXA_MAX_BYTES,toBase64,fromBase64} from "../desktop/src/iwxa-portfolio.mjs";
 const fixture=()=>{
@@ -343,4 +345,22 @@ test("IWXA preserves original commitment, recorded cause and exact later success
  assert.deepEqual(raw.projects[0].weeklyCommitmentReviews,[result.review]);
  assert.deepEqual(raw.projects[0].weeklyCommitments,[original.records[0].record,result.successor]);
  assert.equal(serialize((await readIwxaPortfolio(archive)).snapshot),serialize(result.state));
+});
+
+test("IWXA preserves weekly review cause, ordinary change decision and linked Work",async()=>{
+ const p=createProject(empty(),{name:"Поставка"});let s=editProject(p.state,p.id,{status:"active",startDate:"2026-12-07"});
+ const w=createItem(s,p.id,{title:"Монтаж",assignee:"Бригада"});s=w.state;
+ const original=captureWeeklyCommitments(s,{sourceRevision:s.revision,weekStart:"2026-12-07",asOf:"2026-12-07",
+  recordedAt:"2026-12-07T12:00:00.000Z",entries:[{projectId:p.id,workId:w.id,agreedFinish:"2026-12-11",expectedResult:"Готовый узел"}]});
+ const reviewed=captureWeeklyReview(original.state,{sourceRevision:original.state.revision,projectId:p.id,
+  commitmentId:original.records[0].record.id,asOf:"2026-12-12",recordedAt:"2026-12-12T12:00:00.000Z",
+  details:{cause:"supply",explanation:"Нет детали",action:"Получить деталь"}});
+ const made=planChange(reviewed.state,p.id,{title:"Получить деталь",causeKey:weeklyReviewCauseKey(reviewed.review.id)});
+ s=decideChange(made.state,p.id,made.id,{status:"approved",rationale:"Проверено"}).state;
+ s=createItem(s,p.id,{title:"Получить деталь",changeId:made.id}).state;
+ const archive=await buildIwxaPortfolio(s,{now:"2026-12-12T12:00:00.000Z"});
+ const imported=(await readIwxaPortfolio(archive)).snapshot;
+ assert.equal(serialize(imported),serialize(s));
+ assert.equal(imported.projects[0].changes[0].causeKey,weeklyReviewCauseKey(reviewed.review.id));
+ assert.equal(imported.projects[0].items[1].changeId,made.id);
 });

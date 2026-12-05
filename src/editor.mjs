@@ -2,6 +2,7 @@
 import {validate as validateLinkedPlan,createProject,editProject,createStage,editStage,createItem,editItem,connect,createRisk,editRisk,createDecision,attach,setSourceBranch} from "./core.mjs";
 import {addTarget,recordFinding,planChange,decideChange} from "./trace.mjs";
 import {projectSignals,validCauseKey} from "./response.mjs";
+import {isWeeklyReviewCause} from "./weekly-response.mjs";
 import {projectImpact} from "./impact.mjs";
 import {parseRecheckAction,recheckCandidate} from "./revision-review.mjs";
 import {addPortfolioLink} from "./portfolio.mjs";
@@ -421,8 +422,9 @@ export function editorSpec(project,action,snapshot=null){
   const key=decodeURIComponent(action.slice(8));
   const signal=projectSignals(project,projectImpact(project)).find(s=>s.key===key);
   if(!signal)throw Error("Причина больше не наблюдается");
-  return {title:"Изменение для устранения: "+signal.title,fields:[
-   field("title","Что предлагается изменить?","text","Устранить: "+signal.title),
+  return {title:"Изменение для устранения: "+signal.title,
+   ...(isWeeklyReviewCause(key)?{hint:"Действие из сохранённого разбора предлагается как обычное изменение Atlas. Утверждение, работы и применение плана остаются отдельными операциями."}:{}),fields:[
+   field("title","Что предлагается изменить?","text",signal.proposalTitle??"Устранить: "+signal.title),
    field("description","Обоснование и ожидаемый результат","textarea",signal.detail,true)
   ]};
  }
@@ -696,7 +698,8 @@ export function applyEditor(snapshot,projectId,action,input){
   const signal=projectSignals(p,projectImpact(p)).find(s=>s.key===key);
   if(!signal||!validCauseKey(p,key))throw Error("Причина больше не наблюдается");
   if((p.changes||[]).some(c=>c.causeKey===key&&["proposed","approved","in_progress"].includes(c.status)))throw Error("Активное изменение для причины уже существует");
-  return {state:planChange(snapshot,projectId,{title:get("title"),description:get("description"),targetIds:signal.targetIds,causeKey:key}).state};
+  const result=planChange(snapshot,projectId,{title:get("title"),description:get("description"),targetIds:signal.targetIds,causeKey:key});
+  return {state:result.state,...(isWeeklyReviewCause(key)?{changeId:result.id}:{})};
  }
  if(action.startsWith("work-change:")){
   const changeId=action.slice(12),change=(p.changes||[]).find(c=>c.id===changeId);

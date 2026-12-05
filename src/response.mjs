@@ -1,5 +1,6 @@
 // Read-only response panel over existing projects, findings, changes, decisions and work.
 // No independent task engine, execution authority or persistent response store.
+import {isWeeklyReviewCause,weeklyResponseIndex} from './weekly-response.mjs';
 const ESCAPE = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attentionStates = new Set(['unknown','stale','conflict','gap_reported','partial_reported','implemented_claim','test_claim']);
 const statusLabel = {proposed:'Предложено',approved:'Утверждено',in_progress:'В работе',implemented:'Реализовано (заявлено)',deferred:'Отложено',rejected:'Отклонено'};
@@ -16,12 +17,13 @@ export function changePlanningState(change,linkedChangeIds){
  return linkedChangeIds.has(change.id)?'work_linked':'work_missing';
 }
 
-export function validCauseKey(project,key){
+export function validCauseKey(project,key,weeklyReviewIds=null){
  if(typeof key!=='string'||key.length>180)return false;
  if(['project-stopped','completion-review','criteria-missing'].includes(key))return true;
  const colon=key.indexOf(':');if(colon<1)return false;
  const kind=key.slice(0,colon),ref=key.slice(colon+1);
  if(!ref)return false;
+ if(kind==='weekly-review')return weeklyReviewIds?weeklyReviewIds.has(ref):(project.weeklyCommitmentReviews??[]).some(r=>r.id===ref);
  const lookup={
   'work-blocked':project.items,
   'source-issue':project.sources,
@@ -75,6 +77,7 @@ export function projectSignals(project,impact){
   }
   if(detail)add('source-issue:'+source.id,'Источник требует сверки: '+source.locator,detail,'review');
  }
+ signals.push(...weeklyResponseIndex(project).signals);
  if(!(project.targets||[]).some(t=>t.intent==='committed'))add('criteria-missing','Не определены обязательные результаты','Уточнить требования и критерии достижения цели','planning');
  if(project.status==='completed')add('completion-review','Завершение проекта заявлено','Для принятия результата нужна независимая проверка','review');
  return signals.sort((a,b)=>signalOrder[a.level]-signalOrder[b.level]||a.title.localeCompare(b.title));
@@ -95,7 +98,7 @@ export function responseState(project,impact){
   const pendingPlanIds=active.filter(c=>states.get(c.id)==='plan_pending').map(c=>c.id);
   const appliedPlanIds=related.filter(c=>states.get(c.id)==='plan_applied').map(c=>c.id);
   return {...signal,changes:related,activeChanges:active,work:linkedWork,decisions:linkedDecisions,
-   needsProposal:active.length===0,workMissingIds,pendingPlanIds,appliedPlanIds,
+   needsProposal:isWeeklyReviewCause(signal.key)?related.length===0:active.length===0,workMissingIds,pendingPlanIds,appliedPlanIds,
    approvedWithoutWork:workMissingIds.length>0};
  });
  return {rows,signals:signals.length,unplanned:rows.filter(row=>row.needsProposal).length,
@@ -103,7 +106,7 @@ export function responseState(project,impact){
   approvedWithoutWork:rows.filter(row=>row.approvedWithoutWork).length,
   pendingPlans:rows.reduce((n,row)=>n+row.pendingPlanIds.length,0),
   appliedPlans:rows.reduce((n,row)=>n+row.appliedPlanIds.length,0),
-  resolved:changes.filter(change=>change.causeKey&&!known.has(change.causeKey)).length};
+  resolved:changes.filter(change=>change.causeKey&&!isWeeklyReviewCause(change.causeKey)&&!known.has(change.causeKey)).length};
 }
 
 export function portfolioResponses(snapshot,inspectProject){

@@ -4,6 +4,7 @@ import {recordedExecutionIssues} from "./execution-forecast.mjs";
 import {weekBounds,weeklyWorkKey,weeklyStatuses,validWeeklyAssessmentDate,validWeeklyConfirmation,
  validWeeklyInput,assessWeeklyCommitment} from "./weekly-commitment-records.mjs";
 import {weeklyReviewIndex,weeklyReviewStatus,weeklyReviewSummary,recurringWeeklyCauses} from "./weekly-review-records.mjs";
+import {weeklyResponseIndex,weeklyResponseSummary} from "./weekly-response.mjs";
 
 const counts=()=>({total:0,...Object.fromEntries(weeklyStatuses.map(s=>[s,0]))});
 const addCount=(totals,status)=>{totals.total++;totals[status]++};
@@ -19,7 +20,7 @@ export function weeklyCommitmentView(snapshot,{weekStart,asOf,projection=null}){
   const saved=(project.weeklyCommitments??[]).filter(r=>r.weekStart===weekStart);
   if(!saved.length)continue;
   const facts=recordedExecutionIssues(project,asOf);
-  const index=weeklyReviewIndex(project,asOf),allReviews=weeklyReviewIndex(project);
+  const index=weeklyReviewIndex(project,asOf),allReviews=weeklyReviewIndex(project),responses=weeklyResponseIndex(project);
   const byCommitment=new Map((project.weeklyCommitments??[]).map(r=>[r.id,r]));
   for(const record of saved){
    const work=works.get(record.workId),key=weeklyWorkKey(project.id,record.workId);
@@ -40,7 +41,8 @@ export function weeklyCommitmentView(snapshot,{weekStart,asOf,projection=null}){
     ["planned","active"].includes(project.status);
    records.push({...record,...outcome,projectId:project.id,projectName:project.name,key,
     workExists:Boolean(work),assigneeChanged,titleChanged,currentAssignee:work?.assignee??null,
-    history,latestReview,followup,carriedFrom,canReview,canTransfer});
+    history,latestReview,followup,carriedFrom,canReview,canTransfer,
+    correctiveResponses:history.map(r=>responses.byReview.get(r.id)).filter(Boolean)});
    addCount(totals,outcome.status);
    if(!groups.has(record.assignee))groups.set(record.assignee,counts());
    addCount(groups.get(record.assignee),outcome.status);
@@ -66,7 +68,8 @@ export function weeklyCommitmentView(snapshot,{weekStart,asOf,projection=null}){
   }
  }
  return {sourceRevision:snapshot.revision,weekStart,weekEnd,asOf,canCapture,candidates,records,totals,byAssignee,
-  reviewSummary:weeklyReviewSummary(records),recurringCauses:recurringWeeklyCauses(snapshot,weekStart,asOf)};
+  reviewSummary:weeklyReviewSummary(records),recurringCauses:recurringWeeklyCauses(snapshot,weekStart,asOf),
+  correctiveSummary:weeklyResponseSummary(records)};
 }
 /** Confirm explicit rows in one existing Atlas draft, without changing the plan or fact.
  * @param {any} snapshot
