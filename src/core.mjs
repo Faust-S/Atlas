@@ -336,10 +336,11 @@ export function validate(s){
   }
   const weeklyReviewIds=new Set((p.weeklyCommitmentReviews??[]).map(r=>r.id)),weeklyProposalKeys=new Set();
   for(const c of changes){
-   if(!Array.isArray(c.targetIds)||!c.targetIds.every(id=>targetIds.has(id))||!["proposed","approved","in_progress","implemented","deferred","rejected"].includes(c.status)||typeof c.title!=="string"||!c.title||(c.causeKey!==undefined&&!validCauseKey(p,c.causeKey,weeklyReviewIds)))throw Error("Invalid change record");
-   if(typeof c.causeKey==="string"&&c.causeKey.startsWith("weekly-review:")){
-    if(weeklyProposalKeys.has(c.causeKey))throw Error("Для одного разбора обязательства допускается одно связанное изменение");
-    weeklyProposalKeys.add(c.causeKey);
+   if(!Array.isArray(c.targetIds)||!c.targetIds.every(id=>targetIds.has(id))||!["proposed","approved","in_progress","implemented","deferred","rejected"].includes(c.status)||typeof c.title!=="string"||!c.title||(c.causeKey!==undefined&&(!validCauseKey(p,c.causeKey,weeklyReviewIds)||typeof c.causeKey==="string"&&c.causeKey.startsWith("weekly-review:"))))throw Error("Invalid change record");
+   if(c.weeklyReviewId!==undefined){
+    if(typeof c.weeklyReviewId!=="string"||!weeklyReviewIds.has(c.weeklyReviewId)||c.causeKey!==undefined)throw Error("Invalid weekly review reference");
+    if(weeklyProposalKeys.has(c.weeklyReviewId))throw Error("Для одного разбора обязательства допускается одно связанное изменение");
+    weeklyProposalKeys.add(c.weeklyReviewId);
    }
   }
   for(const c of changes){

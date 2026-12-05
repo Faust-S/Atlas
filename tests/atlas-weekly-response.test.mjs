@@ -5,7 +5,7 @@ import {empty,createProject,editProject,createItem,editItem,removeItem,serialize
 import {addTarget,planChange,decideChange} from "../src/trace.mjs";
 import {captureWeeklyCommitments,weeklyCommitmentView} from "../src/weekly-commitments.mjs";
 import {captureWeeklyReview} from "../src/weekly-review.mjs";
-import {weeklyResponseIndex,weeklyReviewCauseKey} from "../src/weekly-response.mjs";
+import {weeklyResponseIndex,weeklyReviewCauseKey,responseCauseKey} from "../src/weekly-response.mjs";
 import {projectSignals,responseState,validCauseKey} from "../src/response.mjs";
 import {projectImpact} from "../src/impact.mjs";
 import {editorSpec,applyEditor} from "../src/editor.mjs";
@@ -37,7 +37,7 @@ test("Weekly review enters the original cause and proposal route with explicit c
  assert.equal(responseState(p,projectImpact(p)).rows.find(r=>r.key===f.key).needsProposal,true);
  assert.equal(view(f.s).correctiveSummary.needsProposal,1);
  const made=propose(f),c=project(made.state).changes[0];
- assert.equal(made.changeId,c.id);assert.equal(c.causeKey,f.key);assert.equal(c.status,"proposed");
+ assert.equal(made.changeId,c.id);assert.equal(responseCauseKey(c),f.key);assert.equal(c.weeklyReviewId,f.review.id);assert.equal(c.causeKey,undefined);assert.equal(c.status,"proposed");
  assert.equal(c.title,details.action);assert.match(c.description,/Материалы не доставлены/);
  assert.equal(made.state.revision,f.s.revision+1);assert.equal(serialize(f.s),before);
  const stripped=structuredClone(made.state);delete stripped.projects[0].changes;delete stripped.projects[0].findings;
@@ -112,8 +112,12 @@ test("Review provenance remains valid after deleting the original Work; foreign 
  assert.equal(view(made.state).records[0].correctiveResponses[0].proposal.id,made.id);
  const invalid=structuredClone(made.state);invalid.projects[0].changes.push({...invalid.projects[0].changes[0],id:"duplicate"});
  assert.throws(()=>validate(invalid),/одно связанное изменение/);
- const forged=structuredClone(made.state);forged.projects[0].changes[0].causeKey="weekly-review:foreign";
- assert.throws(()=>validate(forged),/Invalid change record/);
+ const forged=structuredClone(made.state);forged.projects[0].changes[0].weeklyReviewId="foreign";
+ assert.throws(()=>validate(forged),/Invalid weekly review reference/);
+ const rawKey=structuredClone(made.state);delete rawKey.projects[0].changes[0].weeklyReviewId;rawKey.projects[0].changes[0].causeKey=f.key;
+ assert.throws(()=>validate(rawKey),/Invalid change record/);
+ const double=structuredClone(made.state);double.projects[0].changes[0].causeKey="criteria-missing";
+ assert.throws(()=>validate(double),/Invalid weekly review reference/);
  assert.throws(()=>planChange(made.state,f.q,{title:"Чужая причина",causeKey:f.key}),/Unknown response cause/);
 });
 
@@ -149,7 +153,8 @@ test("Installed qualification witnesses the ordinary proposal, separate approval
  assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_PROPOSAL_SAVE_PASS/);
  assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_APPROVAL_WORK_PASS/);
  assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_COLD_ROUTES_PASS/);
- assert.match(route,/correction\['causeKey'\]=='weekly-review:'\+review\['id'\]/);
+ assert.match(route,/correction\['weeklyReviewId'\]==review\['id'\]/);
+ assert.match(route,/'causeKey' not in correction/);
  assert.match(route,/acted\['weeklyCommitments'\]==before_correction\['weeklyCommitments'\]/);
  assert.match(route,/action_work\['changeId'\]==correction\['id'\]/);
  assert.ok(fixture.indexOf('assignee:"Проверочная бригада Б"')<fixture.indexOf('snapshot=capturePlanBaseline'));

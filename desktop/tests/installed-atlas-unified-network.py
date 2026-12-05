@@ -727,7 +727,7 @@ def qualify():
     assert proposed_head['revision']==reviewed_head['revision']+1
     assert proposed['changes'][:-1]==before_correction['changes']
     correction=proposed['changes'][-1]
-    assert correction['causeKey']=='weekly-review:'+review['id']
+    assert correction['weeklyReviewId']==review['id'] and 'causeKey' not in correction
     assert correction['status']=='proposed' and correction['title']==correction_title
     assert 'Supply shipment not received' in correction['description']
     assert {k:value for k,value in proposed.items() if k!='changes'}=={k:value for k,value in before_correction.items() if k!='changes'}
@@ -756,7 +756,7 @@ def qualify():
     assert action_work['title']=='Receive missing supply' and action_work['assignee']=='Supply team'
     assert action_work['changeId']==correction['id'] and action_work['state']=='todo'
     assert acted['changes'][:-1]==before_correction['changes']
-    assert acted['changes'][-1]['causeKey']==correction['causeKey'] and acted['changes'][-1]['status']=='approved'
+    assert acted['changes'][-1]['weeklyReviewId']==correction['weeklyReviewId'] and acted['changes'][-1]['status']=='approved'
     assert acted['decisions'][:len(before_correction['decisions'])]==before_correction['decisions']
     assert any(x.get('changeId')==correction['id'] and x.get('status')=='approved' and x.get('text')=='Delivery remedy approved by manager' for x in acted['decisions'])
     old_blocks={x['id']:x['sha256'] for x in reviewed_head['projects']}

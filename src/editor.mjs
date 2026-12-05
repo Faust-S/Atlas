@@ -2,7 +2,7 @@
 import {validate as validateLinkedPlan,createProject,editProject,createStage,editStage,createItem,editItem,connect,createRisk,editRisk,createDecision,attach,setSourceBranch} from "./core.mjs";
 import {addTarget,recordFinding,planChange,decideChange} from "./trace.mjs";
 import {projectSignals,validCauseKey} from "./response.mjs";
-import {isWeeklyReviewCause} from "./weekly-response.mjs";
+import {isWeeklyReviewCause,responseCauseKey} from "./weekly-response.mjs";
 import {projectImpact} from "./impact.mjs";
 import {parseRecheckAction,recheckCandidate} from "./revision-review.mjs";
 import {addPortfolioLink} from "./portfolio.mjs";
@@ -697,7 +697,7 @@ export function applyEditor(snapshot,projectId,action,input){
   const key=decodeURIComponent(action.slice(8));
   const signal=projectSignals(p,projectImpact(p)).find(s=>s.key===key);
   if(!signal||!validCauseKey(p,key))throw Error("Причина больше не наблюдается");
-  if((p.changes||[]).some(c=>c.causeKey===key&&["proposed","approved","in_progress"].includes(c.status)))throw Error("Активное изменение для причины уже существует");
+  if((p.changes||[]).some(c=>responseCauseKey(c)===key&&["proposed","approved","in_progress"].includes(c.status)))throw Error("Активное изменение для причины уже существует");
   const result=planChange(snapshot,projectId,{title:get("title"),description:get("description"),targetIds:signal.targetIds,causeKey:key});
   return {state:result.state,...(isWeeklyReviewCause(key)?{changeId:result.id}:{})};
  }

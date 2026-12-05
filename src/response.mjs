@@ -1,6 +1,6 @@
 // Read-only response panel over existing projects, findings, changes, decisions and work.
 // No independent task engine, execution authority or persistent response store.
-import {isWeeklyReviewCause,weeklyResponseIndex} from './weekly-response.mjs';
+import {isWeeklyReviewCause,weeklyResponseIndex,responseCauseKey} from './weekly-response.mjs';
 const ESCAPE = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attentionStates = new Set(['unknown','stale','conflict','gap_reported','partial_reported','implemented_claim','test_claim']);
 const statusLabel = {proposed:'Предложено',approved:'Утверждено',in_progress:'В работе',implemented:'Реализовано (заявлено)',deferred:'Отложено',rejected:'Отклонено'};
@@ -90,7 +90,7 @@ export function responseState(project,impact){
  const linkedChangeIds=new Set(work.map(item=>item.changeId).filter(Boolean));
  const states=new Map(changes.map(c=>[c.id,changePlanningState(c,linkedChangeIds)]));
  const rows=signals.map(signal=>{
-  const related=changes.filter(change=>change.causeKey===signal.key);
+  const related=changes.filter(change=>responseCauseKey(change)===signal.key);
   const active=related.filter(change=>activeChangeStatuses.has(change.status));
   const linkedWork=work.filter(item=>related.some(change=>change.id===item.changeId));
   const linkedDecisions=decisions.filter(decision=>related.some(change=>change.id===decision.changeId));
@@ -106,7 +106,7 @@ export function responseState(project,impact){
   approvedWithoutWork:rows.filter(row=>row.approvedWithoutWork).length,
   pendingPlans:rows.reduce((n,row)=>n+row.pendingPlanIds.length,0),
   appliedPlans:rows.reduce((n,row)=>n+row.appliedPlanIds.length,0),
-  resolved:changes.filter(change=>change.causeKey&&!isWeeklyReviewCause(change.causeKey)&&!known.has(change.causeKey)).length};
+  resolved:changes.filter(change=>change.causeKey&&!known.has(change.causeKey)).length};
 }
 
 export function portfolioResponses(snapshot,inspectProject){

@@ -3,6 +3,8 @@ import {WEEKLY_CAUSES,weeklyReviewIndex} from "./weekly-review-records.mjs";
 export const WEEKLY_REVIEW_CAUSE_PREFIX="weekly-review:";
 export const weeklyReviewCauseKey=id=>WEEKLY_REVIEW_CAUSE_PREFIX+id;
 export const isWeeklyReviewCause=key=>typeof key==="string"&&key.startsWith(WEEKLY_REVIEW_CAUSE_PREFIX);
+// Virtual response key; persisted Change remains readable by the 0.13.0 cause validator.
+export const responseCauseKey=change=>change.weeklyReviewId!==undefined?weeklyReviewCauseKey(change.weeklyReviewId):change.causeKey;
 const openStatuses=new Set(["proposed","approved","in_progress","deferred"]);
 export function weeklyResponseIndex(project){
  const reviews=project.weeklyCommitmentReviews??[],byReview=new Map(),signals=[];
@@ -10,7 +12,7 @@ export function weeklyResponseIndex(project){
  const commitments=new Map((project.weeklyCommitments??[]).map(r=>[r.id,r]));
  const {latest}=weeklyReviewIndex(project);
  const works=new Map(project.items.map(w=>[w.id,w]));
- const proposals=new Map((project.changes??[]).filter(c=>isWeeklyReviewCause(c.causeKey)).map(c=>[c.causeKey,c]));
+ const proposals=new Map((project.changes??[]).filter(c=>typeof c.weeklyReviewId==="string").map(c=>[weeklyReviewCauseKey(c.weeklyReviewId),c]));
  const linkedWorks=new Map();
  for(const w of project.items){
   if(!w.changeId)continue;

@@ -75,7 +75,7 @@ export function planChange(snapshot,projectId,{title,description="",targetIds=[]
    const response=weeklyResponseIndex(p).byReview.get(causeKey.slice(WEEKLY_REVIEW_CAUSE_PREFIX.length));
    if(status!=="proposed"||!response?.canPropose)throw Error("Разбор уже связан с изменением, заменён новым разбором или не допускает прямого утверждения");
   }
-  const c={id:id(),title:text(title,"Change title"),description:String(description),targetIds:[...targetIds],status,reference:optional(reference),createdAt:new Date().toISOString(),...(causeKey?{causeKey}:{})};
+  const c={id:id(),title:text(title,"Change title"),description:String(description),targetIds:[...targetIds],status,reference:optional(reference),createdAt:new Date().toISOString(),...(isWeeklyReviewCause(causeKey)?{weeklyReviewId:causeKey.slice(WEEKLY_REVIEW_CAUSE_PREFIX.length)}:causeKey?{causeKey}:{})};
   p.changes.push(c);return c.id;
  });
 }

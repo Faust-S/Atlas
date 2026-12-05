@@ -361,6 +361,7 @@ test("IWXA preserves weekly review cause, ordinary change decision and linked Wo
  const archive=await buildIwxaPortfolio(s,{now:"2026-12-12T12:00:00.000Z"});
  const imported=(await readIwxaPortfolio(archive)).snapshot;
  assert.equal(serialize(imported),serialize(s));
- assert.equal(imported.projects[0].changes[0].causeKey,weeklyReviewCauseKey(reviewed.review.id));
+ assert.equal(imported.projects[0].changes[0].weeklyReviewId,reviewed.review.id);
+ assert.equal(imported.projects[0].changes[0].causeKey,undefined);
  assert.equal(imported.projects[0].items[1].changeId,made.id);
 });
