@@ -2020,3 +2020,13 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-weekly-groups>div{display:grid;gap:3px;padding:6px 0}
 .atlas-weekly button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:820px){.atlas-weekly-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.atlas-weekly-review-form{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid #cbdbea;border-radius:8px;background:#f6faff;overflow-wrap:anywhere}
+.atlas-weekly-review-form h3,.atlas-weekly-review-summary h4{margin:0;font-size:13px}
+.atlas-weekly-review-fields{display:grid;gap:7px;min-width:0}
+.atlas-weekly-review-fields label{display:grid;gap:4px;min-width:0;font-size:11px}
+.atlas-weekly-review-fields input,.atlas-weekly-review-fields select{box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:33px;border:1px solid #cbdbea;background:white;color:#305478;border-radius:7px;padding:4px 7px;font:inherit}
+.atlas-weekly-transfer-preview,.atlas-weekly-history{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.atlas-weekly-transfer-preview{padding:8px;border:1px solid #cbdbea;border-radius:7px}
+.atlas-weekly-review-form .button-row,.atlas-weekly-history .button-row{flex-wrap:wrap}
+.atlas-weekly-history details,.atlas-weekly-review-summary{max-width:100%;overflow-wrap:anywhere}

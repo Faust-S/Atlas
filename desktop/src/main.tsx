@@ -40,6 +40,8 @@ import {AtlasDashboard} from "./AtlasDashboard";
 import type {WorkdayView} from "./AtlasWorkday";
 import type {WeeklyViewState,WeeklyCaptureRequest} from "./AtlasWeeklyCommitments";
 import {captureWeeklyCommitments} from "../../src/weekly-commitments.mjs";
+import {captureWeeklyReview} from "../../src/weekly-review.mjs";
+import type {WeeklyReviewRequest} from "./AtlasWeeklyReview";
 import {localWorkdayDate} from "../../src/portfolio-workday.mjs";
 import {PortfolioTimeline} from "./PortfolioTimeline";
 import {PlanFactTimeline} from "./PlanFactTimeline";
@@ -2720,6 +2722,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         if(latestSnapshot.current!==source||request.asOf!==localWorkdayDate())throw Error("Портфель или дата изменились. Подготовьте обязательства заново.");
         const result=captureWeeklyCommitments(source,{...request,projection:planningProjection});
         mutate(result.state,"Недельные обязательства зафиксированы в черновике: "+result.count+". Для записи на диск нажмите «Сохранить».",false,true);
+        return true;
+       }catch(error){issue(error);return false}
+      },onCaptureReview:(source:Atlas,request:WeeklyReviewRequest)=>{
+       if(!ready||busyRef.current||!requireClosedForm(false,true))return false;
+       try{
+        if(latestSnapshot.current!==source||request.asOf!==localWorkdayDate())throw Error("Портфель или дата изменились. Повторите разбор обязательства.");
+        const result=captureWeeklyReview(source,{...request,projection:planningProjection});
+        mutate(result.state,"Разбор обязательства"+(result.successor?" и перенос":"")+" зафиксирован в черновике. Для записи на диск нажмите «Сохранить».",false,true);
         return true;
        }catch(error){issue(error);return false}
       }}}

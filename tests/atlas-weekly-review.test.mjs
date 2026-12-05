@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {empty,createProject,editProject,createItem,editItem,removeItem,serialize,deserialize,validate} from "../src/core.mjs";
 import {captureWeeklyCommitments,weeklyCommitmentView} from "../src/weekly-commitments.mjs";
 import {captureWeeklyReview,previewWeeklyTransfer} from "../src/weekly-review.mjs";
@@ -119,4 +120,19 @@ test("Import validation rejects corrupted references, historical statuses and su
  assert.throws(()=>validate(wrong),/связь согласованного переноса/);
  const repeated=structuredClone(saved);repeated.projects[0].weeklyCommitmentReviews.push({...repeated.projects[0].weeklyCommitmentReviews[0],id:"another"});
  assert.throws(()=>validate(repeated));
+});
+
+test("Review form uses explicit confirmation, existing weekly guard and exact successor routes",()=>{
+ const source=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+ const ui=source("../desktop/src/AtlasWeeklyCommitments.tsx"),form=source("../desktop/src/AtlasWeeklyReview.tsx"),main=source("../desktop/src/main.tsx");
+ assert.match(ui,/setReviewDraft\(\{source:data,asOf,row\}\);onPending\(true\)/);
+ assert.match(ui,/batchPending\|\|reviewDraft!==null/);
+ assert.match(ui,/onCaptureReview\(reviewDraft.source,request\)/);
+ assert.match(ui,/focusKey\|\|row.key===focusKey/);
+ assert.match(form,/previewWeeklyTransfer\(data,\{projectId:row.projectId,commitmentId:row.id/);
+ assert.match(form,/transfer&&!preview.value/);
+ assert.match(form,/onJump\(row.followup.weekStart,row.key\)/);
+ assert.match(main,/captureWeeklyReview\(source,\{\.\.\.request,projection:planningProjection\}\)/);
+ assert.match(main,/latestSnapshot.current!==source\|\|request.asOf!==localWorkdayDate\(\)/);
+ assert.doesNotMatch(form,/nativeInvoke|localStorage|scheduleProject\(/);
 });
