@@ -1,4 +1,4 @@
-import {validWeeklyAssessmentDate,validWeeklyConfirmation,weeklyStatuses} from "./weekly-commitment-records.mjs";
+import {validWeeklyAssessmentDate,validWeeklyConfirmation} from "./weekly-commitment-records.mjs";
 
 export const MAX_WEEKLY_REVIEWS=20000;
 export const MAX_PORTFOLIO_WEEKLY_REVIEWS=200000;
@@ -15,7 +15,7 @@ const day=v=>Date.parse(v+"T00:00:00Z")/86400000;
 export const weeklyDeviation=status=>["recorded_late","overdue","review","missing"].includes(status);
 export const weeklyReviewStatus=status=>weeklyDeviation(status)||status==="pending";
 export function validWeeklyReviewDetails(value){
- return exact(value,["cause","explanation","action"])&&Object.hasOwn(WEEKLY_CAUSES,value.cause)&&
+ return exact(value,["cause","explanation","action"])&&typeof value.cause==="string"&&Object.hasOwn(WEEKLY_CAUSES,value.cause)&&
   text(value.explanation,1000)&&text(value.action,1000);
 }
 export function weeklyReviewIndex(project,asOf=null){

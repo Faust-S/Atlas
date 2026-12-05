@@ -74,7 +74,7 @@ test("Transfer reuses current planning constraints and current responsible perso
 test("Stale and invalid reviews or transfers fail atomically, including duplicate target week",()=>{
  const f=fixture(),before=serialize(f.s);
  for(const patch of [{sourceRevision:f.s.revision-1},{commitmentId:"missing"},
-  {details:{...details,cause:"fabricated"}},{details:{...details,explanation:" "}},
+  {details:{...details,cause:"fabricated"}},{details:{...details,cause:["supply"]}},{details:{...details,explanation:" "}},
   {details:{...details,action:""}},{details:{...details,extra:true}},{transferFinish:"2026-12-13"},
   {transferFinish:"2026-12-01"},{recordedAt:"2026-11-01T12:00:00.000Z"}]){
   assert.throws(()=>captureWeeklyReview(f.s,opts(f,patch)));assert.equal(serialize(f.s),before);
@@ -113,7 +113,7 @@ test("Import validation rejects corrupted references, historical statuses and su
  const f=fixture(),saved=captureWeeklyReview(f.s,opts(f,{transferFinish:"2026-12-18"})).state;
  for(const corrupt of [r=>r.commitmentId="missing",r=>r.followupCommitmentId=r.commitmentId,r=>r.sourceRevision=0,
   r=>r.observedStatus="recorded_on_time",r=>r.observedStatus="pending",r=>r.observedFinish="2026-12-12",
-  r=>r.cause="__proto__",r=>r.action="",r=>r.extra=true]){
+  r=>r.cause="__proto__",r=>r.cause=["supply"],r=>r.action="",r=>r.extra=true]){
   const copy=structuredClone(saved);corrupt(copy.projects[0].weeklyCommitmentReviews[0]);assert.throws(()=>validate(copy));
  }
  const wrong=structuredClone(saved);wrong.projects[0].weeklyCommitments[1].expectedResult="Подменённый результат";
@@ -146,4 +146,18 @@ test("Native qualification requires the ordinary Save, exact linked rows and col
  assert.match(route,/project\['weeklyCommitments'\]\[0\]==previous\['weeklyCommitments'\]\[0\]/);
  assert.match(route,/review\['followupCommitmentId'\]==successor\['id'\]/);
  assert.match(route,/assert d.head\(\)==reviewed_head/);
+});
+
+test("Four-week reason grouping scales to 120 project blocks and 1200 distinct commitments without mutation",()=>{
+ const f=fixture(10);let next=f.s;
+ for(const record of f.records)next=captureWeeklyReview(next,opts({...f,s:next},{commitmentId:record.id})).state;
+ const model=next.projects[0],snapshot={...structuredClone(next),projects:Array.from({length:120},(_,i)=>({
+  ...structuredClone(model),id:"project-"+i,name:"Проект "+i}))};
+ validate(snapshot);
+ const before=serialize(snapshot),start=Date.now(),v=report(snapshot);
+ assert.equal(v.totals.total,1200);assert.equal(v.totals.overdue,1200);
+ assert.equal(v.reviewSummary.withCause,1200);
+ assert.deepEqual(v.recurringCauses.byCause,[{cause:"supply",count:1200,weeks:1,projects:120}]);
+ assert.equal(serialize(snapshot),before);
+ console.log("ATLAS_WEEKLY_REVIEW_SCALE_PASS projects=120 commitments=1200 elapsed_ms="+(Date.now()-start));
 });
