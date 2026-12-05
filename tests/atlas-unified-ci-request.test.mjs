@@ -26,3 +26,17 @@ test("One-shot workflow preserves full original public integration and installed
  assert.doesNotMatch(s,/^  (pull_request|schedule|workflow_run|release):/m);
  assert.doesNotMatch(s,/secrets: inherit|contents: write/);
 });
+
+test("0.13.1 upgrade uses both exact installers only after full native qualification",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const s=read(".github/workflows/atlas-unified-qualification.yml");
+ assert.match(s,/installed_upgrade_windows:\n    needs: \[gate, installed_windows\]/);
+ assert.match(s,/ATLAS_PREPARED_SHA: \$\{\{ needs\.gate\.outputs\.prepared_sha \}\}/);
+ assert.match(s,/python desktop\/tests\/installed-atlas0131-upgrade\.py/);
+ assert.match(read(".github/workflows/manual-check.yml"),/python3 tests\/test_atlas0131_upgrade_evidence\.py/);
+ const witness=read("desktop/tests/installed-atlas0131-upgrade.py");
+ for(const marker of ["ATLAS0131_OLD_PORTFOLIO_SAVED_PASS","ATLAS0131_UPGRADE_COLD_READBACK_PASS","ATLAS0131_ROLLBACK_COLD_READBACK_PASS","ATLAS0131_UPGRADE_CONFIRM_COLD_READBACK_PASS"])assert.ok(witness.includes(marker));
+ assert.match(witness,/OLD_ARTIFACT = 15526982950/);
+ assert.match(witness,/--rollback-upgrade-file/);
+ assert.match(witness,/--confirm-upgrade-file/);
+});

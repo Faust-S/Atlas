@@ -1,0 +1,73 @@
+"""Source-only checks of the upgrade witness, not a simulated Windows PASS."""
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+source = Path(__file__).resolve().parents[1] / 'desktop/tests/installed-atlas0131-upgrade.py'
+spec = importlib.util.spec_from_file_location('atlas_upgrade_witness', source)
+u = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(u)
+
+
+class UpgradeEvidence(unittest.TestCase):
+    def bundle(self, version='0.13.1', extra=False, wrong_hash=False):
+        name = 'IWXA-Atlas-' + version + '-Setup.exe'
+        exe = b'MZtest-artifact-witness-only'
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as z:
+            z.writestr(name, exe)
+            z.writestr(name + '.sha256', ('0' * 64 if wrong_hash else u.sha(exe)) + ' *' + name + '\r\n')
+            if extra:
+                z.writestr('other.exe', exe)
+        return data.getvalue(), exe
+
+    def test_archive_identity_and_checksum(self):
+        blob, exe = self.bundle()
+        self.assertEqual(u.verify_bundle(blob, '0.13.1', u.sha(blob)), ('IWXA-Atlas-0.13.1-Setup.exe', exe))
+        for version, digest, exe_hash in [('0.13.0', u.sha(blob), None), ('0.13.1', '0' * 64, None), ('0.13.1', u.sha(blob), '0' * 64)]:
+            with self.assertRaises(AssertionError):
+                u.verify_bundle(blob, version, digest, exe_hash)
+
+    def test_extra_files_and_forged_sidecar_refused(self):
+        for opts in [{'extra': True}, {'wrong_hash': True}]:
+            blob, _ = self.bundle(**opts)
+            with self.assertRaises(AssertionError):
+                u.verify_bundle(blob, '0.13.1', u.sha(blob))
+
+    def test_artifact_origin_and_uniqueness(self):
+        source, request, run = 'a' * 40, 'b' * 40, 123
+        name = 'Atlas-0.13.1-qualified-development-' + source
+        a = {'id': 456, 'name': name, 'expired': False, 'digest': 'sha256:' + 'c' * 64,
+             'workflow_run': {'id': run, 'head_sha': request, 'head_branch': 'ci/once/atlas-unified-qualification/' + source}}
+        self.assertEqual(u.artifact_for([a], name, run, request, source), a)
+        for rows in [[], [a, a], [{**a, 'expired': True}], [{**a, 'name': 'other'}], [{**a, 'workflow_run': {**a['workflow_run'], 'head_sha': 'd' * 40}}]]:
+            with self.assertRaises(AssertionError):
+                u.artifact_for(rows, name, run, request, source)
+
+    def test_store_detects_mutation_and_preserves_project_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'blocks').mkdir()
+            projects = [{'id': 'one', 'items': [{'id': 'w'}]}, {'id': 'two', 'changes': [{'id': 'c'}]}]
+            expected = {'projects': projects, 'resources': [{'id': 'r'}], 'portfolioLinks': [{'from': 'one', 'to': 'two'}]}
+            head = {'projects': [], 'root': {k: expected[k] for k in ('resources', 'portfolioLinks')}, 'generation': 'saved'}
+            for project in projects:
+                block = json.dumps(project).encode()
+                digest = u.sha(block)
+                (root / 'blocks' / (digest + '.json')).write_bytes(block)
+                head['projects'].append({'id': project['id'], 'sha256': digest})
+            data = json.dumps(head).encode()
+            (root / 'head.json').write_bytes(data)
+            self.assertEqual(u.verify_store(root, head, expected), u.sha(data))
+            bad = root / 'blocks' / (head['projects'][0]['sha256'] + '.json')
+            bad.write_bytes(b'{}')
+            with self.assertRaises(AssertionError):
+                u.verify_store(root, head, expected)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,218 @@
+"""Exact 0.13.0 -> 0.13.1 upgrade/rollback on a disposable Windows runner.
+No new Store, data injection, browser automation or rebuild of the old package.
+"""
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import zipfile
+
+REPO = 'Faust-S/Atlas'
+OLD_SOURCE = '6a8526b407416539646b32f9e253c7f0afee0d29'
+OLD_REQUEST = 'e1319eae2bf1fd21190ccdf5cc6cab077688c2e2'
+OLD_RUN = 46716434076
+OLD_ARTIFACT = 15526982950
+OLD_ZIP = '7d251d3e68abfa91efafb0e35ff2eb469488810d9fec193213b6f305d2b8da6e'
+OLD_EXE = '4091a1fd0f27340c172f0b3f459f11fbaef998edcaa4df5e89790d4c328c5efb'
+PRODUCT = 'iwxa.atlas'
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def artifact_for(artifacts, name, run, request, source):
+    matches = [a for a in artifacts if a['name'] == name]
+    assert len(matches) == 1, 'Expected one exact installer artifact'
+    a = matches[0]
+    origin = a['workflow_run']
+    assert a['expired'] is False and type(a['id']) is int and a['id'] > 0
+    assert origin['id'] == run and origin['head_sha'] == request
+    assert origin['head_branch'] == 'ci/once/atlas-unified-qualification/' + source
+    assert re.fullmatch(r'sha256:[0-9a-f]{64}', a['digest'])
+    return a
+
+
+def verify_bundle(data, version, archive_sha, expected_exe=None):
+    assert sha(data) == archive_sha, 'Installer archive digest mismatch'
+    name = 'IWXA-Atlas-' + version + '-Setup.exe'
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert len(z.namelist()) == 2 and set(z.namelist()) == {name, name + '.sha256'}
+        assert z.testzip() is None
+        exe = z.read(name)
+        actual = sha(exe)
+        assert exe[:2] == b'MZ' and actual + ' *' + name == z.read(name + '.sha256').decode('utf-8').strip()
+        if expected_exe is not None:
+            assert actual == expected_exe, 'Installer executable digest mismatch'
+        return name, exe
+
+
+def api(path):
+    return subprocess.run(['gh', 'api', 'repos/' + REPO + '/' + path],
+                          check=True, capture_output=True, timeout=120).stdout
+
+
+def download(run, request, source, artifact_name, version, target, old=False):
+    rows = json.loads(api(f'actions/runs/{run}/artifacts?per_page=100'))['artifacts']
+    a = artifact_for(rows, artifact_name, run, request, source)
+    if old:
+        assert a['id'] == OLD_ARTIFACT and a['digest'] == 'sha256:' + OLD_ZIP
+    blob = api(f"actions/artifacts/{a['id']}/zip")
+    assert len(blob) == a['size_in_bytes']
+    name, exe = verify_bundle(blob, version, a['digest'][7:], OLD_EXE if old else None)
+    path = target / name
+    with path.open('xb') as f:
+        f.write(exe)
+    return path
+
+
+def verify_store(store, saved, expected):
+    head = json.loads((store / 'head.json').read_bytes())
+    assert head == saved and len(head['projects']) == len(expected['projects']) == 2
+    for key in ('resources', 'portfolioLinks', 'calendarLibrary'):
+        if key in expected:
+            assert head['root'][key] == expected[key]
+    actual = {}
+    for ref in head['projects']:
+        assert re.fullmatch(r'[0-9a-f]{64}', ref['sha256'])
+        block = (store / 'blocks' / (ref['sha256'] + '.json')).read_bytes()
+        assert sha(block) == ref['sha256']
+        actual[ref['id']] = json.loads(block)
+    assert actual == {p['id']: p for p in expected['projects']}
+    return sha((store / 'head.json').read_bytes())
+
+
+def qualify(root, source, request, run):
+    old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
+    new = download(run, request, source, 'Atlas-0.13.1-qualified-development-' + source, '0.13.1', root)
+    os.environ.pop('GH_TOKEN', None)
+    count = 0
+
+    def invoke(bundle, action, status):
+        nonlocal count
+        count += 1
+        report = root / f'receipt-{count}.json'
+        subprocess.run([str(bundle), action, str(report)], check=True, timeout=120)
+        result = json.loads(report.read_text(encoding='utf-8-sig'))
+        assert result['status'] == status and result['product'] == PRODUCT, (action, result.get('status'))
+        return result
+
+    for bundle, version, commit in ((old, '0.13.0', OLD_SOURCE), (new, '0.13.1', source)):
+        info = invoke(bundle, '--inspect-file', 'VERIFIED')
+        assert info['version'] == version and info['sourceCommit'] == commit and info['entrypoint'] == 'iwxa-atlas-desktop.exe'
+    invoke(old, '--preflight-file', 'READY_FOR_FIRST_INSTALL')
+    installed = invoke(old, '--install-file', 'INSTALLED_NOT_LAUNCHED')
+    assert installed['version'] == '0.13.0'
+    invoke(old, '--verify-installed-file', 'OWNED_FILES_VERIFIED')
+    location = invoke(old, '--locations-file', 'LOCATIONS_VERIFIED')
+    program, data = Path(location['programRoot']).resolve(), Path(location['dataRoot']).resolve()
+    assert data == (Path(os.environ['LOCALAPPDATA']) / 'ru.iwxa.atlas').resolve()
+    app = program / 'iwxa-atlas-desktop.exe'
+    original_app = sha(app.read_bytes())
+    os.environ['ATLAS_INSTALLED_EXE'] = str(app)
+    archive = Path(os.environ['ATLAS06_VISUAL_IWXA'])
+    with zipfile.ZipFile(archive) as z:
+        assert json.loads(z.read('manifest.json'))['format'] == 'iwxa.package'
+        expected = json.loads(z.read('content/objects.ndjson'))['data']['snapshot']
+    assert len(expected['projects']) == 2 and expected['portfolioLinks'] and expected['resources']
+    assert any(p['changes'] and p['planBaselines'] for p in expected['projects'])
+
+    import win32gui
+    spec = importlib.util.spec_from_file_location('atlas_upgrade_ui', Path(__file__).with_name('installed-atlas11-v6-design.py'))
+    native = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(native)
+    v, d = native.v, native.d
+    click = native.click_named
+
+    def launch():
+        d.launch()
+        win32gui.MoveWindow(d.handle, 0, 0, 820, 650, True)
+        d.activate()
+        d.wait_text('Настроить дашборд', 45)
+
+    def close():
+        process = d.process
+        d.stop()
+        assert process is not None and process.returncode == 0, 'Atlas did not close normally'
+
+    def check_locations(bundle):
+        loc = invoke(bundle, '--locations-file', 'LOCATIONS_VERIFIED')
+        assert Path(loc['programRoot']).resolve() == program and Path(loc['dataRoot']).resolve() == data
+
+    try:
+        assert v.saved_head_or_none() is None
+        launch()
+        click('Портфель', 'Button')
+        click('Файл', 'Button')
+        d.wait_text('Открыть архив .iwxa', 25)
+        click('Файл', 'Button')
+        click('Открыть архив .iwxa', 'Button')
+        v.choose_archive()
+        d.wait_text('Заменить портфель в черновике', 35)
+        assert v.saved_head_or_none() is None
+        click('Заменить портфель в черновике', 'Button')
+        assert v.saved_head_or_none() is None
+        click('Сохранить', 'Button')
+        saved = v.await_saved(None)
+        close()
+        head_sha = verify_store(d.STORE, saved, expected)
+        print('ATLAS0131_OLD_PORTFOLIO_SAVED_PASS', flush=True)
+
+        def read_installed(bundle, version):
+            check_locations(bundle)
+            invoke(bundle, '--verify-installed-file', 'OWNED_FILES_VERIFIED')
+            assert verify_store(d.STORE, saved, expected) == head_sha
+            launch()
+            click('Портфель', 'Button')
+            for p in expected['projects']:
+                d.wait_text(p['name'], 35)
+            click('Настройки Atlas', 'Button')
+            d.wait_text('Настройки', 20)
+            click('О приложении', 'Button')
+            d.wait_text('Установленная версия', 20)
+            native.visible_named(version)
+            v.capture('atlas0131-upgrade-' + version)
+            close()
+            assert verify_store(d.STORE, saved, expected) == head_sha
+
+        def upgrade():
+            plan = invoke(new, '--upgrade-plan-file', 'UPGRADE_CANDIDATE_NOT_ACTIVATED')
+            assert plan['installedVersion'] == '0.13.0'
+            applied = invoke(new, '--upgrade-file', 'UPGRADED_BACKUP_RETAINED')
+            assert applied['version'] == '0.13.1' and sha(app.read_bytes()) != original_app
+            invoke(new, '--upgrade-plan-file', 'UPGRADE_PENDING_CONFIRMATION')
+            read_installed(new, '0.13.1')
+
+        upgrade()
+        print('ATLAS0131_UPGRADE_COLD_READBACK_PASS', flush=True)
+        rolled = invoke(new, '--rollback-upgrade-file', 'ROLLBACK_RESTORED_PREVIOUS')
+        assert rolled['version'] == '0.13.0' and sha(app.read_bytes()) == original_app
+        read_installed(old, '0.13.0')
+        print('ATLAS0131_ROLLBACK_COLD_READBACK_PASS', flush=True)
+        upgrade()
+        invoke(new, '--confirm-upgrade-file', 'UPGRADE_CONFIRMED_OLD_RELEASE_REMOVED')
+        assert not Path(str(program) + '.iwxa-previous').exists()
+        read_installed(new, '0.13.1')
+        print('ATLAS0131_UPGRADE_CONFIRM_COLD_READBACK_PASS', flush=True)
+    except Exception:
+        try:
+            v.capture('atlas0131-upgrade-failure')
+        except Exception:
+            pass
+        raise
+    finally:
+        d.stop()
+
+
+if __name__ == '__main__':
+    assert os.environ['GITHUB_REPOSITORY'] == REPO and os.name == 'nt'
+    source, request = os.environ['ATLAS_PREPARED_SHA'], os.environ['GITHUB_SHA']
+    assert re.fullmatch(r'[0-9a-f]{40}', source) and re.fullmatch(r'[0-9a-f]{40}', request)
+    assert source != OLD_SOURCE and source != request
+    with tempfile.TemporaryDirectory(prefix='atlas0131-upgrade-', dir=os.environ['RUNNER_TEMP']) as work:
+        qualify(Path(work), source, request, int(os.environ['GITHUB_RUN_ID']))

@@ -41,6 +41,8 @@ jobs:
         run: npm test
       - name: Independently read Atlas IWXA 1.0 ZIP carrier with Python
         run: node tests/iwxa-python-carrier.mjs
+      - name: Verify exact upgrade evidence contracts
+        run: python3 tests/test_atlas0131_upgrade_evidence.py
       - name: Validate source syntax
         run: |
           for source in src/*.mjs; do node --check "$source"; done

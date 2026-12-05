@@ -41,3 +41,46 @@ jobs:
     uses: ./.github/workflows/atlas-0-11-v6-windows.yml
     with:
       prepared_sha: ${{ needs.gate.outputs.prepared_sha }}
+  installed_upgrade_windows:
+    needs: [gate, installed_windows]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.prepared_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare original two-project portfolio and native driver
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ needs.gate.outputs.prepared_sha }}') { throw 'ATLAS_PREPARED_SHA_MISMATCH' }
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_FIXTURE_DEPENDENCIES' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_UIA_DEPENDENCIES' }
+          $archive = Join-Path $env:RUNNER_TEMP 'atlas0131-upgrade.iwxa'
+          node tests/fixtures/atlas12-plan-alternatives.mjs $archive
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive)) { throw 'ATLAS0131_FIXTURE_FAIL' }
+          "ATLAS06_VISUAL_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Qualify exact 0.13.0 to 0.13.1 upgrade and rollback with preserved portfolio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATLAS_PREPARED_SHA: ${{ needs.gate.outputs.prepared_sha }}
+        run: python desktop/tests/installed-atlas0131-upgrade.py
+      - name: Preserve upgrade UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas0131-upgrade-evidence-${{ github.run_id }}
+          path: desktop/tests/visual-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 14
