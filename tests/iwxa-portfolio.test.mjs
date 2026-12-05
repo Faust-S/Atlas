@@ -12,6 +12,7 @@ const {zipSync,unzipSync,strToU8,strFromU8}=createRequire(new URL("../desktop/pa
 import {empty,createProject,createItem,createDecision,editProject,attach,editItem,serialize,upsertCalendarDraft,reviewExecutionFacts} from "../src/core.mjs";
 import {captureExecutionAssessment,captureExecutionReview,forecastProjectExecution} from "../src/execution-forecast.mjs";
 import {captureWeeklyCommitments} from "../src/weekly-commitments.mjs";
+import {captureWeeklyReview} from "../src/weekly-review.mjs";
 import {buildIwxaPortfolio,readIwxaPortfolio,IWXA_PROFILE,IWXA_ADOPTION,
  IWXA_MAX_BYTES,toBase64,fromBase64} from "../desktop/src/iwxa-portfolio.mjs";
 const fixture=()=>{
@@ -327,4 +328,19 @@ test("Existing IWXA carrier preserves explicit weekly commitments and the origin
  assert.deepEqual(raw.projects[0].weeklyCommitments,got.state.projects[0].weeklyCommitments);
  assert.deepEqual(raw.projects[0].items,s.projects[0].items);
  assert.equal(serialize((await readIwxaPortfolio(archive)).snapshot),serialize(got.state));
+});
+
+test("IWXA preserves original commitment, recorded cause and exact later successor in one project",async()=>{
+ const p=createProject(empty(),{name:"Разбор недели"});let s=editProject(p.state,p.id,{status:"active",startDate:"2026-12-07"});
+ const w=createItem(s,p.id,{title:"Монтаж",assignee:"Бригада"});s=w.state;
+ const original=captureWeeklyCommitments(s,{sourceRevision:s.revision,weekStart:"2026-12-07",asOf:"2026-12-07",
+  recordedAt:"2026-12-07T12:00:00.000Z",entries:[{projectId:p.id,workId:w.id,agreedFinish:"2026-12-11",expectedResult:"Смонтированный узел"}]});
+ const result=captureWeeklyReview(original.state,{projectId:p.id,commitmentId:original.records[0].record.id,sourceRevision:original.state.revision,
+  asOf:"2026-12-12",recordedAt:"2026-12-12T12:00:00.000Z",details:{cause:"supply",explanation:"Нет детали",action:"Получить деталь"},
+  transferFinish:"2026-12-18"});
+ const archive=await buildIwxaPortfolio(result.state,{now:"2026-12-12T12:00:00.000Z"});
+ const raw=JSON.parse(strFromU8(unzipSync(archive)["content/objects.ndjson"]).trim()).data.snapshot;
+ assert.deepEqual(raw.projects[0].weeklyCommitmentReviews,[result.review]);
+ assert.deepEqual(raw.projects[0].weeklyCommitments,[original.records[0].record,result.successor]);
+ assert.equal(serialize((await readIwxaPortfolio(archive)).snapshot),serialize(result.state));
 });

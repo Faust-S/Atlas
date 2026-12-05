@@ -3,6 +3,7 @@ import {portfolioWorkday} from "./portfolio-workday.mjs";
 import {recordedExecutionIssues} from "./execution-forecast.mjs";
 import {weekBounds,weeklyWorkKey,weeklyStatuses,validWeeklyAssessmentDate,validWeeklyConfirmation,
  validWeeklyInput,assessWeeklyCommitment} from "./weekly-commitment-records.mjs";
+import {weeklyReviewIndex,weeklyReviewStatus,weeklyReviewSummary,recurringWeeklyCauses} from "./weekly-review-records.mjs";
 
 const counts=()=>({total:0,...Object.fromEntries(weeklyStatuses.map(s=>[s,0]))});
 const addCount=(totals,status)=>{totals.total++;totals[status]++};
@@ -18,6 +19,8 @@ export function weeklyCommitmentView(snapshot,{weekStart,asOf,projection=null}){
   const saved=(project.weeklyCommitments??[]).filter(r=>r.weekStart===weekStart);
   if(!saved.length)continue;
   const facts=recordedExecutionIssues(project,asOf);
+  const index=weeklyReviewIndex(project,asOf),allReviews=weeklyReviewIndex(project);
+  const byCommitment=new Map((project.weeklyCommitments??[]).map(r=>[r.id,r]));
   for(const record of saved){
    const work=works.get(record.workId),key=weeklyWorkKey(project.id,record.workId);
    committed.add(key);
@@ -27,8 +30,17 @@ export function weeklyCommitmentView(snapshot,{weekStart,asOf,projection=null}){
    if(assigneeChanged)outcome.reasons.push("Ответственный в текущей редакции изменён; обязательство сохранено за прежней записью");
    if(titleChanged)outcome.reasons.push("Название работы изменено после фиксации");
    if(["paused","cancelled"].includes(project.status))outcome.reasons.push("Проект приостановлен или отменён; обязательство не исключено из итога");
+   const history=index.byCommitment.get(record.id)??[],latestReview=index.latest.get(record.id)??null;
+   const outgoing=index.outgoing.get(record.id),incoming=index.incoming.get(record.id);
+   const followup=outgoing?byCommitment.get(outgoing.followupCommitmentId):null;
+   const carriedFrom=incoming?byCommitment.get(incoming.commitmentId):null;
+   const canReview=record.confirmedOn<=asOf&&weeklyReviewStatus(outcome.status)&&
+    (!allReviews.latest.has(record.id)||allReviews.latest.get(record.id).assessedOn<=asOf);
+   const canTransfer=canReview&&!allReviews.outgoing.has(record.id)&&Boolean(work)&&work.state!=="done"&&!work.actualFinishDate&&
+    ["planned","active"].includes(project.status);
    records.push({...record,...outcome,projectId:project.id,projectName:project.name,key,
-    workExists:Boolean(work),assigneeChanged,titleChanged,currentAssignee:work?.assignee??null});
+    workExists:Boolean(work),assigneeChanged,titleChanged,currentAssignee:work?.assignee??null,
+    history,latestReview,followup,carriedFrom,canReview,canTransfer});
    addCount(totals,outcome.status);
    if(!groups.has(record.assignee))groups.set(record.assignee,counts());
    addCount(groups.get(record.assignee),outcome.status);
@@ -53,7 +65,8 @@ export function weeklyCommitmentView(snapshot,{weekStart,asOf,projection=null}){
    candidates.push({...row,key,assignee,resourceId:work.resourceId??null,defaultFinish,canCommit,reasons:[...new Set(reasons)]});
   }
  }
- return {sourceRevision:snapshot.revision,weekStart,weekEnd,asOf,canCapture,candidates,records,totals,byAssignee};
+ return {sourceRevision:snapshot.revision,weekStart,weekEnd,asOf,canCapture,candidates,records,totals,byAssignee,
+  reviewSummary:weeklyReviewSummary(records),recurringCauses:recurringWeeklyCauses(snapshot,weekStart,asOf)};
 }
 /** Confirm explicit rows in one existing Atlas draft, without changing the plan or fact.
  * @param {any} snapshot
