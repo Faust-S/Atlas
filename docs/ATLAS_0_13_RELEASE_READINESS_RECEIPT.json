@@ -94,7 +94,7 @@
     "local_presentation_tests_pass": 5,
     "tsx_transpile": "PASS",
     "full_build": "PASS",
-    "installed": "IN_PROGRESS_AT_RECORD",
+    "installed": "PASS",
     "qualified_contract_reference": "d055952b2fb56371dcf36559187d2afb9b70db89",
     "t3_contract_version": "0.4.1",
     "qualification_run": 47535233511,
@@ -125,7 +125,15 @@
     "source_archive_zip_crc": "PASS",
     "assigned_next_version": "0.13.1",
     "packaged_version": "0.13.0",
-    "recovery_native_step": "PASS"
+    "recovery_native_step": "PASS",
+    "native_directions_pass": 9,
+    "recovery_navigation": "PASS",
+    "qualified_development_artifact": 15939896837,
+    "qualified_development_archive_sha256": "2e07a89e8720a70a81f9c20a2df5eead50ee5959c2f16d6406004a2d7f1094aa",
+    "native_evidence_artifact": 15938994903,
+    "native_evidence_sha256": "fc62934a834c281f08d50a4001cc0d2383c081a6304a178df9b876b32675dd32",
+    "native_evidence_png_count": 59,
+    "native_evidence_review": "ARCHIVE_BYTES_AND_CRC_VERIFIED_THREE_RECOVERY_SCREENSHOTS_REVIEWED"
   },
   "owner_baseline_decision": "FREEZE_0.13.0_CONTINUE_0.13.1",
   "next_development": {
@@ -140,9 +148,15 @@
     "upgrade_witness_local_python_tests_pass": 4,
     "upgrade_workflow_addressed_node_tests_pass": 13,
     "old_installer_local_verification": "PASS",
-    "upgrade_execution": "NOT_RUN",
-    "qualification": "NOT_REQUESTED_PREVIOUS_RUN_ACTIVE",
+    "upgrade_execution": "NOT_STARTED",
+    "qualification": "IN_PROGRESS",
     "installer_built": false,
-    "original_data_namespace": "ru.iwxa.atlas"
+    "original_data_namespace": "ru.iwxa.atlas",
+    "qualification_run": 47542551802,
+    "qualification_request": "01fd0da66655fd91b14180258397b4bb293ebd9c",
+    "source": "PASS",
+    "installed": "IN_PROGRESS",
+    "source_job": 145743898146,
+    "one_dist": "PASS"
   }
 }
