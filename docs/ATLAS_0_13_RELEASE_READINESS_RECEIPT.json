@@ -1,0 +1,67 @@
+{
+  "schema": "IWXA_ATLAS_RELEASE_READINESS_RECEIPT_V1",
+  "version": "0.13.0",
+  "status": "QUALIFIED_STANDALONE_CANDIDATE",
+  "source_commit": "6a8526b407416539646b32f9e253c7f0afee0d29",
+  "source_tree": "66f9eee3b21c5dac4801409321126212c509025d",
+  "source_and_installed_run": 46716434076,
+  "artifact": {
+    "id": 15526982950,
+    "name": "IWXA-Atlas-0.13.0-Setup",
+    "bytes": 3285680,
+    "sha256": "7d251d3e68abfa91efafb0e35ff2eb469488810d9fec193213b6f305d2b8da6e",
+    "expires_at": "2026-12-31T18:59:02Z",
+    "zip_crc": "PASS",
+    "local_sha256": "PASS"
+  },
+  "installer": {
+    "name": "IWXA-Atlas-0.13.0-Setup.exe",
+    "bytes": 3472384,
+    "sha256": "4091a1fd0f27340c172f0b3f459f11fbaef998edcaa4df5e89790d4c328c5efb",
+    "local_sha256": "PASS",
+    "sidecar_match": "PASS",
+    "pe_header": "PASS",
+    "pe_machine": "0x014c",
+    "local_execution": "NOT_RUN"
+  },
+  "native_visual_evidence": {
+    "artifact_id": 15525918587,
+    "archive_bytes": 14352439,
+    "sha256": "ed109a8d07b5f0903e65793596fdd992689102e696096fb3414d3eb6cb5a2914",
+    "local_sha256": "PASS",
+    "zip_crc": "PASS",
+    "png_count": 57,
+    "desktop_capture_size": [
+      1024,
+      768
+    ],
+    "review": "SCREENSHOT_REVIEW_NOT_LIVE_GUI"
+  },
+  "joint": {
+    "agent": "196677f0363857f9fc351cf78e8e5bb48bf742ff",
+    "agent_tree": "7d7e31c05126721012efbfe75bf1985d4d78ff83",
+    "workspace": "7933f74cbe4c268f77c81826a6f21cc50b258f69",
+    "workspace_tree": "de29dfa8b857666ae4c19d83ed448f2f0b8d2cd1",
+    "t3": "0.4.1",
+    "source_run": 47530593487,
+    "source": "PASS",
+    "python_pass": 361,
+    "python_fail": 0,
+    "platform_skips": 21,
+    "material_views_pass": 14,
+    "installed_run": 47531292745,
+    "installed": "IN_PROGRESS_AT_RECORD",
+    "independent_acceptance": "NOT_RECEIVED"
+  },
+  "production_accepted": false,
+  "owner_stable_publication_decision": "NOT_RECEIVED",
+  "post_release_ui_candidate": {
+    "commit": "475d9e56dce430f4beda8ddca71379a4dfca88e4",
+    "tree": "246dff91d32154ffdfcfe1fbebd82b22cbaf2f10",
+    "included_in_verified_installer": false,
+    "local_presentation_tests_pass": 5,
+    "tsx_transpile": "PASS",
+    "full_build": "NOT_RUN",
+    "installed": "NOT_RUN"
+  }
+}
