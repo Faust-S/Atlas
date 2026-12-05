@@ -100,7 +100,7 @@
     "qualification_run": 47535233511,
     "qualification_request": "20c00af309be3bd946be9cdfd6af5189fe357b2d",
     "navigation": "ADDED_UIA_WITNESS_NOT_RUN_LOCALLY",
-    "release_version_assigned": false,
+    "release_version_assigned": true,
     "source_job": 145721089359,
     "installed_job": 145721341218,
     "source": "PASS",
@@ -122,6 +122,27 @@
     "source_archive_sha256": "ab7172d36eff42abc11eb445292b7de84b0a13fb97f189a77258b6f3796d221f",
     "source_archive_files": 411,
     "source_archive_complete_git_tree": "PASS",
-    "source_archive_zip_crc": "PASS"
+    "source_archive_zip_crc": "PASS",
+    "assigned_next_version": "0.13.1",
+    "packaged_version": "0.13.0",
+    "recovery_native_step": "PASS"
+  },
+  "owner_baseline_decision": "FREEZE_0.13.0_CONTINUE_0.13.1",
+  "next_development": {
+    "version": "0.13.1",
+    "branch": "work/2026-12-05-atlas-0-13-1",
+    "commit": "a95d6d755dbb389d67ceef547a6d5339f5cb4331",
+    "tree": "477562e5bc92b1ea1fb0e89015f10eb0a0659ce8",
+    "version_sync_commit": "4973d87825af1c63ee5f0a3c18147e3e46e28457",
+    "version_sync_files_verified": 25,
+    "upgrade_witness_files_verified": 6,
+    "version_sync_local_tests_pass": 120,
+    "upgrade_witness_local_python_tests_pass": 4,
+    "upgrade_workflow_addressed_node_tests_pass": 13,
+    "old_installer_local_verification": "PASS",
+    "upgrade_execution": "NOT_RUN",
+    "qualification": "NOT_REQUESTED_PREVIOUS_RUN_ACTIVE",
+    "installer_built": false,
+    "original_data_namespace": "ru.iwxa.atlas"
   }
 }
