@@ -392,6 +392,53 @@
       "one_dist": "PASS",
       "dist_audit": "PASS",
       "installed_job": 145817664382
+    },
+    "weekly_review_candidate": {
+      "version": "0.13.1",
+      "branch": "work/2026-12-05-atlas-0-13-1-weekly-review",
+      "parent": "8dde40833ee898e7e8c1dd91c73d6b5aff5d2acd",
+      "domain_commit": "984ad13a60b892603f2f8381c1366ec734957c54",
+      "interface_commit": "2675f1d5e67ed06466da1ef2b708c687b9c76459",
+      "native_witness_commit": "6109ad10f9cc6abe08a1dc03f89c72d8107631dc",
+      "commit": "57a9337f9e55dd8d847d80a053f9a64c89af4d50",
+      "tree": "94fb531d9535221b0a4298f348848aebbc0f4b4e",
+      "files": 432,
+      "cause_history": "IMPLEMENTED",
+      "explicit_unknown_cause": "IMPLEMENTED",
+      "current_deviation_summary": "IMPLEMENTED",
+      "four_week_recurrence": "IMPLEMENTED",
+      "linked_later_week_transfer": "IMPLEMENTED_ATOMIC_WITH_ORIGINAL_UNCHANGED",
+      "exact_work_navigation": "IMPLEMENTED",
+      "compatibility_harness": {
+        "source": "57a9337f9e55dd8d847d80a053f9a64c89af4d50",
+        "original_modules": 17,
+        "subject_tests_pass": 12,
+        "subject_tests_fail": 0,
+        "static_source_tests_pass": 2,
+        "static_source_tests_fail": 0,
+        "platform": "V8 compatibility harness, deterministic UUID/plain object clone substitutes; no native Node runner or Windows UI",
+        "scale": {
+          "projects": 120,
+          "commitments": 1200,
+          "elapsed_ms": 203,
+          "immutable_input": "PASS"
+        }
+      },
+      "qualification_request": "f9b59f84b17b7a37cc10248f2a43da2e687b65b0",
+      "qualification_run": 47567263945,
+      "qualification": "PENDING_PREDECESSOR",
+      "predecessor_run": 47565886449,
+      "predecessor_source": "PASS",
+      "predecessor_installed": "IN_PROGRESS",
+      "source": "NOT_RUN",
+      "full_build": "NOT_RUN",
+      "iwxa_roundtrip": "NOT_RUN",
+      "installed": "NOT_RUN",
+      "upgrade_execution": "NOT_RUN",
+      "independent_acceptance": "NOT_RECEIVED",
+      "included_in_qualified_installer": false,
+      "original_store": "UNCHANGED",
+      "iwxa_profile": "UNCHANGED"
     }
   }
 }
