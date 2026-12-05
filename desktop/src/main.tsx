@@ -40,6 +40,7 @@ import {AtlasDashboard} from "./AtlasDashboard";
 import {PortfolioTimeline} from "./PortfolioTimeline";
 import {PlanFactTimeline} from "./PlanFactTimeline";
 import {ExecutionForecast} from "./ExecutionForecast";
+import {captureExecutionAssessment} from "../../src/execution-forecast.mjs";
 import {filterPlanFactRows} from "./scenario-timeline.mjs";
 import {AtlasSettings} from "./AtlasSettings";
 import {AtlasInspectorPreview} from "./AtlasInspectorPreview";
@@ -3838,7 +3839,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}
     {tab==="reality"&&<ExecutionForecast key={project.id+":"+(currentPlanningReview?.request.operation==="project.recovery"?currentPlanningReview.serial:0)} snapshot={data} project={project}
-     initialReview={currentPlanningReview?.request.operation==="project.recovery"&&currentPlanningReview.request.input.projectId===project.id?currentPlanningReview.request:undefined} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details,options)=>prepareCombinedExecution(source,project.id,ids,details,options)}/>}
+     initialReview={currentPlanningReview?.request.operation==="project.recovery"&&currentPlanningReview.request.input.projectId===project.id?currentPlanningReview.request:undefined} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details,options)=>prepareCombinedExecution(source,project.id,ids,details,options)}
+     onRecordAssessment={(source,options,value)=>{
+      if(!ready||busyRef.current||!requireClosedForm())return false;
+      try{
+       if(latestSnapshot.current!==source||active!==project.id)throw Error("Проект изменился. Пересчитайте оценку исполнения.");
+       const result=captureExecutionAssessment(source,project.id,options,value);
+       mutate(result.state,"Оценка исполнения зафиксирована в черновике. Для записи на диск нажмите «Сохранить».");
+       return true;
+      }catch(error){issue(error);return false}
+     }}/>}
     {tab==="reality"&&<section className="surface"><div className="section-heading"><div><h2>Что известно о результате</h2>
      <p>Посмотрите, что подтверждено записями, какие сведения устарели и что ещё нужно проверить.</p></div>
      <div className="button-row"><Action onClick={()=>openEditor("target")}>＋ Требование</Action><Action onClick={()=>openEditor("finding")} disabled={!project.targets?.length}>＋ Наблюдение</Action></div></div>

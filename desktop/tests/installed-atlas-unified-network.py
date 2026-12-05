@@ -407,6 +407,73 @@ def qualify():
     print('ATLAS_UNIFIED_NATIVE_COMBINED_APPROVE_APPLY_COLD_RESTORE_PASS',flush=True)
     assert observe_planning_head(committed)!=planning_generation
     print('ATLAS13_INSTALLED_PLANNING_HEAD_PASS',flush=True)
+    # The daily assessment is an ordinary project draft, not a plan change.
+    # The historical record must survive real Save and a cold open.
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    enter_search('Найти проект в графике портфеля','Project 118')
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    native.click_named('План / факт (раздел Atlas)','Button')
+    click('Открыть прогноз исполнения')
+    choice=find('Использовать плановую длительность не начатых работ',role='CheckBox')
+    choice.click_input()
+    assert choice.get_toggle_state()==1
+    scope=find('Фильтр прогноза исполнения',role='ComboBox',require_hit=True)
+    scope.click_input()
+    keyboard.send_keys('{HOME}{DOWN}{ENTER}')
+    enter_search('Поиск работы для прогноза исполнения','Dense Work 0329')
+    field=find('Остаток работы Dense Work 0329',require_hit=True)
+    field.click_input()
+    keyboard.send_keys('^a4')
+    click('Рассчитать прогноз исполнения')
+    find('Расчётный финиш остатка:',contains=True)
+    click('Зафиксировать оценку исполнения')
+    d.wait_text('Оценка исполнения зафиксирована в черновике.',35)
+    assert d.head()==committed
+    native.click_named('Сохранить','Button')
+    assessed_head=v.await_saved(committed)
+    historical=base.stored_project(assessed_head,'load-project-118')
+    history=historical['executionAssessments']
+    assert len(history)==1
+    record=history[0]
+    assert record['sourceRevision']==committed['revision'] and record['summary']['kind']=='remaining'
+    assert record['inputs']['usePlanForUnstarted'] is True and len(record['inputs']['remaining'])==1
+    entry=record['inputs']['remaining'][0]
+    assert entry['title']=='Dense Work 0329' and entry['days']==4 and entry['basis']['actualFinish'] is None
+    assert {k:v for k,v in historical.items() if k!='executionAssessments'}==applied
+    assert base.stored_project(assessed_head,'load-project-119')==original['projects'][119]
+    print('ATLAS_EXECUTION_ASSESSMENT_NATIVE_SAVE_PASS',flush=True)
+    d.stop()
+    launch()
+    assert d.head()==assessed_head and base.stored_project(assessed_head,'load-project-118')==historical
+    native.click_named('Портфель','Button')
+    click('График портфеля')
+    enter_search('Найти проект в графике портфеля','Project 118')
+    d.wait_text('Проектов в графике: 1 из 120.',35)
+    click('Открыть график проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    native.click_named('План / факт (раздел Atlas)','Button')
+    click('Открыть прогноз исполнения')
+    find('История оценок исполнения (1)')
+    find('Прогноз финиша: '+record['summary']['finish'])
+    click('Оценки работ (1)')
+    find('Dense Work 0329: 4 кал. дн.')
+    label=record['asOf']+' · редакция '+str(record['sourceRevision'])+' · '+record['recordedAt']
+    click('Перенести оценки от '+label)
+    find('Перенесено оценок: 1; оставлено без переноса: 0.',contains=True)
+    enter_search('Поиск работы для прогноза исполнения','Dense Work 0329')
+    field=find('Остаток работы Dense Work 0329')
+    try:
+        entered=field.iface_range_value.CurrentValue
+    except Exception:
+        entered=field.iface_value.CurrentValue
+    assert float(entered)==4
+    assert d.head()==assessed_head
+    v.capture('atlas-execution-assessment-history-820')
+    print('ATLAS_EXECUTION_ASSESSMENT_NATIVE_RESTORE_PASS',flush=True)
+
 
 if __name__=='__main__':
     try:qualify()

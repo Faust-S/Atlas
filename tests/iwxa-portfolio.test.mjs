@@ -9,7 +9,8 @@ import {createHash} from "node:crypto";
 import {desktopLoadPortfolio} from "./fixtures/desktop-portfolio-120.mjs";
 import {createRequire} from "node:module";
 const {zipSync,unzipSync,strToU8,strFromU8}=createRequire(new URL("../desktop/package.json",import.meta.url))("fflate");
-import {empty,createProject,createItem,createDecision,attach,editItem,serialize,upsertCalendarDraft} from "../src/core.mjs";
+import {empty,createProject,createItem,createDecision,editProject,attach,editItem,serialize,upsertCalendarDraft} from "../src/core.mjs";
+import {captureExecutionAssessment,forecastProjectExecution} from "../src/execution-forecast.mjs";
 import {buildIwxaPortfolio,readIwxaPortfolio,IWXA_PROFILE,IWXA_ADOPTION,
  IWXA_MAX_BYTES,toBase64,fromBase64} from "../desktop/src/iwxa-portfolio.mjs";
 const fixture=()=>{
@@ -288,4 +289,15 @@ test("Center 0.3 IWXA source consumer is pinned, checks real installed archive, 
  assert.match(consumer,/0fad3fb13245b87fefc54ddc5fdf3835004d23c0/);
  assert.match(consumer,/ATLAS_SOURCE_IWXA_INVALID/);
  assert.match(consumer,/t3Authority:"NOT_GRANTED"/);
+});
+
+test("IWXA retains the dated forecast observation and explicit remaining inputs in the original project",async()=>{
+ const a=createProject(empty(),{name:"Execution history"}),w=createItem(a.state,a.id,{title:"Installation"});
+ const s=editProject(w.state,a.id,{startDate:"2026-12-01",dueDate:"2026-12-10"});
+ const options={asOf:"2026-12-05",remaining:[{workId:w.id,days:3}]};
+ const saved=captureExecutionAssessment(s,a.id,options,forecastProjectExecution(s,a.id,options),"2026-12-05T10:00:00.000Z");
+ const archive=await buildIwxaPortfolio(saved.state,{now:"2026-12-05T10:01:00.000Z"});
+ const opened=await readIwxaPortfolio(archive);
+ assert.equal(serialize(opened.snapshot),serialize(saved.state));
+ assert.deepEqual(opened.snapshot.projects[0].executionAssessments,[saved.record]);
 });

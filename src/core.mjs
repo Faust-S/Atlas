@@ -3,6 +3,7 @@ import {validatePortfolioLinks} from "./portfolio.mjs";
 import {validCauseKey} from "./response.mjs";
 import toposort from "./vendor/toposort.mjs";
 import {MAX_WORK_ITEMS} from "./planning.mjs";
+import {validateExecutionAssessments} from "./execution-assessments.mjs";
 export const SCHEMA="atlas.project/1";
 // One identity for an action in an existing change record. The directed
 // dependency is identified by both local Work IDs, not its display title.
@@ -262,7 +263,7 @@ export function validate(s){
  const validAllocation = value=>value===undefined||Number.isSafeInteger(value)&&value>=1&&value<=100;
  const validResource = value=>value==null||resourceIds.has(value);
  const ids=new Set(),coordinatedApplications=new Map();
- let baselineRows=0;
+ let baselineRows=0,assessmentRows=0;
  for(const p of s.projects){
   if(!p||typeof p.id!=="string"||!p.id||ids.has(p.id)||!types.has(p.type)||!statuses.has(p.status)||
      typeof p.name!=="string"||!p.name.trim()||
@@ -275,6 +276,8 @@ export function validate(s){
   if(!validDate(p.startDate)||!validDate(p.dueDate)||p.startDate&&p.dueDate&&p.startDate>p.dueDate)throw Error("Invalid project dates");
   checkCalendarDrafts(p);
   baselineRows+=checkPlanBaselines(p);
+  assessmentRows+=validateExecutionAssessments(p,s.revision);
+  if(assessmentRows>250000)throw Error("Превышен объём истории оценок портфеля");
   if(baselineRows>250000)throw Error("Portfolio plan baseline row limit: 250000");
   for(const stage of p.stages)if(!stage||typeof stage.id!=="string"||!stage.id||
    typeof stage.name!=="string"||!stage.name.trim()||!statuses.has(stage.status)||!validDate(stage.dueDate))throw Error("Invalid stage");

@@ -5,6 +5,7 @@ import {validate,isUnstartedWork} from "./core.mjs";
 import {scheduleProject,createScheduleProjectionMemo} from "./planning.mjs";
 import {portfolioSchedule,previewPortfolioExecutionSchedule,summarizePortfolioExecutionImpact} from "./portfolio-schedule.mjs";
 import {executionResourceAssessment} from "./portfolio-resources.mjs";
+import {executionEstimateBasis,MAX_EXECUTION_ASSESSMENTS} from "./execution-assessments.mjs";
 
 const DAY=86400000;
 function validDate(v){
@@ -202,4 +203,38 @@ function summarizeExecutionReadiness(value,current,hasDependents){
   !["NO_REMAINING","NO_KNOWN_CONFLICTS"].includes(resources)||!["NO_DEPENDENTS","ASSESSED"].includes(downstream);
  return {...value,rows,readiness:{kind:"CONDITIONAL_EXECUTION_REVIEW",calendar,workDeadlines,
   resources,dependencies,changes,downstream,review,acceptanceConfirmed:false}};
+}
+
+/** Record the original Worker calculation as an observation in the current
+ * project draft. The caller checks exact snapshot identity before this call.
+ * No new CPM, factual date, acceptance or external write is introduced. */
+export function captureExecutionAssessment(snapshot,projectId,options,result,recordedAt=new Date().toISOString()){
+ validate(snapshot);
+ const project=snapshot.projects.find(p=>p.id===projectId);
+ if(!project||result?.projectId!==projectId||result.sourceRevision!==snapshot.revision||result.asOf!==options.asOf||
+  result.readiness?.kind!=="CONDITIONAL_EXECUTION_REVIEW"||result.readiness.acceptanceConfirmed!==false)
+  throw Error("Исходная редакция прогноза изменилась. Пересчитайте оценку.");
+ const inspection=inspectExecutionInputs(project,options);
+ const keys=["id","title","state","actualStart","actualFinish","completed","remainingDays","estimateSource","readyDate","durationUnit","calendarBasis","plannedDays","dueDate","issues"];
+ if(!inspection.dateValid||!Array.isArray(result.rows)||result.rows.length!==inspection.rows.length||
+  JSON.stringify(result.totals)!==JSON.stringify(inspection.totals)||
+  inspection.rows.some((r,i)=>keys.some(k=>JSON.stringify(r[k])!==JSON.stringify(result.rows[i]?.[k])))||
+  result.available!==(result.kind!=="unavailable")||(!options.includeResources&&result.resourceAssessment)||(!options.includePortfolioImpact&&result.portfolioImpact))
+  throw Error("Условия прогноза изменились. Пересчитайте оценку.");
+ if((project.executionAssessments??[]).length>=MAX_EXECUTION_ASSESSMENTS)
+  throw Error("Достигнут предел истории оценок проекта. Сохраните архив перед дальнейшей работой.");
+ const byId=new Map(project.items.map(w=>[w.id,w]));
+ const remaining=(options.remaining??[]).map(entry=>{
+  const w=byId.get(entry.workId);
+  return {workId:w.id,title:w.title,days:entry.days??null,readyDate:entry.readyDate??null,basis:executionEstimateBasis(w)};
+ });
+ const record={id:crypto.randomUUID(),recordedAt,asOf:options.asOf,sourceRevision:snapshot.revision,
+  inputs:{remaining,usePlanForUnstarted:options.usePlanForUnstarted===true,includeResources:options.includeResources===true,includePortfolioImpact:options.includePortfolioImpact===true},
+  summary:{kind:result.kind,finish:result.finish??null,currentPlanFinish:result.currentPlanFinish??null,deadline:result.deadline??null,
+   remainingStart:result.remainingStart??null,finishShiftDays:result.finishShiftDays??null,deadlineSlipDays:result.deadlineSlipDays??null,
+   totals:{...result.totals},resources:result.readiness.resources,downstream:result.readiness.downstream}};
+ const state=structuredClone(snapshot),target=state.projects.find(p=>p.id===projectId);
+ (target.executionAssessments??=[]).push(record);state.revision++;
+ validate(state);
+ return {state,record};
 }

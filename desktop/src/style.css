@@ -1976,3 +1976,9 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-recovery-result-header>.text-link{max-width:100%;white-space:normal;text-align:left}
 .atlas-recovery-anchor{scroll-margin-block-start:8px}
 .atlas-recovery-anchor:focus-visible{outline:2px solid #4285ef;outline-offset:2px}
+
+.atlas-execution-history{display:grid;gap:8px;min-width:0;margin:8px 0;padding:9px;border:1px solid var(--line);border-radius:8px}
+.atlas-execution-history .section-heading{flex-wrap:wrap;gap:6px}
+.atlas-execution-history-row,.atlas-execution-history-values{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.atlas-execution-history-row{padding:8px;border:1px solid var(--line);border-radius:6px}
+.atlas-execution-history-row .button-row{flex-wrap:wrap}

@@ -1,5 +1,6 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
 import {inspectExecutionInputs} from "../../src/execution-forecast.mjs";
+import {reusableExecutionEstimates} from "../../src/execution-assessments.mjs";
 import {createPlanningJobController} from "./planning-worker-client.mjs";
 import {executionTimeline} from "./scenario-timeline.mjs";
 import {Lane} from "./PlanFactTimeline";
@@ -15,13 +16,14 @@ const localDate=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getM
 const delta=(n:number|null)=>n===null?"Не определён":(n>0?"+":"")+n+" дн.";
 const source=(r:any)=>r.completed?"Введён финиш":r.estimateSource==="entered_remaining"?"Введён остаток":r.estimateSource==="assumed_full_plan"?"Полная плановая оценка":"Требует оценки";
 
-/** Temporary scenario. All facts are read from the existing Work model. */
-export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork,onCreateCombined,initialReview}:{initialReview?:RecoveryReview;snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void;onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string},options?:unknown)=>boolean}){
+/** Conditional calculation; explicit observations can be added to the project draft. */
+export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onOpenChange,onOpenResource,onOpenRelatedWork,onCreateCombined,onRecordAssessment,initialReview}:{initialReview?:RecoveryReview;snapshot:any;project:any;onOpenWork:(id:string)=>void;onOpenProject:(id:string)=>void;onOpenChange:(id:string|null)=>void;onOpenResource:(id:string)=>void;onOpenRelatedWork:(projectId:string,workId:string)=>void;onCreateCombined:(source:any,ids:string[],details:{title:string;rationale:string},options?:unknown)=>boolean;onRecordAssessment:(source:any,options:any,result:any)=>boolean}){
  const initial=initialReview?.input.options;
  const [open,setOpen]=useState(Boolean(initial)),[asOf,setAsOf]=useState(initial?.asOf??localDate()),[usePlan,setUsePlan]=useState(initial?.usePlanForUnstarted??false);
  const [showTimeline,setShowTimeline]=useState(true),[includeImpact,setIncludeImpact]=useState(initial?.includePortfolioImpact??false),[includeResources,setIncludeResources]=useState(initial?.includeResources??false);
  const hasDependents=useMemo(()=>(snapshot.portfolioLinks??[]).some(link=>link.from===project.id),[snapshot.portfolioLinks,project.id]);
  const [estimates,setEstimates]=useState<Record<string,Estimate>>(()=>Object.fromEntries((initial?.remaining??[]).map(row=>[row.workId,{days:row.days==null?"":String(row.days),readyDate:row.readyDate??""}]))),[query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("issues"),[page,setPage]=useState(0);
+ const [historyNotice,setHistoryNotice]=useState("");
  const [calculation,setCalculation]=useState<{snapshot:any;value:any}|null>(null),[running,setRunning]=useState(false),[error,setError]=useState("");
  const resultHeading=useRef<HTMLParagraphElement|null>(null),workHeading=useRef<HTMLParagraphElement|null>(null);
  const jobRef=useRef<ReturnType<typeof createPlanningJobController>|null>(null);
@@ -31,7 +33,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
  const previous=useRef({snapshot,projectId:project.id});
  useLayoutEffect(()=>{
   if(previous.current.snapshot!==snapshot||previous.current.projectId!==project.id){
-   setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setIncludeImpact(false);setIncludeResources(false);setFilter("issues");setPage(0);setError("");
+   setCalculation(null);setRunning(false);setEstimates({});setUsePlan(false);setIncludeImpact(false);setIncludeResources(false);setFilter("issues");setPage(0);setError("");setHistoryNotice("");
    previous.current={snapshot,projectId:project.id};
   }
   return ()=>job.cancel()
@@ -56,6 +58,17 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
  const changeEstimate=(id:string,key:keyof Estimate,value:string)=>{
   invalidate();setEstimates(old=>({...old,[id]:{...(old[id]??{days:"",readyDate:""}),[key]:value}}));
  };
+ const reuseAssessment=(record:any)=>{
+  try{
+   const recalled=reusableExecutionEstimates(project,record,asOf);
+   // Preserve edits already made in this assessment. Recalling an old input
+   // never confirms a fact or enables the old scenario's assumptions.
+   const available=recalled.remaining.filter(row=>!estimates[row.workId]?.days&&!estimates[row.workId]?.readyDate);
+   invalidate();setEstimates(old=>({...old,...Object.fromEntries(available.map(row=>[row.workId,{days:row.days===null?"":String(row.days),readyDate:row.readyDate??""}]))}));
+   setFilter("issues");setQuery("");setPage(0);
+   setHistoryNotice("Перенесено оценок: "+available.length+"; оставлено без переноса: "+(record.inputs.remaining.length-available.length)+". Проверьте значения на новую дату и рассчитайте прогноз.");
+  }catch(e){setHistoryNotice(e instanceof Error?e.message:String(e))}
+ };
  const calculate=()=>{
   if(!inspection?.dateValid||running)return;
   invalidate();setRunning(true);
@@ -70,7 +83,9 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
    <button type="button" className="action-button" aria-expanded={open} onClick={()=>{if(open)invalidate();setOpen(v=>!v)}}>{open?"Скрыть прогноз исполнения":"Открыть прогноз исполнения"}</button></div>
   {open&&inspection&&<>
    {initialReview&&<p className="minor">Условия предложения по плану заполнены. Рассчитайте прогноз, затем совместный вариант исходных заявок.</p>}
-   <p className="minor">Это отдельный расчёт на дату оценки. Введённые здесь оценки временные и не сохраняются. При смене даты или редакции проекта их нужно уточнить заново. Контрольный план, текущие сроки, состояния и фактические даты не изменяются.</p>
+   <p className="minor">Это отдельный расчёт на дату оценки. Чтобы сохранить условия и результат, зафиксируйте оценку в проекте и нажмите «Сохранить». При смене даты или редакции перенесённые оценки требуют новой проверки. Контрольный план, текущие сроки, состояния и фактические даты не изменяются.</p>
+   <ExecutionAssessmentHistory records={project.executionAssessments??[]} onReuse={reuseAssessment}/>
+   {historyNotice&&<p role="status" className="minor">{historyNotice}</p>}
    <div className="atlas-network-controls">
     <label>Дата оценки<input aria-label="Дата оценки исполнения" type="date" value={asOf}
      onChange={e=>{invalidate();setAsOf(e.target.value);setEstimates({});setUsePlan(false);setIncludeImpact(false);setIncludeResources(false);setPage(0)}}/></label>
@@ -104,6 +119,7 @@ export function ExecutionForecast({snapshot,project,onOpenWork,onOpenProject,onO
      result.kind==="recorded_only"?"Последний введённый финиш: "+result.finish:"Расчётный финиш остатка: "+result.finish:
      "Прогноз исполнения недоступен. Уточните исходные сведения."}</strong></p>
     <p className="minor">{"Действующий календарный финиш: "+(result.currentPlanFinish??"не определён")+". Дата оценки: "+result.asOf+"."}</p>
+    <div className="button-row"><button type="button" className="action-button" onClick={()=>onRecordAssessment(snapshot,options,result)}>Зафиксировать оценку исполнения</button></div>
     {result.available&&<div className="metric-grid">
      <div><small>Начало расчётного остатка</small><strong>{result.remainingStart??"Нет остатка"}</strong></div>
      <div><small>Сдвиг относительно плана</small><strong>{delta(result.finishShiftDays)}</strong></div>
@@ -178,4 +194,36 @@ function ExecutionReadiness({value,onFilter}:{value:any;onFilter:(filter:Filter)
   <div className="atlas-execution-readiness-row"><strong>Решения</strong><small>{"Утверждённых корректировок к применению: "+c.pending+". Изменений без связанных работ: "+c.missingWork+"."}</small></div>
   <p className="minor">Оценка помогает проверить план. Она не заменяет подтверждение готовности ресурсов, результатов и разрешения на исполнение.</p>
  </section>;
+}
+
+const historyResourceLabel:Record<string,string>={NO_REMAINING:"Нет остатка",NOT_ASSESSED:"Не рассчитаны",UNAVAILABLE:"Расчёт недоступен",CONFLICTS:"Есть ограничения",INCOMPLETE:"Сведения неполны",NO_KNOWN_CONFLICTS:"Нет известных конфликтов"};
+function ExecutionAssessmentHistory({records,onReuse}:{records:any[];onReuse:(record:any)=>void}){
+ const [expanded,setExpanded]=useState(false),[page,setPage]=useState(0);
+ const ordered=useMemo(()=>[...records].sort((a,b)=>b.asOf.localeCompare(a.asOf)||b.recordedAt.localeCompare(a.recordedAt)),[records]);
+ const limit=5,current=Math.min(page,Math.max(0,Math.ceil(ordered.length/limit)-1));
+ if(!ordered.length)return null;
+ const shown=expanded?ordered.slice(current*limit,(current+1)*limit):ordered.slice(0,1);
+ return <section className="atlas-execution-history" aria-label="История оценок исполнения">
+  <div className="section-heading"><div><h3>{"История оценок исполнения ("+ordered.length+")"}</h3><p>Датированные расчёты. Не подтверждают факт исполнения и не меняют действующий план.</p></div>
+   {ordered.length>1&&<button type="button" className="text-link" aria-expanded={expanded} onClick={()=>{setExpanded(v=>!v);setPage(0)}}>{expanded?"Свернуть историю оценок":"Показать историю оценок"}</button>}</div>
+  {shown.map(record=><ExecutionAssessmentRow key={record.id} record={record} onReuse={()=>onReuse(record)}/>)}
+  {expanded&&ordered.length>limit&&<div className="button-row"><button type="button" className="action-button" disabled={!current} onClick={()=>setPage(current-1)}>Более новые оценки</button><small>{current*limit+1}–{Math.min((current+1)*limit,ordered.length)} из {ordered.length}</small><button type="button" className="action-button" disabled={(current+1)*limit>=ordered.length} onClick={()=>setPage(current+1)}>Более ранние оценки</button></div>}
+ </section>;
+}
+function ExecutionAssessmentRow({record,onReuse}:{record:any;onReuse:()=>void}){
+ const [show,setShow]=useState(false),[page,setPage]=useState(0),s=record.summary,inputs=record.inputs;
+ const label=record.asOf+" · редакция "+record.sourceRevision;
+ const n=inputs.remaining.length,limit=8;
+ return <article className="atlas-execution-history-row" aria-label={"Оценка исполнения "+label+" · "+record.recordedAt}>
+  <strong>{label}</strong>
+  <small>{s.kind==="unavailable"?"Прогноз был недоступен":(s.kind==="recorded_only"?"Последний введённый финиш: ":"Прогноз финиша: ")+s.finish}</small>
+  <small>{"Календарный финиш на дату оценки: "+(s.currentPlanFinish??"не определён")+"; контрольный срок: "+(s.deadline??"не задан")+"."}</small>
+  <small>{"Остаток работ: "+s.totals.remaining+"; требуют уточнения: "+s.totals.issues+"; оценены по плану: "+s.totals.assumed+". Ресурсы: "+historyResourceLabel[s.resources]+"."}</small>
+  <small>{"Условия: плановая длительность не начатых работ "+(inputs.usePlanForUnstarted?"разрешена":"не используется")+"; ресурсы "+(inputs.includeResources?"запрошены":"не запрошены")+"; влияние на портфель "+(inputs.includePortfolioImpact?"запрошено":"не запрошено")+"."}</small>
+  <small>{"Зафиксировано: "+record.recordedAt.slice(0,16).replace("T"," ")+" UTC"}</small>
+  {n>0&&<div className="button-row"><button type="button" className="text-link" aria-expanded={show} onClick={()=>{setShow(v=>!v);setPage(0)}}>{show?"Скрыть оценки работ":"Оценки работ ("+n+")"}</button>
+   <button type="button" className="action-button" aria-label={"Перенести оценки от "+label+" · "+record.recordedAt} onClick={onReuse}>Перенести оценки</button></div>}
+  {show&&<><div className="atlas-execution-history-values">{inputs.remaining.slice(page*limit,(page+1)*limit).map((w:any)=><small key={w.workId}>{w.title+": "+(w.days===null?"остаток не введён":w.days+(w.basis.durationUnit==="working_days"?" раб. дн.":" кал. дн."))+(w.readyDate?"; готовность "+w.readyDate:"")}</small>)}</div>
+   {n>limit&&<div className="button-row"><button type="button" className="text-link" disabled={!page} onClick={()=>setPage(page-1)}>Предыдущие оценки работ</button><small>{page*limit+1}–{Math.min((page+1)*limit,n)} из {n}</small><button type="button" className="text-link" disabled={(page+1)*limit>=n} onClick={()=>setPage(page+1)}>Следующие оценки работ</button></div>}</>}
+ </article>;
 }
