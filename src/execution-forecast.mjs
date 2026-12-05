@@ -17,6 +17,37 @@ const maxDate=(...dates)=>dates.reduce((latest,date)=>validDate(date)&&(!latest|
 const difference=(a,b)=>a&&b?day(a)-day(b):null;
 const validDays=n=>Number.isSafeInteger(n)&&n>=0&&n<=36500;
 
+// Shared factual input checks for the current execution review and daily
+// overview. Keep date/edge findings separate from missing residual estimates.
+export function recordedExecutionIssues(project,asOf){
+ const dateValid=validDate(asOf);
+ const rows=project.items.map(w=>{
+  const issues=[],actualStart=w.actualStartDate||null,actualFinish=w.actualFinishDate||null;
+  if(actualStart&&!validDate(actualStart)||actualFinish&&!validDate(actualFinish)||
+     actualStart&&actualFinish&&actualStart>actualFinish)issues.push("Некорректные фактические даты.");
+  if(dateValid&&(actualStart&&actualStart>asOf||actualFinish&&actualFinish>asOf))
+   issues.push("Фактическая дата позже даты оценки.");
+  if(w.notBeforeDate&&(actualStart??actualFinish)&&(actualStart??actualFinish)<w.notBeforeDate)
+   issues.push("Фактическая дата раньше действующего ограничения начала.");
+  return {id:w.id,title:w.title,actualStart,actualFinish,issues,relations:[]};
+ });
+ const index=new Map(rows.map(r=>[r.id,r]));
+ // Preserve the recorded facts even when today's plan has incompatible
+ // dependencies. No made-up historical start or implied predecessor finish.
+ const conflictCounts=new Map();
+ for(const edge of project.dependencies){
+  const before=index.get(edge.from),after=index.get(edge.to);
+  if(!before||!after)throw Error("Связь с отсутствующей работой");
+  const recordedBoundary=after.actualStart??after.actualFinish;
+  if(recordedBoundary&&(!before.actualFinish||before.actualFinish>recordedBoundary)){
+   const count=conflictCounts.get(after.id)??0;conflictCounts.set(after.id,count+1);
+   if(count<3)after.relations.push("Введённая дата не согласуется с предшественником: "+before.title+".");
+  }
+ }
+ for(const row of rows){const count=conflictCounts.get(row.id)??0;if(count>3)row.relations.push("Других несогласованных предшественников: "+(count-3)+".")}
+ return index;
+}
+
 /**
  * @param {any} project
  * @param {{asOf?:string,remaining?:{workId:string,days?:number|null,readyDate?:string|null}[],usePlanForUnstarted?:boolean}} [options]
@@ -35,15 +66,10 @@ export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForU
   if(Object.keys(entry).some(k=>!["workId","days","readyDate"].includes(k)))throw Error("Некорректные поля оценки остатка");
   overrides.set(entry.workId,entry);
  }
+ const recorded=recordedExecutionIssues(project,asOf);
  const rows=project.items.map(w=>{
-  const issues=[],actualStart=w.actualStartDate||null,actualFinish=w.actualFinishDate||null,manual=overrides.get(w.id);
+  const issues=[...recorded.get(w.id).issues],actualStart=w.actualStartDate||null,actualFinish=w.actualFinishDate||null,manual=overrides.get(w.id);
   const completed=actualFinish!==null;
-  if(actualStart&&!validDate(actualStart)||actualFinish&&!validDate(actualFinish)||
-     actualStart&&actualFinish&&actualStart>actualFinish)issues.push("Некорректные фактические даты.");
-  if(dateValid&&(actualStart&&actualStart>asOf||actualFinish&&actualFinish>asOf))
-   issues.push("Фактическая дата позже даты оценки.");
-  if(w.notBeforeDate&&(actualStart??actualFinish)&&(actualStart??actualFinish)<w.notBeforeDate)
-   issues.push("Фактическая дата раньше действующего ограничения начала.");
   let remainingDays=null,estimateSource=null,readyDate=manual?.readyDate??null;
   if(completed){
    if(manual)issues.push("Для работы с введённым финишем удалите оценку остатка.");
@@ -62,20 +88,7 @@ export function inspectExecutionInputs(project,{asOf="",remaining=[],usePlanForU
   return {id:w.id,title:w.title,state:w.state,actualStart,actualFinish,completed,remainingDays,estimateSource,readyDate,
    durationUnit:w.durationUnit??"elapsed_days",calendarBasis:w.calendarBasis??null,plannedDays:w.estimateDays??1,dueDate:w.dueDate??null,issues};
  });
- const index=new Map(rows.map(r=>[r.id,r]));
- // Preserve the recorded facts even when today's plan has incompatible
- // dependencies. No made-up historical start or implied predecessor finish.
- const conflictCounts=new Map();
- for(const edge of project.dependencies){
-  const before=index.get(edge.from),after=index.get(edge.to);
-  if(!before||!after)throw Error("Связь с отсутствующей работой");
-  const recordedBoundary=after.actualStart??after.actualFinish;
-  if(recordedBoundary&&(!before.actualFinish||before.actualFinish>recordedBoundary)){
-   const count=conflictCounts.get(after.id)??0;conflictCounts.set(after.id,count+1);
-   if(count<3)after.issues.push("Введённая дата не согласуется с предшественником: "+before.title+".");
-  }
- }
- for(const row of rows){const count=conflictCounts.get(row.id)??0;if(count>3)row.issues.push("Других несогласованных предшественников: "+(count-3)+".")}
+ for(const row of rows)row.issues.push(...recorded.get(row.id).relations);
  return {asOf,dateValid,globalIssues,rows,totals:{works:rows.length,
   recordedFinish:rows.filter(r=>r.completed).length,remaining:rows.filter(r=>!r.completed).length,
   issues:rows.filter(r=>r.issues.length>0).length,assumed:rows.filter(r=>r.estimateSource==="assumed_full_plan").length}};

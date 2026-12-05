@@ -25,9 +25,9 @@ const states={
  *
  * @param {any} snapshot
  * @param {string} projectId
- * @param {{portfolio?:any, resources?:any, maxRows?:number}} [options]
+ * @param {{portfolio?:any, resources?:any, scheduleMemo?:any, maxRows?:number}} [options]
  */
-export function projectWorkPlanReadiness(snapshot,projectId,{portfolio=null,resources=null,maxRows=4}={}){
+export function projectWorkPlanReadiness(snapshot,projectId,{portfolio=null,resources=null,scheduleMemo=null,maxRows=4}={}){
  if(!snapshot||!Array.isArray(snapshot.projects)||!projectId||
     !Number.isSafeInteger(maxRows)||maxRows<1||maxRows>20)
   throw Error('Некорректный запрос готовности плана');
@@ -37,7 +37,7 @@ export function projectWorkPlanReadiness(snapshot,projectId,{portfolio=null,reso
  const current=forecast.byId.get(projectId);
  if(!current)throw Error('Нет расчёта проекта');
  const workPlan=scheduleProject(project,{calendarLibrary:snapshot.calendarLibrary??[],
-  startDate:current.projectedStart??project.startDate??null});
+  startDate:current.projectedStart??project.startDate??null,memo:scheduleMemo});
  const resourceView=resources??((snapshot.resources??[]).length&&project.items.some(w=>w.resourceId)?
   portfolioResources(snapshot,{schedule:forecast}):null);
  const byWork=new Map(project.items.map(item=>[item.id,item]));

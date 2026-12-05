@@ -2,6 +2,7 @@
 export const ATLAS_DASHBOARD_WIDGETS=Object.freeze([
  {id:"metrics",title:"Состояние портфеля",span:"wide"},
  {id:"schedule",title:"Ближайшие сроки",span:"wide"},
+ {id:"workday",title:"Рабочий день",span:"wide"},
  {id:"attention",title:"Требуют внимания",span:"normal"},
  {id:"portfolio",title:"Проекты",span:"normal"},
  {id:"review",title:"Решения по плану",span:"normal"},
@@ -12,7 +13,13 @@ export const ATLAS_DASHBOARD_WIDGETS=Object.freeze([
  {id:"calendar",title:"Рабочие календари",span:"normal"}
 ]);
 export const DEFAULT_ATLAS_DASHBOARD=Object.freeze(
- ["metrics","schedule","attention","portfolio","review","resources","sources"]);
+ ["metrics","schedule","workday","attention","portfolio","review","resources","sources"]);
+const previousDefault=DEFAULT_ATLAS_DASHBOARD.filter(id=>id!=="workday");
+// Only extend the unmodified old layout. Explicit choices, including empty, survive.
+export function restoreAtlasDashboardLayout(input){
+ if(Array.isArray(input)&&JSON.stringify(input)===JSON.stringify(previousDefault))return [...DEFAULT_ATLAS_DASHBOARD];
+ return normalizeAtlasDashboardLayout(input);
+}
 const known=new Set(ATLAS_DASHBOARD_WIDGETS.map(w=>w.id));
 export function normalizeAtlasDashboardLayout(input){
  if(!Array.isArray(input))return [...DEFAULT_ATLAS_DASHBOARD];

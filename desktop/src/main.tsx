@@ -37,6 +37,7 @@ import {githubPortfolioCatalog,createProjectFromGitHubCatalog,githubPortfolioOve
  filterGithubPortfolioOverview} from "../../src/ecosystem.mjs";
 import {ProjectGantt,ProjectDependencyDiagram,PortfolioNetworkMap} from "./ProjectVisuals";
 import {AtlasDashboard} from "./AtlasDashboard";
+import type {WorkdayView} from "./AtlasWorkday";
 import {PortfolioTimeline} from "./PortfolioTimeline";
 import {PlanFactTimeline} from "./PlanFactTimeline";
 import {ExecutionForecast} from "./ExecutionForecast";
@@ -431,6 +432,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [search,setSearch]=useState(""),[editor,setEditor]=useState<Editor|null>(null);
  // Standalone v6 chrome; embedded T3 keeps its already-qualified host surface.
  const [homeOpen,setHomeOpen]=useState(()=>!host);
+ const workdayView=useRef<WorkdayView|null>(null);
+ const rememberWorkday=useCallback((view:WorkdayView)=>{workdayView.current=view},[]);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [portfolioJump,setPortfolioJump]=useState<"resources"|"ecosystem"|"review"|"plan-sets"|"network"|"schedule"|null>(null);
  useEffect(()=>{
@@ -485,6 +488,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [relationJump,setRelationJump]=useState<string|null>(null);
  const [requirementJump,setRequirementJump]=useState<{projectId:string;targetId:string}|null>(null);
  const [changeJump,setChangeJump]=useState<{projectId:string;changeId:string}|null>(null);
+ const [executionWorkJump,setExecutionWorkJump]=useState<{projectId:string;workId:string}|null>(null);
  const [boardLimits,setBoardLimits]=useState<Record<string,number>>({});
  const [dragWorkId,setDragWorkId]=useState<string|null>(null);
  const [message,setMessage]=useState(""),[error,setError]=useState("");
@@ -1517,7 +1521,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   setSourceJump(null);setMapSearchReturn(null);setGraphJump(null);setWorkReturnId(null);
   setRecentWorkId(null);setRecentPlanBefore(null);setWorkImpactOnly(false);setWorkCriticalOnly(false);
   setPreviewWorkRequest(null);
-  setShowProjectRelations(false);setRelationLimit(12);setRequirementJump(null);setChangeJump(null);setT3ResultJump(null);setT3ResultLimit(20);
+  setShowProjectRelations(false);setRelationLimit(12);setRequirementJump(null);setChangeJump(null);setExecutionWorkJump(null);setT3ResultJump(null);setT3ResultLimit(20);
   if(!afterSubmit)setMessage("");
   setWorkDependencyFilter("all");setWorkDeadlineFilter("all");setWorkFilter("all");setWorkTargetFilter("all");setWorkObservationFilter("all");setWorkHistoryLimits({});setWorkQuery("");setWorkSort("title");setWorkLimit(200);setRealityLimit(8);
   setHistoryQuery("");setHistoryType("all");setHistoryLimit(120);setRecheckLimit(25);
@@ -1722,6 +1726,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   // exactly the user's search. Navigating never writes a saved project.
   selectProject(id,true);setTab("work");setWorkQuery(query);
   setWorkReturnId(focusWorkId);setMessage("");
+ };
+ const openDailyExecution=(id:string,workId:string)=>{
+  if(busyRef.current||!requireClosedForm())return;
+  if(!data.projects.find((p:any)=>p.id===id)?.items.some((w:any)=>w.id===workId)){
+   issue(Error("Выбранная работа больше недоступна. Обновите рабочий день."));return;
+  }
+  selectProject(id);setTab("reality");setExecutionWorkJump({projectId:id,workId});
+  setInspector(false);if(window.innerWidth<1150)setNavPanelOpen(false);
  };
  const inspectPortfolioSignal=(projectId:string,signal:{kind:string;panel:string;ref?:string})=>{
   if(!requireClosedForm())return;
@@ -2253,7 +2265,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  };
  const view=(tabId:Tab)=>{
   if(!requireClosedForm())return;
-  setT3ResultJump(null);
+  setT3ResultJump(null);setExecutionWorkJump(null);
   resetWorkspaceScroll();
   // Returning from a linked source restores the selected work's search
   // context. Ordinary tab changes leave no retained search.
@@ -2681,11 +2693,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     onHistory={()=>void showNativeHistory()} onPortfolio={goPortfolio}
     canImport={!busy&&!editor&&pendingImport===null}/>:
    !project?(homeOpen&&!embedded?
-    <AtlasDashboard data={data} dates={dates} resources={resources} command={portfolioCommand}
+    <AtlasDashboard data={data} dates={dates} resources={resources} projection={planningProjection} command={portfolioCommand}
      reviews={reviewRows} sourceQueue={sourceQueue} ecosystemRows={ecosystemRows} dirty={dirty}
      onPortfolio={goPortfolio} onNewProject={()=>openEditor("new")}
      onConnect={()=>{goPortfolio();startConnection();}}
      onOpenProject={(id,target="overview")=>openProjectTab(id,target)}
+     onWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onReviewWork={openDailyExecution}
+     workdayView={workdayView.current} onWorkdayView={rememberWorkday}
      onResources={goResources} onOpenResourceConflict={id=>openResourceConflict(id)}
      onCalendar={()=>project?goProjectTab("timeline"):data.projects.length?
        openProjectTab(data.projects[0].id,"timeline"):goPortfolio()}
@@ -3849,6 +3863,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      </>:<p className="minor">Контрольный план ещё не зафиксирован. Создайте его перед внесением изменений в сроки, чтобы сохранить точку сравнения.</p>}
     </section>}
     {tab==="reality"&&<ExecutionForecast key={project.id+":"+(currentPlanningReview?.request.operation==="project.recovery"?currentPlanningReview.serial:0)} snapshot={data} project={project}
+     initialWorkId={executionWorkJump&&executionWorkJump.projectId===project.id?executionWorkJump.workId:undefined}
      initialReview={currentPlanningReview?.request.operation==="project.recovery"&&currentPlanningReview.request.input.projectId===project.id?currentPlanningReview.request:undefined} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details,options)=>prepareCombinedExecution(source,project.id,ids,details,options)}
      canEditFacts={ready&&!busy&&!editor&&pendingImport===null&&savedVersions===null} onPendingFacts={updateExecutionFactsPending}
      onRecordAssessment={(source,options,value,facts)=>{

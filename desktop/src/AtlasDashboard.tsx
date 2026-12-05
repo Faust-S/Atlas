@@ -1,25 +1,29 @@
-import React,{useEffect,useMemo,useState} from "react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {AtlasWorkday,type WorkdayView} from "./AtlasWorkday";
 import {projectHistoryRows} from "./history-view.mjs";
 import {ATLAS_DASHBOARD_WIDGETS,DEFAULT_ATLAS_DASHBOARD,
- normalizeAtlasDashboardLayout,toggleAtlasDashboardWidget,
+ normalizeAtlasDashboardLayout,restoreAtlasDashboardLayout,toggleAtlasDashboardWidget,
  moveAtlasDashboardWidget,shiftAtlasDashboardWidget} from "../../src/dashboard-layout.mjs";
 
 // The standalone Atlas home is a projection of the live native snapshot.
 // Local storage contains ONLY widget visibility/order, never Work or Result.
 const KEY="iwxa.atlas.dashboard.layout.v1";
+const LAYOUT_REVISION=KEY+".workday";
 type Page="overview"|"work"|"timeline"|"reality"|"changes"|"resources"|"sources";
 type Props={
- data:any;dates:any;resources:any;command:any;reviews:any[];sourceQueue:any;ecosystemRows:any[];
+ data:any;dates:any;resources:any;projection:any;command:any;reviews:any[];sourceQueue:any;ecosystemRows:any[];
  dirty:boolean;onPortfolio:()=>void;onNewProject:()=>void;onConnect:()=>void;
  onOpenProject:(id:string,page?:Page)=>void;onResources:()=>void;
  onOpenResourceConflict:(resourceId:string)=>void;
  onPortfolioSchedule:()=>void;onInspectSignal:(projectId:string,signal:{kind:string;panel:string;ref?:string})=>void;
+ workdayView:WorkdayView|null;onWorkdayView:(view:WorkdayView)=>void;
+ onWork:(projectId:string,workId:string)=>void;onReviewWork:(projectId:string,workId:string)=>void;
  onCalendar:()=>void;onReview:()=>void;onEcosystem:()=>void;onNetwork:()=>void;onPlanSets:()=>void;onHistory:(projectId:string)=>void;
 };
 function initialLayout(){
  try{
   const value=localStorage.getItem(KEY);
-  return value===null?[...DEFAULT_ATLAS_DASHBOARD]:normalizeAtlasDashboardLayout(JSON.parse(value));
+  return value===null?[...DEFAULT_ATLAS_DASHBOARD]:localStorage.getItem(LAYOUT_REVISION)==="1"?normalizeAtlasDashboardLayout(JSON.parse(value)):restoreAtlasDashboardLayout(JSON.parse(value));
  }catch{return [...DEFAULT_ATLAS_DASHBOARD]}
 }
 const date=(value:string|null|undefined)=>value||"Не определён";
@@ -28,12 +32,13 @@ const status:Record<string,string>={
  completed:"Завершён (заявлено)",cancelled:"Отменён"
 };
 const count=(value:number)=>value.toLocaleString("ru-RU");
-export function AtlasDashboard({data,dates,resources,command,reviews,sourceQueue,ecosystemRows,dirty,
- onPortfolio,onNewProject,onConnect,onOpenProject,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory,onPortfolioSchedule,onInspectSignal}:Props){
+export function AtlasDashboard({data,dates,resources,projection,command,reviews,sourceQueue,ecosystemRows,dirty,
+ onPortfolio,onNewProject,onConnect,onOpenProject,onWork,onReviewWork,workdayView,onWorkdayView,onResources,onOpenResourceConflict,onCalendar,onReview,onEcosystem,onNetwork,onPlanSets,onHistory,onPortfolioSchedule,onInspectSignal}:Props){
  const [layout,setLayout]=useState<string[]>(initialLayout);
  const [editing,setEditing]=useState(false);
  const [dragged,setDragged]=useState<string|null>(null);
- useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(layout))}catch{}},[layout]);
+ const workdayRef=useRef<HTMLElement|null>(null);
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(layout));localStorage.setItem(LAYOUT_REVISION,"1")}catch{}},[layout]);
  const projects:any[]=data.projects??[];
  const works=projects.reduce((sum:number,p:any)=>sum+p.items.length,0);
  const openWorks=projects.reduce((sum:number,p:any)=>
@@ -79,6 +84,7 @@ export function AtlasDashboard({data,dates,resources,command,reviews,sourceQueue
      {projects.length>1&&<button className="atlas-dash-secondary" onClick={onPlanSets}>Сравнить планы</button>}</div>
    </div>:<div className="atlas-dash-empty">Пока нет проектов с расчётным сроком. Добавьте проект и укажите дату начала и работы.
     <button onClick={onPortfolio}>Портфель</button><button onClick={onPortfolioSchedule}>График портфеля</button></div>;
+   case "workday":return <AtlasWorkday data={data} projection={projection} onWork={onWork} onReview={onReviewWork} initialView={workdayView} onView={onWorkdayView}/>;
    case "attention":return attention.length?<div className="atlas-dash-rows">
     {attention.slice(0,5).map(({project,forecast,primary}:any)=><div className="atlas-dash-row" key={project.id}>
      <div><button className="atlas-dash-link" onClick={()=>onOpenProject(project.id,"overview")}>{project.name}</button>
@@ -160,6 +166,7 @@ export function AtlasDashboard({data,dates,resources,command,reviews,sourceQueue
    <p>Проекты, сроки и решения в одном месте. Расположите блоки так, как удобно для вашей работы.</p></div>
    <div className="atlas-dash-actions">
     {dirty&&<span className="atlas-dash-unsaved">Есть несохранённые изменения портфеля</span>}
+    {layout.includes("workday")&&<button className="atlas-dash-secondary" type="button" aria-label="К рабочему дню" onClick={()=>{workdayRef.current?.focus({preventScroll:true});workdayRef.current?.scrollIntoView({block:"start",behavior:"auto"})}}>Рабочий день</button>}
     <button className="atlas-dash-secondary" type="button" aria-expanded={editing}
      onClick={()=>setEditing(!editing)}>{editing?"Готово":"Настроить дашборд"}</button>
     <button className="atlas-dash-primary" type="button" onClick={onNewProject}>Новый проект</button>
@@ -175,7 +182,7 @@ export function AtlasDashboard({data,dates,resources,command,reviews,sourceQueue
    </div>}
   <div className="atlas-dash-grid">
    {layout.map(id=>{const def=ATLAS_DASHBOARD_WIDGETS.find(w=>w.id===id);if(!def)return null;
-    return <section key={id} className={"atlas-dash-widget "+(def.span==="wide"?"is-wide":"")}
+    return <section key={id} ref={id==="workday"?workdayRef:undefined} tabIndex={id==="workday"?-1:undefined} className={"atlas-dash-widget "+(def.span==="wide"?"is-wide":"")}
      draggable={editing} onDragStart={event=>{
       if(!editing)return;setDragged(id);event.dataTransfer.setData("text/plain",id);
       event.dataTransfer.effectAllowed="move";

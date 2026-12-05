@@ -1,5 +1,6 @@
 """Native Windows UIA route for a large exact portfolio dependency map."""
 import importlib.util
+from datetime import date, timedelta
 import hashlib
 import subprocess
 import json
@@ -510,6 +511,50 @@ def qualify():
     assert d.head()==assessed_head
     v.capture('atlas-execution-assessment-history-820')
     print('ATLAS_EXECUTION_ASSESSMENT_NATIVE_RESTORE_PASS',flush=True)
+
+    # Daily planning is a read-only projection of the very same saved head.
+    # Exercise the compact dashboard, seven-day period and both exact routes.
+    def open_workday(first=True):
+        native.click_named('Главная','Button')
+        d.wait_text('Настроить дашборд',35)
+        click('К рабочему дню')
+        if first:
+            click('Сегодня')
+            click('7 дней')
+            click('Показать работы периода')
+            enter_search('Поиск работы рабочего дня','Dense Work 0329')
+        else:
+            field=find('Поиск работы рабочего дня',role='Edit')
+            assert field.get_value()=='Dense Work 0329','Workday search was lost on return'
+            print('ATLAS_WORKDAY_NATIVE_CONTEXT_RESTORE_PASS',flush=True)
+        today=date.today()
+        find('Период: '+today.isoformat()+' по '+(today+timedelta(days=6)).isoformat()+'.',contains=True)
+        find('Найдено работ: 1.')
+        find('Dense Work 0329')
+        assert d.head()==assessed_head
+
+    open_workday()
+    v.capture('atlas-workday-selected-work-820')
+    click('Работа Dense Work 0329 проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    find('Dense Work 0329')
+    assert d.head()==assessed_head
+    print('ATLAS_WORKDAY_NATIVE_WORK_ROUTE_PASS',flush=True)
+    open_workday(first=False)
+    click('Уточнить исполнение Dense Work 0329 проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    # Before any helper scroll, the exact selected Work must be exposed by
+    # the application itself, not a title search or a click on an adjacent ID.
+    d.wait_text('Работ по фильтру прогноза: 1 из 330.',35)
+    targets=native.visible_named('Уточнить факт работы Dense Work 0329','Button')
+    assert len(targets)==1 and native.physical_button_point(targets[0]) is not None
+    find('Работ по фильтру прогноза: 1 из 330.')
+    v.capture('atlas-workday-execution-entry-820')
+    click('Все работы проекта')
+    find('Работ по фильтру прогноза: 330 из 330.')
+    assert d.head()==assessed_head and base.stored_project(assessed_head,'load-project-118')==historical
+    print('ATLAS_WORKDAY_NATIVE_REVIEW_ROUTE_PASS',flush=True)
+
 
 
 if __name__=='__main__':
