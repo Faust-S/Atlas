@@ -9,8 +9,8 @@ import {createHash} from "node:crypto";
 import {desktopLoadPortfolio} from "./fixtures/desktop-portfolio-120.mjs";
 import {createRequire} from "node:module";
 const {zipSync,unzipSync,strToU8,strFromU8}=createRequire(new URL("../desktop/package.json",import.meta.url))("fflate");
-import {empty,createProject,createItem,createDecision,editProject,attach,editItem,serialize,upsertCalendarDraft} from "../src/core.mjs";
-import {captureExecutionAssessment,forecastProjectExecution} from "../src/execution-forecast.mjs";
+import {empty,createProject,createItem,createDecision,editProject,attach,editItem,serialize,upsertCalendarDraft,reviewExecutionFacts} from "../src/core.mjs";
+import {captureExecutionAssessment,captureExecutionReview,forecastProjectExecution} from "../src/execution-forecast.mjs";
 import {buildIwxaPortfolio,readIwxaPortfolio,IWXA_PROFILE,IWXA_ADOPTION,
  IWXA_MAX_BYTES,toBase64,fromBase64} from "../desktop/src/iwxa-portfolio.mjs";
 const fixture=()=>{
@@ -300,4 +300,18 @@ test("IWXA retains the dated forecast observation and explicit remaining inputs 
  const opened=await readIwxaPortfolio(archive);
  assert.equal(serialize(opened.snapshot),serialize(saved.state));
  assert.deepEqual(opened.snapshot.projects[0].executionAssessments,[saved.record]);
+});
+
+test("IWXA retains both entered Work facts and historical before/after values from one review",async()=>{
+ const a=createProject(empty(),{name:"Daily execution review"}),w=createItem(a.state,a.id,{title:"Installation"});
+ const s=editProject(w.state,a.id,{startDate:"2026-12-01",dueDate:"2026-12-10"});
+ const facts=[{workId:w.id,state:"in_progress",actualStartDate:"2026-12-05",actualFinishDate:null}];
+ const options={asOf:"2026-12-05",remaining:[{workId:w.id,days:3}]};
+ const preview=reviewExecutionFacts(s,a.id,options.asOf,facts),result=forecastProjectExecution(preview,a.id,options);
+ const saved=captureExecutionReview(s,a.id,options,result,facts,"2026-12-05T10:00:00.000Z");
+ const archive=await buildIwxaPortfolio(saved.state,{now:"2026-12-05T10:01:00.000Z"});
+ const opened=await readIwxaPortfolio(archive);
+ assert.equal(serialize(opened.snapshot),serialize(saved.state));
+ assert.deepEqual(opened.snapshot.projects[0].executionAssessments[0].factReview,saved.record.factReview);
+ assert.equal(opened.snapshot.projects[0].items[0].actualStartDate,"2026-12-05");
 });

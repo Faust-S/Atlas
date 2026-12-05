@@ -620,6 +620,45 @@ export function createItem(s,pid,data){const id=uid();return{id,state:change(s,x
  if(data.stageId&&!p.stages.some(st=>st.id===data.stageId))throw Error("Unknown stage");
  p.items.push({id,title:nonempty(data.title,"Work title"),state:"todo",stageId:data.stageId||null,priority:"normal",assignee:String(data.assignee||""),dueDate:data.dueDate||null,resourceId:data.resourceId||null,allocationPct:data.allocationPct??100,executor:null,sourceId:null,estimateDays:1,...(data.notBeforeDate!=null&&data.notBeforeDate!==""?{notBeforeDate:data.notBeforeDate}:{}),targetIds:data.targetIds===undefined?[]:Array.isArray(data.targetIds)?[...data.targetIds]:data.targetIds,...(data.changeId?{changeId:String(data.changeId)}:{})});
 })}}
+// One owner for entered Work facts. State and dates are independent user inputs;
+// neither implies result acceptance or invents a missing date.
+function applyWorkActualFields(item,patch){
+ if("state" in patch){if(!workStates.has(patch.state))throw Error("Invalid work state");item.state=patch.state;}
+ if("actualStartDate" in patch)item.actualStartDate=patch.actualStartDate||null;
+ if("actualFinishDate" in patch)item.actualFinishDate=patch.actualFinishDate||null;
+}
+/** Preview an explicit batch of Work fact corrections on a dated assessment.
+ * The existing change/validate path returns one immutable draft; no I/O.
+ * @param {any} s @param {string} pid @param {string} asOf
+ * @param {{workId:string,state:string,actualStartDate:string|null,actualFinishDate:string|null}[]} edits
+ */
+export function reviewExecutionFacts(s,pid,asOf,edits){
+ validate(s);
+ const p=project(s,pid);
+ if(!calendarDate(asOf)||!Array.isArray(edits)||edits.length>p.items.length)
+  throw Error("Некорректные условия внесения факта");
+ const byId=new Map(p.items.map(w=>[w.id,w])),patches=new Map();
+ for(const row of edits){
+  if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).length!==4||
+   !["workId","state","actualStartDate","actualFinishDate"].every(k=>Object.hasOwn(row,k))||
+   !byId.has(row.workId)||patches.has(row.workId)||!workStates.has(row.state))
+   throw Error("Неизвестная, повторная работа или недопустимое поле факта");
+  const w=byId.get(row.workId),patch={};
+  if(w.state!==row.state)patch.state=row.state;
+  for(const key of ["actualStartDate","actualFinishDate"]){
+   const value=row[key];
+   if(value!==null&&(!calendarDate(value)||value>asOf))throw Error("Дата факта позже даты оценки или недействительна: "+w.title);
+   if((w[key]||null)!==value)patch[key]=value;
+  }
+  if(row.actualStartDate&&row.actualFinishDate&&row.actualStartDate>row.actualFinishDate)
+   throw Error("Финиш раньше фактического начала: "+w.title);
+  patches.set(row.workId,patch);
+ }
+ if([...patches.values()].every(patch=>!Object.keys(patch).length))return s;
+ return change(s,next=>{
+  for(const w of project(next,pid).items){const patch=patches.get(w.id);if(patch)applyWorkActualFields(w,patch)}
+ });
+}
 export function editItem(s,pid,id,patch){return change(s,x=>{const item=project(x,pid).items.find(t=>t.id===id);if(!item)throw Error("Unknown item");
  if("notBeforeDate" in patch){
   const value=patch.notBeforeDate===""?null:patch.notBeforeDate;
@@ -631,12 +670,11 @@ export function editItem(s,pid,id,patch){return change(s,x=>{const item=project(
  }
  if("title" in patch)item.title=nonempty(patch.title,"Work title");
  if("stageId" in patch)item.stageId=patch.stageId||null;
- if("state" in patch){if(!workStates.has(patch.state))throw Error("Invalid work state");item.state=patch.state;}
+ applyWorkActualFields(item,patch);
  if("priority" in patch){if(!priorities.has(patch.priority))throw Error("Invalid priority");item.priority=patch.priority;}
  if("assignee" in patch)item.assignee=String(patch.assignee);
  if("dueDate" in patch)item.dueDate=patch.dueDate||null;
- if("actualStartDate" in patch)item.actualStartDate=patch.actualStartDate||null;
- if("actualFinishDate" in patch)item.actualFinishDate=patch.actualFinishDate||null;
+
  if("resourceId" in patch)item.resourceId=patch.resourceId||null;
  if("sourceId" in patch){
   const sourceId=patch.sourceId||null;

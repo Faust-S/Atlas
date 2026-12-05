@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useRef,useState} from "react";
+import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import atlasPackage from "../package.json";
 import {invoke as nativeInvoke,isTauri} from "@tauri-apps/api/core";
 import {getCurrentWindow} from "@tauri-apps/api/window";
@@ -40,7 +40,7 @@ import {AtlasDashboard} from "./AtlasDashboard";
 import {PortfolioTimeline} from "./PortfolioTimeline";
 import {PlanFactTimeline} from "./PlanFactTimeline";
 import {ExecutionForecast} from "./ExecutionForecast";
-import {captureExecutionAssessment} from "../../src/execution-forecast.mjs";
+import {captureExecutionReview} from "../../src/execution-forecast.mjs";
 import {filterPlanFactRows} from "./scenario-timeline.mjs";
 import {AtlasSettings} from "./AtlasSettings";
 import {AtlasInspectorPreview} from "./AtlasInspectorPreview";
@@ -490,6 +490,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [message,setMessage]=useState(""),[error,setError]=useState("");
  const [inspector,setInspector]=useState(()=>!host&&window.innerWidth>1220),[recovery,setRecovery]=useState(false);
  const [closeGuard,setCloseGuard]=useState(false);
+ const [executionFactsPending,setExecutionFactsPending]=useState(false),executionFactsPendingRef=useRef(false);
+ const updateExecutionFactsPending=useCallback((pending:boolean)=>{executionFactsPendingRef.current=pending;setExecutionFactsPending(pending)},[]);
  const allowCloseRef=useRef(false);
  const saved=useRef<string>(snapshotText(empty()));
  const latestSnapshot=useRef<Atlas>(data);latestSnapshot.current=data;
@@ -633,11 +635,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const dirtyRef=useRef(false),busyRef=useRef(false),editorOpenRef=useRef(false);
  const editorDirtyRef=useRef(false);
  const inspectorEditorReturnRef=useRef(false);
- dirtyRef.current=dirty;busyRef.current=busy;editorOpenRef.current=!!editor;
+ dirtyRef.current=dirty||executionFactsPending;busyRef.current=busy;editorOpenRef.current=!!editor;
  // The host can prevent U04 detachment while the Atlas draft is unsaved.
  useEffect(()=>{
-  host?.onStateChange?.({ready,dirty,formOpen:!!editor,busy,revision:String(data.revision),generation});
- },[host,ready,dirty,editor,busy,data.revision,generation]);
+  host?.onStateChange?.({ready,dirty,formOpen:!!editor||executionFactsPending,busy,revision:String(data.revision),generation});
+ },[host,ready,dirty,editor,executionFactsPending,busy,data.revision,generation]);
  const native=embedded||isTauri();
  // One disposable calculated view per immutable portfolio revision. An
  // invalid edit is checked before setData; reuse its prepared projection.
@@ -923,7 +925,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(prepared&&prepared.snapshot===next)return prepared;
   const value=portfolioPlanningProjection(next);preparedPlanning.current=value;return value;
  };
- const mutate=(next:Atlas,notice:string)=>{
+ const mutate=(next:Atlas,notice:string,allowExecutionFacts=false)=>{
+  if(executionFactsPendingRef.current&&!allowExecutionFacts)throw Error("Сначала зафиксируйте или отмените правки факта.");
   preparePlanning(next); // Reject an uncalculable draft before changing any UI state.
   workNavigationContext.current=null;setSavedRefPreview(null);latestSnapshot.current=next;setData(next);setMessage(notice);setError("");
  };
@@ -966,7 +969,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  };
  // Open forms keep local, unapplied input state. A project/tab change or
  // competing action must never unmount that form without explicit cancellation.
- const requireClosedForm=()=>{
+ const requireClosedForm=(allowExecutionFacts=false)=>{
+  if(executionFactsPendingRef.current&&!allowExecutionFacts){
+   issue(Error("Сначала зафиксируйте или отмените правки факта в прогнозе исполнения."));
+   return false;
+  }
   if(pendingImport!==null){
    issue(Error("Закройте предпросмотр импорта перед продолжением работы."));
    return false;
@@ -1471,7 +1478,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     if(!busyRef.current)setSavedVersions(null);
     return;
    }
-   if(dirtyRef.current||busyRef.current||editorDirtyRef.current){
+   if(dirtyRef.current||busyRef.current||editorDirtyRef.current||executionFactsPendingRef.current){
     event.preventDefault();
     setCloseGuard(true);
    }
@@ -1909,6 +1916,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   }catch(e){issue(e)}
  };
  const save=async():Promise<boolean>=>{
+  if(executionFactsPendingRef.current){
+   issue(Error("Сначала зафиксируйте или отмените правки факта. Затем сохраните портфель."));return false;
+  }
   if(pendingImportOpenRef.current||savedVersionsOpenRef.current){
    issue(Error("Закройте диалог импорта или истории прежде чем сохранять портфель."));
    return false;
@@ -3840,12 +3850,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     </section>}
     {tab==="reality"&&<ExecutionForecast key={project.id+":"+(currentPlanningReview?.request.operation==="project.recovery"?currentPlanningReview.serial:0)} snapshot={data} project={project}
      initialReview={currentPlanningReview?.request.operation==="project.recovery"&&currentPlanningReview.request.input.projectId===project.id?currentPlanningReview.request:undefined} onOpenWork={openWorkContext} onOpenProject={id=>openProjectTab(id,"timeline")} onOpenChange={id=>openProjectTab(project.id,"changes",id)} onOpenResource={openExecutionResource} onOpenRelatedWork={(pid,wid)=>openPortfolioWorkResults(pid,"",wid)} onCreateCombined={(source,ids,details,options)=>prepareCombinedExecution(source,project.id,ids,details,options)}
-     onRecordAssessment={(source,options,value)=>{
-      if(!ready||busyRef.current||!requireClosedForm())return false;
+     canEditFacts={ready&&!busy&&!editor&&pendingImport===null&&savedVersions===null} onPendingFacts={updateExecutionFactsPending}
+     onRecordAssessment={(source,options,value,facts)=>{
+      if(!ready||busyRef.current||!requireClosedForm(true))return false;
       try{
        if(latestSnapshot.current!==source||active!==project.id)throw Error("Проект изменился. Пересчитайте оценку исполнения.");
-       const result=captureExecutionAssessment(source,project.id,options,value);
-       mutate(result.state,"Оценка исполнения зафиксирована в черновике. Для записи на диск нажмите «Сохранить».");
+       const result=captureExecutionReview(source,project.id,options,value,facts);
+       mutate(result.state,(facts.length?"Факт и оценка исполнения зафиксированы в черновике.":"Оценка исполнения зафиксирована в черновике.")+" Для записи на диск нажмите «Сохранить».",true);
        return true;
       }catch(error){issue(error);return false}
      }}/>}
@@ -4390,12 +4401,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     <section className="atlas-close-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-close-title">
      <h2 id="atlas-close-title">Закрыть IWXA Atlas?</h2>
      <p>{busy?"Завершается запись или чтение. Закрытие пока недоступно.":
+      executionFactsPending?"Правки факта ещё не зафиксированы. Вернитесь к прогнозу исполнения, зафиксируйте их или отмените.":
       editor?"Открытая форма ещё не применена. Вернитесь, примените её к черновику и сохраните.":
       dirty?"В портфеле есть изменения, которые пока не записаны на диск.":
       "Все изменения портфеля сохранены."}</p>
      <div className="button-row">
       <Action onClick={()=>setCloseGuard(false)} primary>Вернуться в Atlas</Action>
-      {dirty&&!editor&&<Action onClick={()=>void saveAndClose()} disabled={busy}>Сохранить и закрыть</Action>}
+      {dirty&&!editor&&!executionFactsPending&&<Action onClick={()=>void saveAndClose()} disabled={busy}>Сохранить и закрыть</Action>}
       <Action onClick={()=>void closeWindow()} disabled={busy} title="Несохранённые изменения и открытая форма будут потеряны">Закрыть без сохранения</Action>
      </div>
     </section>

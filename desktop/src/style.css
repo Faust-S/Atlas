@@ -1982,3 +1982,9 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 .atlas-execution-history-row,.atlas-execution-history-values{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
 .atlas-execution-history-row{padding:8px;border:1px solid var(--line);border-radius:6px}
 .atlas-execution-history-row .button-row{flex-wrap:wrap}
+
+.atlas-execution-review{display:grid;gap:5px;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;min-width:0}
+.atlas-execution-review>h3,.atlas-execution-review>p{margin:0;overflow-wrap:anywhere}
+.atlas-execution-review .button-row,.atlas-execution-work .button-row{flex-wrap:wrap}
+.atlas-execution-fact-editor{padding:7px;border:1px solid var(--line);border-radius:6px;min-width:0}
+.atlas-execution-fact-editor>small{grid-column:1/-1;overflow-wrap:anywhere}

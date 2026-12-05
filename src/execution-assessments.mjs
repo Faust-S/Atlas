@@ -40,13 +40,32 @@ function validSummary(s){
  return s.finishShiftDays===(s.currentPlanFinish?diff(s.finish,s.currentPlanFinish):null)&&
   s.deadlineSlipDays===(s.deadline?Math.max(0,diff(s.finish,s.deadline)):null);
 }
+function validFactValue(v){
+ return exact(v,["state","actualStartDate","actualFinishDate"])&&states.includes(v.state)&&
+  nullableDate(v.actualStartDate)&&nullableDate(v.actualFinishDate)&&
+  !(v.actualStartDate&&v.actualFinishDate&&v.actualStartDate>v.actualFinishDate);
+}
+function validateFactReview(record){
+ const f=record.factReview;
+ if(!exact(f,["sourceRevision","changes"])||!count(f.sourceRevision)||f.sourceRevision+1!==record.sourceRevision||
+  !Array.isArray(f.changes)||!f.changes.length||f.changes.length>record.summary.totals.works)throw Error("Некорректная история внесения факта");
+ const ids=new Set();
+ for(const row of f.changes){
+  if(!exact(row,["workId","title","before","after"])||!text(row.workId)||!text(row.title)||ids.has(row.workId)||
+   !validFactValue(row.before)||!validFactValue(row.after)||
+   row.after.actualStartDate&&row.after.actualStartDate>record.asOf||row.after.actualFinishDate&&row.after.actualFinishDate>record.asOf||
+   Object.keys(row.before).every(k=>row.before[k]===row.after[k]))throw Error("Некорректное изменение факта в истории оценки");
+  ids.add(row.workId);
+ }
+ return f.changes.length;
+}
 export function validateExecutionAssessments(project,revision){
  const records=project.executionAssessments;
  if(records===undefined)return 0;
  if(!Array.isArray(records)||records.length>MAX_EXECUTION_ASSESSMENTS)throw Error("Недопустимая история оценок исполнения");
  const ids=new Set();let rows=0;
  for(const r of records){
-  if(!exact(r,["id","recordedAt","asOf","sourceRevision","inputs","summary"])||!text(r.id)||ids.has(r.id)||
+  if(!exact(r,["id","recordedAt","asOf","sourceRevision","inputs","summary",...(r&&Object.hasOwn(r,"factReview")?["factReview"]:[])])||!text(r.id)||ids.has(r.id)||
    typeof r.recordedAt!=="string"||!Number.isFinite(Date.parse(r.recordedAt))||new Date(r.recordedAt).toISOString()!==r.recordedAt||
    !date(r.asOf)||!count(r.sourceRevision)||r.sourceRevision>=revision||!validSummary(r.summary))throw Error("Некорректная запись оценки исполнения");
   ids.add(r.id);
@@ -61,7 +80,7 @@ export function validateExecutionAssessments(project,revision){
     throw Error("Некорректная сохранённая оценка работы");
    works.add(w.workId);
   }
-  rows+=i.remaining.length;
+  rows+=i.remaining.length+(Object.hasOwn(r,"factReview")?validateFactReview(r):0);
   if(rows>MAX_EXECUTION_ESTIMATE_ROWS)throw Error("Превышен объём истории оценок проекта");
  }
  return rows;

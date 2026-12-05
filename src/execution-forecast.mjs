@@ -1,7 +1,7 @@
 // A conditional, read-only estimate of remaining project work. The one
 // canonical CPM is reused on the remaining DAG; no Task execution, actual
 // acceptance, persisted scenario, or automatic change to the source plan.
-import {validate,isUnstartedWork} from "./core.mjs";
+import {validate,isUnstartedWork,reviewExecutionFacts} from "./core.mjs";
 import {scheduleProject,createScheduleProjectionMemo} from "./planning.mjs";
 import {portfolioSchedule,previewPortfolioExecutionSchedule,summarizePortfolioExecutionImpact} from "./portfolio-schedule.mjs";
 import {executionResourceAssessment} from "./portfolio-resources.mjs";
@@ -237,4 +237,23 @@ export function captureExecutionAssessment(snapshot,projectId,options,result,rec
  (target.executionAssessments??=[]).push(record);state.revision++;
  validate(state);
  return {state,record};
+}
+
+/** Recreate the fact preview from the unchanged source before recording the
+ * calculated observation. Both revisions enter the one ordinary draft; on
+ * any error the caller keeps the original snapshot. No automatic Save. */
+export function captureExecutionReview(snapshot,projectId,options,result,facts=[],recordedAt=new Date().toISOString()){
+ const reviewed=reviewExecutionFacts(snapshot,projectId,options.asOf,facts);
+ const captured=captureExecutionAssessment(reviewed,projectId,options,result,recordedAt);
+ if(reviewed!==snapshot){
+  const prior=new Map(snapshot.projects.find(p=>p.id===projectId).items.map(w=>[w.id,w]));
+  const after=new Map(reviewed.projects.find(p=>p.id===projectId).items.map(w=>[w.id,w]));
+  const value=w=>({state:w.state,actualStartDate:w.actualStartDate||null,actualFinishDate:w.actualFinishDate||null});
+  const changes=facts.map(row=>({workId:row.workId,title:after.get(row.workId).title,
+   before:value(prior.get(row.workId)),after:value(after.get(row.workId))}))
+   .filter(row=>Object.keys(row.before).some(k=>row.before[k]!==row.after[k]));
+  captured.record.factReview={sourceRevision:snapshot.revision,changes};
+  validate(captured.state);
+ }
+ return captured;
 }

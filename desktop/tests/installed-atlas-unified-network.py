@@ -427,10 +427,30 @@ def qualify():
     field=find('Остаток работы Dense Work 0329',require_hit=True)
     field.click_input()
     keyboard.send_keys('^a4')
+    click('Уточнить факт работы Dense Work 0329')
+    state=find('Состояние для оценки работы Dense Work 0329',role='ComboBox',require_hit=True)
+    state.click_input()
+    keyboard.send_keys('{HOME}{DOWN}{ENTER}')
+    click('Начало на дату оценки для работы Dense Work 0329')
+    find('Работ с изменениями факта: 1.',contains=True)
+    # Unconfirmed factual inputs cannot be lost via ordinary navigation.
+    native.click_named('Портфель','Button')
+    d.wait_text('Сначала зафиксируйте или отмените правки факта в прогнозе исполнения.',25)
+    assert d.head()==committed
+    click('Свернуть факт работы Dense Work 0329')
+    enter_search('Поиск работы для прогноза исполнения','Dense Work 0328')
+    click('Уточнить факт работы Dense Work 0328')
+    state=find('Состояние для оценки работы Dense Work 0328',role='ComboBox',require_hit=True)
+    state.click_input()
+    keyboard.send_keys('{END}{ENTER}')
+    click('Финиш на дату оценки для работы Dense Work 0328')
+    find('Работ с изменениями факта: 2.',contains=True)
+    assert d.head()==committed
     click('Рассчитать прогноз исполнения')
     find('Расчётный финиш остатка:',contains=True)
-    click('Зафиксировать оценку исполнения')
-    d.wait_text('Оценка исполнения зафиксирована в черновике.',35)
+    assert d.head()==committed
+    click('Зафиксировать факт и оценку')
+    d.wait_text('Факт и оценка исполнения зафиксированы в черновике.',35)
     assert d.head()==committed
     native.click_named('Сохранить','Button')
     assessed_head=v.await_saved(committed)
@@ -438,11 +458,24 @@ def qualify():
     history=historical['executionAssessments']
     assert len(history)==1
     record=history[0]
-    assert record['sourceRevision']==committed['revision'] and record['summary']['kind']=='remaining'
+    assert record['sourceRevision']==committed['revision']+1 and record['summary']['kind']=='remaining'
+    assert assessed_head['revision']==committed['revision']+2
+    assert record['factReview']['sourceRevision']==committed['revision'] and len(record['factReview']['changes'])==2
     assert record['inputs']['usePlanForUnstarted'] is True and len(record['inputs']['remaining'])==1
     entry=record['inputs']['remaining'][0]
     assert entry['title']=='Dense Work 0329' and entry['days']==4 and entry['basis']['actualFinish'] is None
-    assert {k:v for k,v in historical.items() if k!='executionAssessments'}==applied
+    expected_fact=json.loads(json.dumps(applied))
+    recorded_changes={x['workId']:x for x in record['factReview']['changes']}
+    for w in expected_fact['items']:
+        if w['id'] not in ('load-work-118-328','load-work-118-329'):continue
+        previous={'state':w['state'],'actualStartDate':w.get('actualStartDate'),'actualFinishDate':w.get('actualFinishDate')}
+        if w['id']=='load-work-118-329':w.update(state='in_progress',actualStartDate=record['asOf'])
+        else:w.update(state='done',actualFinishDate=record['asOf'])
+        assert recorded_changes[w['id']]['before']==previous
+        assert recorded_changes[w['id']]['after']=={'state':w['state'],'actualStartDate':w.get('actualStartDate'),'actualFinishDate':w.get('actualFinishDate')}
+    assert {k:v for k,v in historical.items() if k!='executionAssessments'}==expected_fact
+    assert entry['basis']['actualStart']==record['asOf'] and entry['basis']['state']=='in_progress'
+    print('ATLAS_EXECUTION_FACT_REVIEW_NATIVE_ATOMIC_SAVE_PASS',flush=True)
     assert base.stored_project(assessed_head,'load-project-119')==original['projects'][119]
     print('ATLAS_EXECUTION_ASSESSMENT_NATIVE_SAVE_PASS',flush=True)
     d.stop()
@@ -458,6 +491,10 @@ def qualify():
     click('Открыть прогноз исполнения')
     find('История оценок исполнения (1)')
     find('Прогноз финиша: '+record['summary']['finish'])
+    click('Изменения факта (2)')
+    find('Стало: В работе; начало '+record['asOf']+'; финиш не введён')
+    find('Стало: Выполнена (заявлено); начало не введено; финиш '+record['asOf'])
+    print('ATLAS_EXECUTION_FACT_REVIEW_NATIVE_HISTORY_PASS',flush=True)
     click('Оценки работ (1)')
     find('Dense Work 0329: 4 кал. дн.')
     label=record['asOf']+' · редакция '+str(record['sourceRevision'])+' · '+record['recordedAt']
