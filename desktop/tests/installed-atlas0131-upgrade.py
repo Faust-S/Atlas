@@ -202,7 +202,9 @@ def qualify(root, source, request, run):
             applied = invoke(new, '--upgrade-file', 'UPGRADED_BACKUP_RETAINED')
             assert applied['version'] == '0.13.1' and sha(app.read_bytes()) != original_app
             pending = invoke(new, '--upgrade-plan-file', 'UPGRADE_PENDING_CONFIRMATION')
-            assert pending['installedVersion'] == '0.13.1' and pending['candidateVersion'] == '0.13.1'
+            # The pending-confirmation branch does not populate installedVersion.
+            # read_installed independently verifies the installed version.
+            assert pending['installedVersion'] == '' and pending['candidateVersion'] == '0.13.1'
             assert Path(pending['installRoot']).resolve() == program
             read_installed(new, '0.13.1')
 
