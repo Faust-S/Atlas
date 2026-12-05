@@ -1970,3 +1970,9 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 
 .atlas-recovery-overview-link{max-width:100%;font-size:11px;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .atlas-plan-comparison-cards>.atlas-amendment-row:focus-visible{outline:2px solid #4285ef;outline-offset:2px}
+
+.atlas-recovery-result-header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.atlas-recovery-result-header>p{margin:4px 0;min-width:0;overflow-wrap:anywhere}
+.atlas-recovery-result-header>.text-link{max-width:100%;white-space:normal;text-align:left}
+.atlas-recovery-anchor{scroll-margin-block-start:8px}
+.atlas-recovery-anchor:focus-visible{outline:2px solid #4285ef;outline-offset:2px}

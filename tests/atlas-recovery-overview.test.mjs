@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deadlineRecoveryOverview} from '../desktop/src/recovery-overview.mjs';
+import {deadlineRecoveryOverview,revealRecoveryAnchor} from '../desktop/src/recovery-overview.mjs';
 const option=(id,finish,slip,other={})=>({id,title:id,valid:true,effect:{afterFinish:finish,remainingSlip:slip,
  projectConflictWorksBefore:2,projectConflictWorks:1,resourceAssessment:'CONFLICTS',tradeoff:false,...other}});
 const view=(options,finish='2026-12-20',slip=3)=>deadlineRecoveryOverview({context:{finish,slipDays:slip},options});
@@ -36,4 +36,12 @@ test('all seven alternatives keep their identities and the source stays untouche
 test('negative and nonnumeric values remain unknown, not fabricated estimates',()=>{
  const row=view([option('work-1','2026-12-20',-2,{projectConflictWorksBefore:'2',projectConflictWorks:NaN})]).rows[1];
  assert.equal(row.slip,null);assert.equal(row.conflictBefore,null);assert.equal(row.conflictAfter,null);
+});
+
+test('Recovery navigation aligns the anchor at the workspace start and prevents separate focus scrolling',()=>{
+ const calls=[];
+ const target={focus:options=>calls.push(['focus',options]),scrollIntoView:options=>calls.push(['scroll',options])};
+ assert.equal(revealRecoveryAnchor(null),false);assert.equal(revealRecoveryAnchor(undefined),false);
+ assert.deepEqual(calls,[]);assert.equal(revealRecoveryAnchor(target),true);
+ assert.deepEqual(calls,[['focus',{preventScroll:true}],['scroll',{block:'start',inline:'nearest',behavior:'auto'}]]);
 });

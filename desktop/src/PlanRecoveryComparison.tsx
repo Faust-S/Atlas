@@ -1,7 +1,8 @@
-import React,{useLayoutEffect,useMemo,useRef,useState} from "react";
+import React,{useCallback,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {inspectDeadlineRecovery,compareDeadlineRecovery} from "../../src/plan-recovery.mjs";
 import {AmendmentAnalysis} from "./PlanAlternativesComparison";
 import {RecoveryOverview} from "./RecoveryOverview";
+import {revealRecoveryAnchor} from "./recovery-overview.mjs";
 
 type WorkVariant={itemId:string;estimateDays:string;resourceId:string;allocationPct:string};
 type SequenceVariant={from:string;to:string;present:boolean};
@@ -26,11 +27,13 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
  const [editingWork,setEditingWork]=useState<string|null>(null);
  const workInputs=useRef(new Map<string,HTMLInputElement>());
  const resultsHeading=useRef<HTMLParagraphElement|null>(null);
+ const parametersHeading=useRef<HTMLHeadingElement|null>(null);
  const optionRefs=useRef(new Map<string,HTMLDivElement>());
  const rationaleRef=useRef<HTMLTextAreaElement|null>(null);
  const showOption=(id:string)=>{const node=optionRefs.current.get(id);if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"start",behavior:"auto"})}};
  const showRationale=()=>{rationaleRef.current?.focus({preventScroll:true});rationaleRef.current?.scrollIntoView({block:"nearest",behavior:"auto"})};
- const showComparison=()=>{resultsHeading.current?.focus({preventScroll:true});resultsHeading.current?.scrollIntoView({block:"center",behavior:"auto"})};
+ const showComparison=useCallback(()=>{revealRecoveryAnchor(resultsHeading.current)},[]);
+ const showParameters=()=>{revealRecoveryAnchor(parametersHeading.current)};
  const context=useMemo(()=>{
   if(!expanded)return null;
   try{return {value:inspectDeadlineRecovery(snapshot,projectId)}}catch(e){return {error:e instanceof Error?e.message:"Расчёт недоступен"}}
@@ -55,8 +58,8 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
   setFocusWork(null);
  },[focusWork]);
  useLayoutEffect(()=>{
-  if(current&&expanded){resultsHeading.current?.focus({preventScroll:true});resultsHeading.current?.scrollIntoView({block:"nearest"});}
- },[current,expanded]);
+  if(current&&expanded)showComparison();
+ },[current,expanded,showComparison]);
  const invalidate=()=>{setCalculation(null);setError("")};
  const patch=(id:string,values:Partial<WorkVariant>)=>{
   setVariants(rows=>rows.map(v=>v.itemId===id?{...v,...values}:v));invalidate();
@@ -95,6 +98,7 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
      {info.unavailableProjects.length>0&&<small>{"Недоступны проекты: "+info.unavailableProjects.map((p:any)=>p.name).join(", ")}</small>}
     </div>
     {!info.available?<p>{info.reason}</p>:<>
+     <h3 className="atlas-recovery-anchor" tabIndex={-1} ref={parametersHeading}>Параметры восстановления срока</h3>
      <p>Введите реально достижимую длительность и, при необходимости, другой существующий ресурс или долю загрузки. До четырёх ещё не начатых работ и двух изменений связей. Каждая корректировка проверяется отдельно и совместно, без переноса контрольного срока.</p>
      <p role="status" className="minor">{"Работ включено: "+variants.length+" из "+info.maxWorks+"."}</p>
      <div className="atlas-amendment-rows">{variants.map((v,i)=>{
@@ -165,7 +169,10 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
      {error&&<p role="alert">{error}</p>}
      {stale&&<p role="alert">План изменился. Рассчитайте варианты заново.</p>}
      {current&&<>
-      <p role="status" tabIndex={-1} ref={resultsHeading}>{"Рассчитано вариантов: "+current.options.filter((o:any)=>o.valid).length+" из "+current.options.length}</p>
+      <div className="atlas-recovery-result-header">
+       <p role="status" className="atlas-recovery-anchor" tabIndex={-1} ref={resultsHeading}>{"Рассчитано вариантов: "+current.options.filter((o:any)=>o.valid).length+" из "+current.options.length}</p>
+       <button type="button" className="text-link" onClick={showParameters}>К параметрам расчёта</button>
+      </div>
       <RecoveryOverview comparison={current} onSelect={showOption}/>
       <label className="atlas-recovery-reason">Обоснование выбранного варианта
        <textarea ref={rationaleRef} aria-label="Обоснование восстановления срока" rows={2} maxLength={2000} value={rationale} onChange={e=>setRationale(e.target.value)}/>

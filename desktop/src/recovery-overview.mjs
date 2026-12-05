@@ -24,3 +24,12 @@ export function deadlineRecoveryOverview(comparison){
  return {first,last,rows:rows.map(row=>({...row,marker:row.valid&&row.finish&&begin!==null&&end!==null?
   (begin===end?50:(Date.parse(row.finish+'T00:00:00Z')-begin)/(end-begin)*100):null}))};
 }
+
+// Navigation only. Align the start of the comparison below the existing
+// workspace scroll padding, rather than revealing just a status at its foot.
+export function revealRecoveryAnchor(node){
+ if(!node)return false;
+ node.focus({preventScroll:true});
+ node.scrollIntoView({block:"start",inline:"nearest",behavior:"auto"});
+ return true;
+}

@@ -70,6 +70,17 @@ def require_visible_now(name,scope=None):
         time.sleep(.2)
     raise AssertionError('Recovery navigation did not expose '+name)
 
+def require_comparison_start(count):
+    """Require real result rows immediately after the action, without UIA scrolling."""
+    status=require_visible_now('Рассчитано вариантов: '+str(count)+' из '+str(count))
+    heading=require_visible_now('Сопоставление вариантов восстановления срока')
+    baseline=require_visible_now('Текущий план')
+    _,top=win32gui.ClientToScreen(d.handle,(0,0))
+    _,_,_,height=win32gui.GetClientRect(d.handle)
+    assert status.rectangle().top<=top+height*.35,'Recovery results stayed at the bottom of the window'
+    assert status.rectangle().top<=heading.rectangle().top<=baseline.rectangle().top,'Recovery summary ordering invalid'
+
+
 def qualify():
     assert ARCHIVE.is_file()
     with zipfile.ZipFile(ARCHIVE) as z:
@@ -118,6 +129,25 @@ def qualify():
     assert float(entered)==2
     click('Свернуть параметры варианта 1')
     click('Рассчитать восстановление срока')
+    require_comparison_start(4)
+    assert d.head()==saved,'Automatic comparison navigation wrote to Native Store'
+    v.capture('atlas-recovery-overview-initial-position-820')
+    print('ATLAS_RECOVERY_OVERVIEW_INITIAL_POSITION_PASS',flush=True)
+    native.click_named('К параметрам расчёта','Button')
+    require_visible_now('Параметры восстановления срока')
+    assert d.head()==saved,'Returning to parameters wrote to Native Store'
+    click('Изменить параметры варианта 1')
+    first=find('Длительность варианта 1')
+    try:
+        entered=first.iface_range_value.CurrentValue
+    except Exception:
+        entered=first.iface_value.CurrentValue
+    assert float(entered)==2,'Parameter navigation lost an entered estimate'
+    click('Свернуть параметры варианта 1')
+    click('Рассчитать восстановление срока')
+    require_comparison_start(4)
+    assert d.head()==saved
+    print('ATLAS_RECOVERY_OVERVIEW_PARAMETERS_RETURN_PASS',flush=True)
     find('Рассчитано вариантов: 4 из 4',contains=True)
     find('Контрольный срок достигнут по расчёту',contains=True)
     find('Финиш варианта: 2026-11-25; оставшееся отставание: 0 дн.',contains=True)
@@ -149,7 +179,7 @@ def qualify():
     assert d.head()==saved,'Recovery overview navigation wrote to Native Store'
     v.capture('atlas-recovery-overview-selected-820')
     click('К сравнению вариантов: Совместный вариант',scope=detail)
-    require_visible_now('Рассчитано вариантов: 4 из 4')
+    require_comparison_start(4)
     assert d.head()==saved,'Returning to recovery comparison changed the plan'
     print('ATLAS_RECOVERY_OVERVIEW_NATIVE_NAVIGATION_PASS',flush=True)
     fill('Обоснование восстановления срока','Three planned estimates reviewed by owner')

@@ -221,8 +221,14 @@ test('Recovery overview projects the actual original deadline-recovery output wi
  assert.match(ui,/optionRefs\.current\.get\(id\)/);
  assert.match(ui,/onClick=\{showComparison\}/);
  assert.match(ui,/role="group"/);
- assert.match(ui,/resultsHeading\.current\?\.focus\(/);
+ assert.match(ui,/revealRecoveryAnchor\(resultsHeading\.current\)/);
+ assert.match(ui,/if\(current&&expanded\)showComparison\(\)/);
+ assert.match(ui,/revealRecoveryAnchor\(parametersHeading\.current\)/);
+ assert.match(ui,/onClick=\{showParameters\}/);
  const native=readFileSync(new URL("../desktop/tests/installed-atlas12-plan-recovery.py",import.meta.url),"utf8");
  assert.match(native,/ATLAS_RECOVERY_OVERVIEW_NATIVE_NAVIGATION_PASS/);
+ assert.match(native,/ATLAS_RECOVERY_OVERVIEW_INITIAL_POSITION_PASS/);
+ assert.match(native,/ATLAS_RECOVERY_OVERVIEW_PARAMETERS_RETURN_PASS/);
+ assert.match(native,/require_comparison_start\(4\)/);
  assert.match(ui,/onDraft\(current,o\.id,rationale\)/);
 });
