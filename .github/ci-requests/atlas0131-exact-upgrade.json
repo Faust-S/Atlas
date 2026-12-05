@@ -1,0 +1,15 @@
+{
+  "workflow": "atlas0131-exact-upgrade",
+  "prepared_sha": "97eaffb4bb8a3625dc11628d72a8e9acee46f0cf",
+  "profile": "reuse-exact-native-qualified-installer",
+  "qualified": {
+    "source": "11f92ca6ce7ff13b9e96077f15bcca90efd9bd35",
+    "tree": "49ae7c6cb6fba86d3f16fcd7a38e6db7beed75ea",
+    "request": "0b91b0710c97627328e7326df92bc31bb1b3d7c9",
+    "run": 47546856873,
+    "artifact": 15943844514,
+    "zip": "066811bf0ce47de2d99e109e34e0654f6822fbd4fcb544e88b7d2a2b2b46f961",
+    "exe": "b416eabecc23cdc73de1c974794e3998081fc4ab1c73e2c0c7b671c44b1c1203"
+  },
+  "reason": "Requalify only the real installed 0.13.0 to 0.13.1 upgrade and rollback after correcting the ambiguous Portfolio control. Reuse exact native-qualified bytes without rebuilding."
+}
