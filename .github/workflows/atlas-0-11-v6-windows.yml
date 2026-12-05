@@ -1,4 +1,4 @@
-name: IWXA Atlas 0.13.0 Windows stable candidate qualification
+name: IWXA Atlas subsequent development Windows qualification
 
 on:
   workflow_dispatch:
@@ -338,11 +338,11 @@ jobs:
           Write-Host 'ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS'
           Write-Host 'ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS'
 
-      - name: Preserve accepted stable candidate installer and SHA-256
+      - name: Preserve qualified development candidate installer and SHA-256
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: IWXA-Atlas-0.13.0-Setup
+          name: Atlas-post-0.13.0-qualified-development-${{ inputs.prepared_sha || github.sha }}
           path: |
             artifacts/IWXA-Atlas-0.13.0-Setup.exe
             artifacts/IWXA-Atlas-0.13.0-Setup.exe.sha256

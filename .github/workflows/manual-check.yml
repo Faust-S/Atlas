@@ -49,21 +49,22 @@ jobs:
           node --check desktop/src/planning-worker-client.mjs
           node --check desktop/src/planning-worker-protocol.mjs
           node --check desktop/src/scenario-timeline.mjs
-      - name: Checkout published original T3 0.4.0 native contracts
+      - name: Checkout owner-approved original T3 0.4.1 native contracts
         uses: actions/checkout@v4
         with:
           repository: Faust-S/knowledge
-          # Published 2026-11-28 source, not a moving development branch.
-          ref: 55bce290ae6ae46504ce3952112d9ec80792b2a3
+          # Owner-approved stable 0.4.1 source, not a moving development branch.
+          ref: d055952b2fb56371dcf36559187d2afb9b70db89
           path: t3-original
           persist-credentials: false
       - name: Confirm exact stable T3 0.4.0 native source and publisher
         shell: bash
         run: |
-          test "$(git -C t3-original rev-parse HEAD)" = "55bce290ae6ae46504ce3952112d9ec80792b2a3"
+          test "$(git -C t3-original rev-parse HEAD)" = "d055952b2fb56371dcf36559187d2afb9b70db89"
           test "$(git -C t3-original rev-parse HEAD:packages/t3-core/src/t3/native-result-continuation.mjs)" = "e8a72ec443c124beab3f0d39464e0956332e402b"
           test "$(git -C t3-original rev-parse HEAD:packages/t3-core/src/t3/native-agent-atlas-source-publisher.mjs)" = "02fc0e0f0e7255d38e60dcb9aea6da331b36361d"
-          node -e 'if(require("./t3-original/packages/t3-core/package.json").version!=="0.4.0")process.exit(1)'
+          test "$(git -C t3-original rev-parse HEAD:packages/t3-core/src/t3/subject-access-binding.mjs)" = "df8301b203b82f775772498037cfdd02985a9d4f"
+          node -e 'if(require("./t3-original/packages/t3-core/package.json").version!=="0.4.1")process.exit(1)'
       - name: Qualify actual original T3 D6 with Atlas native recipient source
         env:
           ATLAS_T3_ORIGINAL_D6_MODULE: ${{ github.workspace }}/t3-original/packages/t3-core/src/t3/native-result-continuation.mjs

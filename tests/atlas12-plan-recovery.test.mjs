@@ -219,5 +219,10 @@ test('Recovery overview projects the actual original deadline-recovery output wi
  const ui=readFileSync(new URL('../desktop/src/PlanRecoveryComparison.tsx',import.meta.url),'utf8');
  assert.match(ui,/<RecoveryOverview comparison={current} onSelect={showOption}\/>/);
  assert.match(ui,/optionRefs\.current\.get\(id\)/);
+ assert.match(ui,/onClick=\{showComparison\}/);
+ assert.match(ui,/role="group"/);
+ assert.match(ui,/resultsHeading\.current\?\.focus\(/);
+ const native=readFileSync(new URL("../desktop/tests/installed-atlas12-plan-recovery.py",import.meta.url),"utf8");
+ assert.match(native,/ATLAS_RECOVERY_OVERVIEW_NATIVE_NAVIGATION_PASS/);
  assert.match(ui,/onDraft\(current,o\.id,rationale\)/);
 });

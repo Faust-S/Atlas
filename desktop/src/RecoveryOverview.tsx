@@ -13,7 +13,7 @@ export function RecoveryOverview({comparison,onSelect}:{comparison:any;onSelect:
   <div className="atlas-execution-matrix-rows">
    {rows.map(row=><div className={"atlas-execution-matrix-row"+(row.id==="combined"?" joint":"")} key={row.id??"baseline"}>
     <div className="atlas-execution-matrix-name"><strong>{row.label}</strong>
-     {row.id===null?<small>{row.title}</small>:<button type="button" className="text-link atlas-recovery-overview-link" aria-label={"К подробностям варианта "+row.title} onClick={()=>onSelect(row.id!)}>{row.title}</button>}
+     {row.id===null?<small>{row.title}</small>:<button type="button" className="text-link atlas-recovery-overview-link" aria-label={"К подробностям варианта "+(row.id==="combined"?row.title:row.label+". "+row.title)} onClick={()=>onSelect(row.id!)}>{row.title}</button>}
     </div>
     {row.valid?<div className="atlas-execution-matrix-outcome">
      <div className="atlas-execution-finish"><strong>{row.finish??"Финиш не определён"}</strong>

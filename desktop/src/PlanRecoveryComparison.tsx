@@ -30,6 +30,7 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
  const rationaleRef=useRef<HTMLTextAreaElement|null>(null);
  const showOption=(id:string)=>{const node=optionRefs.current.get(id);if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"start",behavior:"auto"})}};
  const showRationale=()=>{rationaleRef.current?.focus({preventScroll:true});rationaleRef.current?.scrollIntoView({block:"nearest",behavior:"auto"})};
+ const showComparison=()=>{resultsHeading.current?.focus({preventScroll:true});resultsHeading.current?.scrollIntoView({block:"center",behavior:"auto"})};
  const context=useMemo(()=>{
   if(!expanded)return null;
   try{return {value:inspectDeadlineRecovery(snapshot,projectId)}}catch(e){return {error:e instanceof Error?e.message:"Расчёт недоступен"}}
@@ -169,9 +170,11 @@ export function PlanRecoveryComparison({snapshot,projectId,onDraft}:{
       <label className="atlas-recovery-reason">Обоснование выбранного варианта
        <textarea ref={rationaleRef} aria-label="Обоснование восстановления срока" rows={2} maxLength={2000} value={rationale} onChange={e=>setRationale(e.target.value)}/>
       </label>
-      <div className="atlas-plan-comparison-cards">{current.options.map((o:any)=><div className="atlas-amendment-row" key={o.id} tabIndex={-1}
+      <div className="atlas-plan-comparison-cards">{current.options.map((o:any,index:number)=><div className="atlas-amendment-row" key={o.id} tabIndex={-1} role="group"
+       aria-label={"Подробности варианта "+(o.id==="combined"?o.title:(index+1)+". "+o.title)}
        ref={node=>{if(node)optionRefs.current.set(o.id,node);else optionRefs.current.delete(o.id)}}>
        <strong>{o.title}</strong>
+       <button type="button" className="text-link" aria-label={"К сравнению вариантов: "+(o.id==="combined"?o.title:(index+1)+". "+o.title)} onClick={showComparison}>К сравнению вариантов</button>
        {!o.valid?<p role="alert">{o.reason}</p>:<>
         <small>{effectLabel[o.effect.dateEffect]}</small>
         <small>{"Финиш варианта: "+date(o.effect.afterFinish)+"; оставшееся отставание: "+days(o.effect.remainingSlip)}</small>

@@ -47,6 +47,29 @@ def fill(name,value):
     keyboard.send_keys(value,with_spaces=True)
     time.sleep(.35)
 
+def require_visible_now(name,scope=None):
+    """Verify navigation reached a real visible UIA element without scrolling."""
+    wanted=''.join(name.split())
+    until=time.monotonic()+6
+    while time.monotonic()<until:
+        left,top=win32gui.ClientToScreen(d.handle,(0,0))
+        _,_,width,height=win32gui.GetClientRect(d.handle)
+        root=d.window()
+        if scope:
+            groups=[g for g in root.descendants(control_type='Group') if str(g.window_text() or '')==scope]
+            if len(groups)>1:raise AssertionError('Ambiguous recovery detail '+scope)
+            if not groups:
+                time.sleep(.2)
+                continue
+            root=groups[0]
+        for e in root.descendants():
+            if ''.join(str(e.window_text() or '').split())!=wanted or not e.is_visible():continue
+            r=e.rectangle()
+            if r.width()>0 and r.height()>0 and r.left>=left+4 and r.right<=left+width-4 and r.top>=top+4 and r.bottom<=top+height-4:
+                return e
+        time.sleep(.2)
+    raise AssertionError('Recovery navigation did not expose '+name)
+
 def qualify():
     assert ARCHIVE.is_file()
     with zipfile.ZipFile(ARCHIVE) as z:
@@ -113,6 +136,22 @@ def qualify():
     click('Рассчитать восстановление срока')
     find('Рассчитано вариантов: 4 из 4',contains=True)
     find('Контрольный срок достигнут по расчёту',contains=True)
+    # The new summary must be visible and its ordinary action must reveal
+    # the selected detail, not just leave the old proposal buttons reachable.
+    find('Сопоставление вариантов восстановления срока',contains=False)
+    v.capture('atlas-recovery-overview-820')
+    find('К подробностям варианта Совместный вариант','Button')
+    click('К подробностям варианта Совместный вариант')
+    detail='Подробности варианта Совместный вариант'
+    require_visible_now('Совместный вариант',scope=detail)
+    find('Финиш варианта: 2026-11-25; оставшееся отставание: 0 дн.',contains=True,scope=detail)
+    find('Календарная цель достигнута, но ресурсные ограничения не устранены.',contains=True,scope=detail)
+    assert d.head()==saved,'Recovery overview navigation wrote to Native Store'
+    v.capture('atlas-recovery-overview-selected-820')
+    click('К сравнению вариантов: Совместный вариант',scope=detail)
+    require_visible_now('Рассчитано вариантов: 4 из 4')
+    assert d.head()==saved,'Returning to recovery comparison changed the plan'
+    print('ATLAS_RECOVERY_OVERVIEW_NATIVE_NAVIGATION_PASS',flush=True)
     fill('Обоснование восстановления срока','Three planned estimates reviewed by owner')
     v.capture('atlas-recovery-compare-820')
     click('Подготовить заявку: Совместный вариант')
