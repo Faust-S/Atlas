@@ -88,12 +88,18 @@
   "production_accepted": false,
   "owner_stable_publication_decision": "NOT_RECEIVED",
   "post_release_ui_candidate": {
-    "commit": "475d9e56dce430f4beda8ddca71379a4dfca88e4",
-    "tree": "246dff91d32154ffdfcfe1fbebd82b22cbaf2f10",
+    "commit": "ebd66627a67652417d50888002d29c99197dad3d",
+    "tree": "fafe0a09255fc8eb34b3628df7a949c3772243d2",
     "included_in_verified_installer": false,
     "local_presentation_tests_pass": 5,
     "tsx_transpile": "PASS",
-    "full_build": "NOT_RUN",
-    "installed": "NOT_RUN"
+    "full_build": "PENDING_QUALIFICATION",
+    "installed": "PENDING_QUALIFICATION",
+    "qualified_contract_reference": "d055952b2fb56371dcf36559187d2afb9b70db89",
+    "t3_contract_version": "0.4.1",
+    "qualification_run": 47534397153,
+    "qualification_request": "7328cb85c79f1630f3b0646bc1a3da815084ea62",
+    "navigation": "ADDED_UIA_WITNESS_NOT_RUN_LOCALLY",
+    "release_version_assigned": false
   }
 }
