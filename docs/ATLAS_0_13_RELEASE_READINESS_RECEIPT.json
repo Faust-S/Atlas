@@ -157,6 +157,21 @@
     "source": "PASS",
     "installed": "IN_PROGRESS",
     "source_job": 145743898146,
-    "one_dist": "PASS"
+    "one_dist": "PASS",
+    "source_tests_pass": 1170,
+    "source_tests_fail": 0,
+    "source_tests_skip": 0,
+    "upgrade_evidence_tests_pass": 4,
+    "original_contract_tests_pass": 43,
+    "center_real_source_contract": "PASS",
+    "full_build": "PASS",
+    "source_archive_artifact": 15941902198,
+    "source_archive_sha256": "261974949e085fc1c062d7f5f8c369db0620e51fec288fef4210cd6a1a5b331e",
+    "source_archive_files": 414,
+    "source_archive_complete_git_tree": "PASS",
+    "source_archive_zip_crc": "PASS",
+    "exact_source_local_node_tests_pass": 18,
+    "exact_source_local_python_tests_pass": 4,
+    "installed_job": 145744150528
   }
 }
