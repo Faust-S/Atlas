@@ -537,8 +537,21 @@ def qualify():
     v.capture('atlas-workday-selected-work-820')
     click('Работа Dense Work 0329 проекта Project 118')
     d.window_title_contains('Project 118',25)
-    find('Dense Work 0329')
+    # The Work table exposes the title as a named Button, not as a Text.
+    # Require the actual control after the application's own focus navigation.
+    target_name='Открыть работу Dense Work 0329'
+    until=time.monotonic()+25
+    while time.monotonic()<until:
+        targets=native.visible_named(target_name,'Button')
+        if len(targets)==1 and native.physical_button_point(targets[0]) is not None:break
+        time.sleep(.25)
+    else:raise AssertionError('Exact workday target was not physically exposed: '+target_name)
+    v.capture('atlas-workday-work-table-820')
+    click(target_name)
+    d.wait_text('Изменить работу',35)
+    assert native.visible_named('Dense Work 0329','Text')
     assert d.head()==assessed_head
+    assert base.stored_project(assessed_head,'load-project-118')==historical
     print('ATLAS_WORKDAY_NATIVE_WORK_ROUTE_PASS',flush=True)
     open_workday(first=False)
     click('Уточнить исполнение Dense Work 0329 проекта Project 118')
