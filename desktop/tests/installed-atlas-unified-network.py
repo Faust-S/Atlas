@@ -568,6 +568,76 @@ def qualify():
     assert d.head()==assessed_head and base.stored_project(assessed_head,'load-project-118')==historical
     print('ATLAS_WORKDAY_NATIVE_REVIEW_ROUTE_PASS',flush=True)
 
+    # Confirm a single batch spanning two existing projects. It uses the
+    # original Work identities, the normal draft and the native Save.
+    native.click_named('Главная','Button')
+    d.wait_text('Настроить дашборд',35)
+    click('К рабочему дню')
+    click('Недельные обязательства')
+    click('Текущая неделя')
+    click('Подготовить обязательства')
+    first='Dense Work 0329 проекта Project 118'
+    second='Work 119-2 проекта Project 119'
+    enter_search('Поиск недельных обязательств','Dense Work 0329')
+    find('Найдено недельных записей: 1.')
+    click('Включить '+first+' в обязательства')
+    enter_search('Ожидаемый результат '+first,'Mounted node verified')
+    find('Выбрано обязательств: 1. Заполнено: 1.')
+    # Ctrl+S cannot silently save or discard a not-yet-confirmed package.
+    keyboard.send_keys('^s')
+    d.wait_text('Сначала зафиксируйте или отмените подготовку недельных обязательств.',25)
+    assert d.head()==assessed_head
+    enter_search('Поиск недельных обязательств','Work 119-2')
+    find('Найдено недельных записей: 1.')
+    click('Включить '+second+' в обязательства')
+    enter_search('Ожидаемый результат '+second,'Delivery inspected')
+    find('Выбрано обязательств: 2. Заполнено: 2.')
+    enter_search('Поиск недельных обязательств','Dense Work 0329')
+    assert find('Ожидаемый результат '+first,role='Edit').get_value()=='Mounted node verified'
+    assert d.head()==assessed_head
+    v.capture('atlas-weekly-commitments-draft-820')
+    click('Зафиксировать обязательства (2)')
+    find('Зафиксировано обязательств в черновике: 2.',contains=True)
+    assert d.head()==assessed_head
+    native.click_named('Сохранить','Button')
+    weekly_head=v.await_saved(assessed_head)
+    assert weekly_head['revision']==assessed_head['revision']+1
+    expected={
+      'load-project-118':('load-work-118-329','Проверочная бригада А','Mounted node verified'),
+      'load-project-119':('load-work-119-2','Проверочная бригада Б','Delivery inspected')}
+    old_blocks={x['id']:x['sha256'] for x in assessed_head['projects']}
+    new_blocks={x['id']:x['sha256'] for x in weekly_head['projects']}
+    assert old_blocks.keys()==new_blocks.keys()
+    assert {pid for pid in old_blocks if old_blocks[pid]!=new_blocks[pid]}==set(expected)
+    for pid,(wid,assignee,result) in expected.items():
+        project=base.stored_project(weekly_head,pid)
+        rows=project['weeklyCommitments']
+        assert len(rows)==1
+        row=rows[0]
+        assert row['workId']==wid and row['assignee']==assignee and row['expectedResult']==result
+        assert row['sourceRevision']==assessed_head['revision']
+        monday=date.fromisoformat(row['weekStart'])
+        confirmed=date.fromisoformat(row['confirmedOn'])
+        assert monday.weekday()==0 and monday<=confirmed<=monday+timedelta(days=6)
+        assert row['agreedFinish']==(monday+timedelta(days=6)).isoformat()
+        assert {k:value for k,value in project.items() if k!='weeklyCommitments'}==base.stored_project(assessed_head,pid)
+    print('ATLAS_WEEKLY_COMMITMENTS_NATIVE_ATOMIC_SAVE_PASS',flush=True)
+    d.stop()
+    launch()
+    assert d.head()==weekly_head
+    click('К рабочему дню')
+    click('Недельные обязательства')
+    enter_search('Поиск недельных обязательств','Mounted node verified')
+    find('Найдено недельных записей: 1.')
+    find('Ожидаемый результат: Mounted node verified')
+    assert d.head()==weekly_head
+    enter_search('Поиск недельных обязательств','Delivery inspected')
+    find('Найдено недельных записей: 1.')
+    find('Ожидаемый результат: Delivery inspected')
+    assert d.head()==weekly_head
+    v.capture('atlas-weekly-commitments-cold-restore-820')
+    print('ATLAS_WEEKLY_COMMITMENTS_NATIVE_COLD_RESTORE_PASS',flush=True)
+
 
 
 if __name__=='__main__':

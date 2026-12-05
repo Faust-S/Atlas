@@ -86,6 +86,7 @@ export function AtlasWeeklyCommitments({data,projection,canEdit,initialView,onVi
     <button className="atlas-dash-secondary" type="button" disabled={pending} onClick={()=>changeWeek(dateAfter(weekStart,-7))}>Предыдущая неделя</button>
    </div>
    {calculated.error&&<p role="alert">{calculated.error}</p>}
+   {calculated.error&&pending&&<button className="atlas-dash-secondary" type="button" onClick={()=>changeDraft(new Map())}>Отменить подготовку</button>}
    {notice&&<p role="status">{notice}</p>}
    {view&&<>
     <small>{"Неделя: "+weekStart+" по "+view.weekEnd+". Оценка на "+asOf+" по текущей редакции."}</small>

@@ -133,3 +133,13 @@ test("Weekly commitments use the existing home, Work, execution review, and guar
  assert.match(home,/checked=\{layout.includes\(w.id\)\} disabled=\{weeklyPending\}/);
  assert.doesNotMatch(week,/localStorage|nativeInvoke|scheduleProject\(/);
 });
+
+test("Native qualification requires a real cross-project batch and exact cold restored head",()=>{
+ const route=readFileSync(new URL("../desktop/tests/installed-atlas-unified-network.py",import.meta.url),"utf8");
+ assert.match(route,/ATLAS_WEEKLY_COMMITMENTS_NATIVE_ATOMIC_SAVE_PASS/);
+ assert.match(route,/ATLAS_WEEKLY_COMMITMENTS_NATIVE_COLD_RESTORE_PASS/);
+ assert.match(route,/weekly_head\['revision'\]==assessed_head\['revision'\]\+1/);
+ assert.match(route,/if k!='weeklyCommitments'/);
+ assert.match(route,/assert d.head\(\)==weekly_head/);
+ assert.match(route,/Сначала зафиксируйте или отмените подготовку недельных обязательств/);
+});
