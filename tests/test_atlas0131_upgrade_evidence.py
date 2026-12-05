@@ -48,6 +48,22 @@ class UpgradeEvidence(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 u.artifact_for(rows, name, run, request, source)
 
+    def test_original_location_receipt_and_strict_product_receipts(self):
+        paths = {k: 'C:\\Atlas\\' + k for k in ('programRoot', 'dataRoot', 'softwareRoot', 'modelsRoot', 'cacheRoot')}
+        receipt = {'status': 'LOCATIONS_VERIFIED', 'startWithWindows': False, **paths}
+        self.assertEqual(u.verify_receipt(receipt, '--locations-file', 'LOCATIONS_VERIFIED'), receipt)
+        invalid = [{**receipt, 'status': 'ERROR'}, {**receipt, 'dataRoot': 'relative'},
+                   {**receipt, 'startWithWindows': 0}, {**receipt, 'product': 'other'},
+                   {k: v for k, v in receipt.items() if k != 'programRoot'}]
+        for item in invalid:
+            with self.assertRaises(AssertionError):
+                u.verify_receipt(item, '--locations-file', 'LOCATIONS_VERIFIED')
+        valid = {'status': 'OWNED_FILES_VERIFIED', 'product': u.PRODUCT, 'version': '0.13.0'}
+        self.assertEqual(u.verify_receipt(valid, '--verify-installed-file', 'OWNED_FILES_VERIFIED'), valid)
+        for item in [{**valid, 'product': 'other'}, {k: v for k, v in valid.items() if k != 'product'}]:
+            with self.assertRaises(AssertionError):
+                u.verify_receipt(item, '--verify-installed-file', 'OWNED_FILES_VERIFIED')
+
     def test_store_detects_mutation_and_preserves_project_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

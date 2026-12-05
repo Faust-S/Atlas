@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import ntpath
 import os
 from pathlib import Path
 import re
@@ -87,6 +88,21 @@ def verify_store(store, saved, expected):
     return sha((store / 'head.json').read_bytes())
 
 
+def verify_receipt(result, action, status):
+    """Read the original command-specific Setup Core response contract."""
+    assert result.get('status') == status, (action, result.get('status'))
+    if action == '--locations-file':
+        # Setup Core.Program.cs returns paths, not a product field, here.
+        paths = ('programRoot', 'dataRoot', 'softwareRoot', 'modelsRoot', 'cacheRoot')
+        assert set(result) == {'status', 'startWithWindows', *paths}, 'Unexpected location receipt fields'
+        assert type(result['startWithWindows']) is bool
+        for key in paths:
+            assert isinstance(result[key], str) and ntpath.isabs(result[key]), 'Invalid location ' + key
+    else:
+        assert result.get('product') == PRODUCT, (action, 'Product mismatch')
+    return result
+
+
 def qualify(root, source, request, run):
     old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
     new = download(run, request, source, 'Atlas-0.13.1-qualified-development-' + source, '0.13.1', root)
@@ -99,8 +115,7 @@ def qualify(root, source, request, run):
         report = root / f'receipt-{count}.json'
         subprocess.run([str(bundle), action, str(report)], check=True, timeout=120)
         result = json.loads(report.read_text(encoding='utf-8-sig'))
-        assert result['status'] == status and result['product'] == PRODUCT, (action, result.get('status'))
-        return result
+        return verify_receipt(result, action, status)
 
     for bundle, version, commit in ((old, '0.13.0', OLD_SOURCE), (new, '0.13.1', source)):
         info = invoke(bundle, '--inspect-file', 'VERIFIED')
@@ -108,9 +123,10 @@ def qualify(root, source, request, run):
     invoke(old, '--preflight-file', 'READY_FOR_FIRST_INSTALL')
     installed = invoke(old, '--install-file', 'INSTALLED_NOT_LAUNCHED')
     assert installed['version'] == '0.13.0'
-    invoke(old, '--verify-installed-file', 'OWNED_FILES_VERIFIED')
+    assert invoke(old, '--verify-installed-file', 'OWNED_FILES_VERIFIED')['version'] == '0.13.0'
     location = invoke(old, '--locations-file', 'LOCATIONS_VERIFIED')
     program, data = Path(location['programRoot']).resolve(), Path(location['dataRoot']).resolve()
+    assert program == Path(installed['installRoot']).resolve()
     assert data == (Path(os.environ['LOCALAPPDATA']) / 'ru.iwxa.atlas').resolve()
     app = program / 'iwxa-atlas-desktop.exe'
     original_app = sha(app.read_bytes())
@@ -150,7 +166,6 @@ def qualify(root, source, request, run):
         click('Портфель', 'Button')
         click('Файл', 'Button')
         d.wait_text('Открыть архив .iwxa', 25)
-        click('Файл', 'Button')
         click('Открыть архив .iwxa', 'Button')
         v.choose_archive()
         d.wait_text('Заменить портфель в черновике', 35)
@@ -165,7 +180,7 @@ def qualify(root, source, request, run):
 
         def read_installed(bundle, version):
             check_locations(bundle)
-            invoke(bundle, '--verify-installed-file', 'OWNED_FILES_VERIFIED')
+            assert invoke(bundle, '--verify-installed-file', 'OWNED_FILES_VERIFIED')['version'] == version
             assert verify_store(d.STORE, saved, expected) == head_sha
             launch()
             click('Портфель', 'Button')
@@ -182,10 +197,13 @@ def qualify(root, source, request, run):
 
         def upgrade():
             plan = invoke(new, '--upgrade-plan-file', 'UPGRADE_CANDIDATE_NOT_ACTIVATED')
-            assert plan['installedVersion'] == '0.13.0'
+            assert plan['installedVersion'] == '0.13.0' and plan['candidateVersion'] == '0.13.1'
+            assert Path(plan['installRoot']).resolve() == program
             applied = invoke(new, '--upgrade-file', 'UPGRADED_BACKUP_RETAINED')
             assert applied['version'] == '0.13.1' and sha(app.read_bytes()) != original_app
-            invoke(new, '--upgrade-plan-file', 'UPGRADE_PENDING_CONFIRMATION')
+            pending = invoke(new, '--upgrade-plan-file', 'UPGRADE_PENDING_CONFIRMATION')
+            assert pending['installedVersion'] == '0.13.1' and pending['candidateVersion'] == '0.13.1'
+            assert Path(pending['installRoot']).resolve() == program
             read_installed(new, '0.13.1')
 
         upgrade()
