@@ -21,6 +21,13 @@ OLD_ARTIFACT = 15526982950
 OLD_ZIP = '7d251d3e68abfa91efafb0e35ff2eb469488810d9fec193213b6f305d2b8da6e'
 OLD_EXE = '4091a1fd0f27340c172f0b3f459f11fbaef998edcaa4df5e89790d4c328c5efb'
 PRODUCT = 'iwxa.atlas'
+# This is the independently qualified native package of the prior run,
+# not a rebuilt installer or an unqualified candidate.
+QUALIFIED = {'source': '11f92ca6ce7ff13b9e96077f15bcca90efd9bd35',
+             'request': '0b91b0710c97627328e7326df92bc31bb1b3d7c9',
+             'run': 47546856873, 'artifact': 15943844514,
+             'zip': '066811bf0ce47de2d99e109e34e0654f6822fbd4fcb544e88b7d2a2b2b46f961',
+             'exe': 'b416eabecc23cdc73de1c974794e3998081fc4ab1c73e2c0c7b671c44b1c1203'}
 
 
 def sha(data):
@@ -58,14 +65,16 @@ def api(path):
                           check=True, capture_output=True, timeout=120).stdout
 
 
-def download(run, request, source, artifact_name, version, target, old=False):
+def download(run, request, source, artifact_name, version, target, old=False, qualified=None):
     rows = json.loads(api(f'actions/runs/{run}/artifacts?per_page=100'))['artifacts']
     a = artifact_for(rows, artifact_name, run, request, source)
     if old:
         assert a['id'] == OLD_ARTIFACT and a['digest'] == 'sha256:' + OLD_ZIP
+    if qualified is not None:
+        assert a['id'] == qualified['artifact'] and a['digest'] == 'sha256:' + qualified['zip']
     blob = api(f"actions/artifacts/{a['id']}/zip")
     assert len(blob) == a['size_in_bytes']
-    name, exe = verify_bundle(blob, version, a['digest'][7:], OLD_EXE if old else None)
+    name, exe = verify_bundle(blob, version, a['digest'][7:], OLD_EXE if old else qualified['exe'] if qualified else None)
     path = target / name
     with path.open('xb') as f:
         f.write(exe)
@@ -103,9 +112,9 @@ def verify_receipt(result, action, status):
     return result
 
 
-def qualify(root, source, request, run):
+def qualify(root, source, request, run, qualified=None):
     old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
-    new = download(run, request, source, 'Atlas-0.13.1-qualified-development-' + source, '0.13.1', root)
+    new = download(run, request, source, 'Atlas-0.13.1-qualified-development-' + source, '0.13.1', root, qualified=qualified)
     os.environ.pop('GH_TOKEN', None)
     count = 0
 
@@ -145,6 +154,21 @@ def qualify(root, source, request, run):
     v, d = native.v, native.d
     click = native.click_named
 
+    def open_portfolio():
+        # Fresh profile has both a rail button and a dashboard button with
+        # the same accessible name. Address the actual narrow rail, whose
+        # original AtlasChromeRail width is at the left of the window.
+        left, top, right, bottom = win32gui.GetWindowRect(d.handle)
+        options = []
+        for e in native.visible_named('Портфель', 'Button'):
+            r = e.rectangle()
+            if (e.is_enabled() and left <= r.left < r.right <= left + 72 and
+                    top < r.top < r.bottom < bottom and native.physical_button_point(e) is not None):
+                options.append(e)
+        assert len(options) == 1, 'Expected unique uncovered portfolio rail button'
+        options[0].click_input()
+        d.wait_text('Портфель проектов', 35)
+
     def launch():
         d.launch()
         win32gui.MoveWindow(d.handle, 0, 0, 820, 650, True)
@@ -163,9 +187,8 @@ def qualify(root, source, request, run):
     try:
         assert v.saved_head_or_none() is None
         launch()
-        click('Портфель', 'Button')
-        click('Файл', 'Button')
-        d.wait_text('Открыть архив .iwxa', 25)
+        open_portfolio()
+        d.wait_text('Начать работу с Atlas', 25)
         click('Открыть архив .iwxa', 'Button')
         v.choose_archive()
         d.wait_text('Заменить портфель в черновике', 35)
@@ -183,7 +206,7 @@ def qualify(root, source, request, run):
             assert invoke(bundle, '--verify-installed-file', 'OWNED_FILES_VERIFIED')['version'] == version
             assert verify_store(d.STORE, saved, expected) == head_sha
             launch()
-            click('Портфель', 'Button')
+            open_portfolio()
             for p in expected['projects']:
                 d.wait_text(p['name'], 35)
             click('Настройки Atlas', 'Button')
@@ -235,4 +258,7 @@ if __name__ == '__main__':
     assert re.fullmatch(r'[0-9a-f]{40}', source) and re.fullmatch(r'[0-9a-f]{40}', request)
     assert source != OLD_SOURCE and source != request
     with tempfile.TemporaryDirectory(prefix='atlas0131-upgrade-', dir=os.environ['RUNNER_TEMP']) as work:
-        qualify(Path(work), source, request, int(os.environ['GITHUB_RUN_ID']))
+        if os.environ.get('ATLAS_REUSE_QUALIFIED_INSTALLER') == '1':
+            qualify(Path(work), QUALIFIED['source'], QUALIFIED['request'], QUALIFIED['run'], qualified=QUALIFIED)
+        else:
+            qualify(Path(work), source, request, int(os.environ['GITHUB_RUN_ID']))
