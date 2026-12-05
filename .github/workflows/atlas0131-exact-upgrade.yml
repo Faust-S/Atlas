@@ -1,0 +1,77 @@
+name: Atlas 0.13.1 upgrade of exact native-qualified installers
+on:
+  push:
+    branches:
+      - 'ci/once/atlas0131-exact-upgrade/**'
+    paths:
+      - '.github/ci-requests/atlas0131-exact-upgrade.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: atlas-unified-development
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      prepared_sha: ${{ steps.request.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact request and previous native evidence
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-atlas0131-exact-upgrade.mjs
+      - name: Run addressed qualification evidence tests
+        run: node --test tests/atlas0131-exact-upgrade-gate.test.mjs
+  installed_upgrade_windows:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.prepared_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare original two-project portfolio and native driver
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ needs.gate.outputs.prepared_sha }}') { throw 'ATLAS_PREPARED_SHA_MISMATCH' }
+          python -B tests/test_atlas0131_upgrade_evidence.py
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_EVIDENCE_TESTS_FAIL' }
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_FIXTURE_DEPENDENCIES' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_UIA_DEPENDENCIES' }
+          $archive = Join-Path $env:RUNNER_TEMP 'atlas0131-upgrade.iwxa'
+          node tests/fixtures/atlas12-plan-alternatives.mjs $archive
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive)) { throw 'ATLAS0131_FIXTURE_FAIL' }
+          "ATLAS06_VISUAL_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Qualify exact retained installers and real upgrade with rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATLAS_PREPARED_SHA: ${{ needs.gate.outputs.prepared_sha }}
+          ATLAS_REUSE_QUALIFIED_INSTALLER: '1'
+        run: python desktop/tests/installed-atlas0131-upgrade.py
+      - name: Preserve upgrade UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas0131-exact-upgrade-evidence-${{ github.run_id }}
+          path: desktop/tests/visual-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 14
