@@ -10,6 +10,7 @@ import {projectSignals,responseState,validCauseKey} from "../src/response.mjs";
 import {projectImpact} from "../src/impact.mjs";
 import {editorSpec,applyEditor} from "../src/editor.mjs";
 import {setPlanWork,applyPlanAmendment} from "../src/plan-amendment.mjs";
+import {capturePlanBaseline,comparePlanBaseline} from "../src/plan-baseline.mjs";
 const weekStart="2026-12-07",asOf="2026-12-12",recordedAt=asOf+"T12:00:00.000Z";
 const details={cause:"supply",explanation:"Материалы не доставлены",action:"Согласовать поставку материалов"};
 const input=values=>({get:key=>values[key]??""});
@@ -127,4 +128,30 @@ test("Weekly action UI opens only the original proposal editor and exact Change 
  assert.match(main,/onOpenChange:\(pid,id\)=>openProjectTab\(pid,"changes",id\)/);
  assert.match(main,/editor.action.startsWith\("respond:weekly-review%3A"\)&&result.changeId&&formProject/);
  assert.doesNotMatch(review,/nativeInvoke|localStorage|planChange\(|createItem\(/);
+});
+
+test("Initial responsible assignment belongs to the reference plan; a later assignment is a genuine third deviation",()=>{
+ const a=createProject(empty(),{name:"План / факт"});let s=editProject(a.state,a.id,{startDate:"2026-11-03"});
+ const ids=[];
+ for(let i=0;i<3;i++){const w=createItem(s,a.id,{title:"Работа "+i,assignee:i===2?"Бригада Б":""});s=w.state;ids.push(w.id)}
+ s=capturePlanBaseline(s,a.id,{name:"Контрольный план",recordedAt:"2026-11-30T12:00:00.000Z"}).state;
+ s=editItem(s,a.id,ids[0],{actualStartDate:"2026-11-08"});
+ s=editItem(s,a.id,ids[1],{actualFinishDate:"2026-11-12"});
+ assert.deepEqual(comparePlanBaseline(s,a.id).rows.filter(r=>r.changed).map(r=>r.id),ids.slice(0,2));
+ const changed=editItem(s,a.id,ids[2],{assignee:"Бригада В"});
+ const result=comparePlanBaseline(changed,a.id);
+ assert.equal(result.totals.changed,3);
+ assert.ok(result.rows.find(r=>r.id===ids[2]).reasons.includes("Изменён ответственный"));
+});
+test("Installed qualification witnesses the ordinary proposal, separate approval and exact linked Work navigation",()=>{
+ const route=readFileSync(new URL("../desktop/tests/installed-atlas-unified-network.py",import.meta.url),"utf8");
+ const fixture=readFileSync(new URL("./fixtures/atlas-unified-network.mjs",import.meta.url),"utf8");
+ assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_PROPOSAL_SAVE_PASS/);
+ assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_APPROVAL_WORK_PASS/);
+ assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_COLD_ROUTES_PASS/);
+ assert.match(route,/correction\['causeKey'\]=='weekly-review:'\+review\['id'\]/);
+ assert.match(route,/acted\['weeklyCommitments'\]==before_correction\['weeklyCommitments'\]/);
+ assert.match(route,/action_work\['changeId'\]==correction\['id'\]/);
+ assert.ok(fixture.indexOf('assignee:"Проверочная бригада Б"')<fixture.indexOf('snapshot=capturePlanBaseline'));
+ assert.match(fixture,/ATLAS_UNIFIED_NETWORK_BASELINE_WITNESS_PASS/);
 });

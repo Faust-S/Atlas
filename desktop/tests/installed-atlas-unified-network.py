@@ -705,6 +705,100 @@ def qualify():
     v.capture('atlas-weekly-review-cold-restore-820')
     print('ATLAS_WEEKLY_REVIEW_NATIVE_COLD_RESTORE_PASS',flush=True)
 
+    # Use the actual ordinary Change editor, decision and linked Work.
+    # The source is the exact persisted review, never a title-only link.
+    correction_title='Confirm delivery and mount node'
+    click('Подготовить предложение по разбору '+first)
+    d.window_title_contains('Форма: Изменение для устранения: Разбор обязательства: Dense Work 0329',25)
+    field=v.find_control('Что предлагается изменить?',types={'Edit'},scroll=True)
+    assert field.get_value()==correction_title
+    v.capture('atlas-weekly-response-proposal-form-820')
+    assert d.head()==reviewed_head
+    v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
+    v.await_no_form()
+    d.wait_text('Предложение по разбору создано в черновике.',35)
+    correction_scope='Изменение: '+correction_title+' — Project 118'
+    find('Предложено',scope=correction_scope)
+    assert d.head()==reviewed_head
+    native.click_named('Сохранить','Button')
+    proposed_head=v.await_saved(reviewed_head)
+    before_correction=base.stored_project(reviewed_head,'load-project-118')
+    proposed=base.stored_project(proposed_head,'load-project-118')
+    assert proposed_head['revision']==reviewed_head['revision']+1
+    assert proposed['changes'][:-1]==before_correction['changes']
+    correction=proposed['changes'][-1]
+    assert correction['causeKey']=='weekly-review:'+review['id']
+    assert correction['status']=='proposed' and correction['title']==correction_title
+    assert 'Supply shipment not received' in correction['description']
+    assert {k:value for k,value in proposed.items() if k!='changes'}=={k:value for k,value in before_correction.items() if k!='changes'}
+    assert base.stored_project(proposed_head,'load-project-119')==base.stored_project(reviewed_head,'load-project-119')
+    print('ATLAS_WEEKLY_RESPONSE_NATIVE_PROPOSAL_SAVE_PASS',flush=True)
+    click('Решение',scope=correction_scope)
+    d.window_title_contains('Форма: Решение: '+correction_title,25)
+    v.set_editor_text('Почему принято это решение?','Delivery remedy approved by manager')
+    v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
+    v.await_no_form()
+    assert d.head()==proposed_head
+    click('＋ Создать связанную работу',scope=correction_scope)
+    d.window_title_contains('Форма: Работа по утверждённому изменению',25)
+    v.set_editor_text('Конкретная работа','Receive missing supply')
+    v.set_editor_text('Ответственный','Supply team')
+    v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
+    v.await_no_form()
+    assert d.head()==proposed_head
+    native.click_named('Сохранить','Button')
+    action_head=v.await_saved(proposed_head)
+    acted=base.stored_project(action_head,'load-project-118')
+    assert acted['weeklyCommitments']==before_correction['weeklyCommitments']
+    assert acted['weeklyCommitmentReviews']==before_correction['weeklyCommitmentReviews']
+    assert acted['items'][:-1]==before_correction['items']
+    action_work=acted['items'][-1]
+    assert action_work['title']=='Receive missing supply' and action_work['assignee']=='Supply team'
+    assert action_work['changeId']==correction['id'] and action_work['state']=='todo'
+    assert acted['changes'][:-1]==before_correction['changes']
+    assert acted['changes'][-1]['causeKey']==correction['causeKey'] and acted['changes'][-1]['status']=='approved'
+    assert acted['decisions'][:len(before_correction['decisions'])]==before_correction['decisions']
+    assert any(x.get('changeId')==correction['id'] and x.get('status')=='approved' and x.get('text')=='Delivery remedy approved by manager' for x in acted['decisions'])
+    old_blocks={x['id']:x['sha256'] for x in reviewed_head['projects']}
+    new_blocks={x['id']:x['sha256'] for x in action_head['projects']}
+    assert old_blocks.keys()==new_blocks.keys()
+    assert {pid for pid in old_blocks if old_blocks[pid]!=new_blocks[pid]}=={'load-project-118'}
+    print('ATLAS_WEEKLY_RESPONSE_NATIVE_APPROVAL_WORK_PASS',flush=True)
+    d.stop()
+    launch()
+    assert d.head()==action_head
+    click('К рабочему дню')
+    click('Недельные обязательства')
+    enter_search('Поиск недельных обязательств','Mounted node verified')
+    find('Найдено недельных записей: 1.')
+    find('Связанное изменение: '+correction_title+' · Утверждено')
+    click('Связанные работы (1)')
+    find('Receive missing supply')
+    v.capture('atlas-weekly-response-cold-restore-820')
+    click('Открыть связанное изменение')
+    d.window_title_contains('Project 118',25)
+    find('Связано работ: 1',scope=correction_scope)
+    assert d.head()==action_head
+    native.click_named('Главная','Button')
+    d.wait_text('Настроить дашборд',35)
+    click('К рабочему дню')
+    find('Найдено недельных записей: 1.')
+    click('Связанные работы (1)')
+    click('Открыть корректирующую работу Receive missing supply проекта Project 118')
+    d.window_title_contains('Project 118',25)
+    target_name='Открыть работу Receive missing supply'
+    until=time.monotonic()+25
+    while time.monotonic()<until:
+        targets=native.visible_named(target_name,'Button')
+        if len(targets)==1 and native.physical_button_point(targets[0]) is not None:break
+        time.sleep(.25)
+    else:raise AssertionError('Exact corrective Work was not physically exposed')
+    click(target_name)
+    d.wait_text('Изменить работу',35)
+    assert native.visible_named('Receive missing supply','Text')
+    assert d.head()==action_head
+    print('ATLAS_WEEKLY_RESPONSE_NATIVE_COLD_ROUTES_PASS',flush=True)
+
 
 
 if __name__=='__main__':
