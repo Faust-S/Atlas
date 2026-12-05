@@ -310,6 +310,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS_UNIFIED_NATIVE_NETWORK_FAIL' }
 
       - name: Require all independent native qualifications
+        id: native_qualification_gate
         shell: pwsh
         env:
           RESOURCE_OUTCOME: ${{ steps.resource_qualification.outcome }}
@@ -339,6 +340,7 @@ jobs:
           Write-Host 'ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS'
 
       - name: Preserve qualified development candidate installer and SHA-256
+        id: qualified_installer_artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:

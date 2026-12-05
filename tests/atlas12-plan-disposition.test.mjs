@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {assertQualifiedDevelopmentArtifact} from './fixtures/native-qualified-artifact.mjs';
 import {empty,createProject,editProject,createItem,serialize,deserialize} from '../src/core.mjs';
 import {planChange,decideChange,addTarget,compareProject} from '../src/trace.mjs';
 import {setPlanWork,applyPlanAmendment} from '../src/plan-amendment.mjs';
@@ -100,9 +101,7 @@ test('Direct queue navigation and independent native qualifications preserve a s
  assert.match(wf,/steps\.compound_qualification\.outcome/);
  assert.match(wf,/id: recovery_qualification\s+continue-on-error: true/);
  assert.match(wf,/steps\.recovery_qualification\.outcome/);
- const gate=wf.indexOf('Require all independent native qualifications');
- const accepted=wf.search(/Preserve accepted (?:development|stable candidate) installer and SHA-256/);
- assert.ok(gate>=0&&accepted>gate);
+ assertQualifiedDevelopmentArtifact(wf);
 });
 
 test('Native v6 project tabs use the actual workspace top and selected plan appears before amendment table',()=>{

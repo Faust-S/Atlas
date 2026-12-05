@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {assertQualifiedDevelopmentArtifact} from "./fixtures/native-qualified-artifact.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 
 test("Atlas 0.13 final package preserves the accepted product identity and exact release version",()=>{
@@ -75,13 +76,26 @@ test("Accepted native installer cannot be uploaded before both scenarios, and Ru
  assert.match(network,/ATLAS_UNIFIED_NATIVE_GANTT_PAGE_PASS/);
  assert.match(win,/ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS/);
  assert.match(network,/ATLAS_UNIFIED_NATIVE_EXECUTION_FORECAST_PASS/);
- const gate=win.indexOf("Require all independent native qualifications");
- const accepted=win.indexOf("Preserve accepted stable candidate installer");
- assert.ok(gate>0&&accepted>gate);
- assert.match(win,/name: IWXA-Atlas-0\.13\.0-Setup\n/);
+ assertQualifiedDevelopmentArtifact(win);
  assert.match(integration,/tests\/atlas-t3-original-d6-qualification.mjs/);
  assert.match(integration,/tests\/atlas09-original-t3-sender-contract.mjs/);
  assert.match(integration,/node tests\/atlas-center-interop.mjs/);
  assert.match(integration,/node tests\/iwxa-python-carrier.mjs/);
  assert.match(integration,/node tests\/verify-atlas09-host-dist.mjs/);
+});
+
+test("Development artifact gate rejects renamed identity, failed or bypassed native gates and premature uploads",()=>{
+ const win=read(".github/workflows/atlas-0-11-v6-windows.yml");
+ assertQualifiedDevelopmentArtifact(win);
+ const renamed=win.replace("Preserve qualified development candidate installer and SHA-256","Development package");
+ assertQualifiedDevelopmentArtifact(renamed);
+ const mutations=[
+  win.replace("id: qualified_installer_artifact\n        if: success()","id: qualified_installer_artifact\n        if: always()"),
+  win.replace("Atlas-post-0.13.0-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}","IWXA-Atlas-0.13.0-Setup"),
+  win.replace("$env:RECOVERY_OUTCOME -ne 'success'","$env:RECOVERY_OUTCOME -ne 'failure'"),
+  win.replace("id: native_qualification_gate\n        shell: pwsh","id: native_qualification_gate\n        continue-on-error: true\n        shell: pwsh"),
+  win.replace("id: qualified_installer_artifact","id: unrecognized_artifact"),
+  win.replace("id: native_qualification_gate","id: TEMP").replace("id: qualified_installer_artifact","id: native_qualification_gate").replace("id: TEMP","id: qualified_installer_artifact")
+ ];
+ for(const variant of mutations){assert.notEqual(variant,win);assert.throws(()=>assertQualifiedDevelopmentArtifact(variant));}
 });
