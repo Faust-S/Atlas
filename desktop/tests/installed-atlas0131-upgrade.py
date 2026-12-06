@@ -113,9 +113,16 @@ def verify_receipt(result, action, status):
     return result
 
 
-def qualify(root, source, request, run, qualified=None):
+def qualify(root, source, request, run, qualified=None, diagnostic_candidate=None):
+    assert qualified is None or diagnostic_candidate is None
     old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
-    new = download(run, request, source, 'Atlas-0.13.1-qualified-development-' + source, '0.13.1', root, qualified=qualified)
+    if diagnostic_candidate is not None:
+        # This mode is reachable only from the explicit pinned diagnostic
+        # witness. The normal release entry point requires a qualified artifact.
+        assert diagnostic_candidate['source']==source and diagnostic_candidate['request']==request and diagnostic_candidate['run']==run
+        new = download(run, request, source, 'Atlas-0.13.1-unqualified-candidate-' + source, '0.13.1', root, qualified=diagnostic_candidate)
+    else:
+        new = download(run, request, source, 'Atlas-0.13.1-qualified-development-' + source, '0.13.1', root, qualified=qualified)
     os.environ.pop('GH_TOKEN', None)
     count = 0
 
