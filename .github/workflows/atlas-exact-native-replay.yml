@@ -1,0 +1,71 @@
+name: Atlas exact prior-installer native diagnostic
+on:
+  push:
+    branches:
+      - 'ci/once/atlas-native-replay/403fbbfbc317096e0ff4b54efb031ba8e30a8151'
+    paths:
+      - '.github/workflows/atlas-exact-native-replay.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: atlas-unified-development
+  cancel-in-progress: false
+jobs:
+  exact_native_replay:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '403fbbfbc317096e0ff4b54efb031ba8e30a8151'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare original dependencies and verify editor witness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne '403fbbfbc317096e0ff4b54efb031ba8e30a8151') { throw 'ATLAS_REPLAY_TEST_SHA_MISMATCH' }
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_REPLAY_DEPENDENCIES' }
+          node --test tests/atlas-weekly-response.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_REPLAY_SOURCE_WITNESS' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_REPLAY_NATIVE_DEPENDENCIES' }
+          python -m py_compile desktop/tests/installed-atlas0131-replay.py desktop/tests/installed-atlas-unified-network.py
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_REPLAY_SYNTAX' }
+      - name: Prepare genuine IWXA network and existing driver fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixtures = @{
+            ATLAS06_VISUAL_IWXA = 'atlas06-visual-portfolio'
+            ATLAS12_RESOURCE_ALTERNATIVES_IWXA = 'atlas12-resource-alternatives'
+            ATLAS12_PLAN_ALTERNATIVES_IWXA = 'atlas12-plan-alternatives'
+            ATLAS_UNIFIED_NETWORK_IWXA = 'atlas-unified-network'
+          }
+          foreach ($key in $fixtures.Keys) {
+            $name = $fixtures[$key]
+            $archive = Join-Path $env:RUNNER_TEMP "$name.iwxa"
+            node "tests/fixtures/$name.mjs" $archive
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive)) { throw "ATLAS_REPLAY_FIXTURE_FAILED $key" }
+            "$key=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+      - name: Install pinned original candidate and replay full network route
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python desktop/tests/installed-atlas0131-replay.py
+      - name: Preserve diagnostic UI evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas0131-exact-replay-evidence-${{ github.run_id }}
+          path: desktop/tests/visual-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 14
