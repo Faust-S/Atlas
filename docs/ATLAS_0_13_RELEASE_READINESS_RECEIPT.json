@@ -772,7 +772,7 @@
         },
         "successor": {
           "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
-          "qualification": "CONTROL_PAIR_INSTALLED_PASS_RECONCILED_SOURCE_PASS_MAIN_INTEGRATED_WINDOWS_WHEEL_CORRECTION_REGRESSION_PENDING",
+          "qualification": "CONTROL_PAIR_INSTALLED_PASS_MAIN_INTEGRATED_SOURCE_PASS_EXACT_WINDOWS_PAIR_IN_PROGRESS",
           "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
           "artifact": 15980292325,
           "agent_current": {
@@ -1080,23 +1080,63 @@
               "request": "ecd81f94c42d1fe46982198f5a3e75ad7c809218",
               "run": 47644402627,
               "job": 146065885681,
-              "status": "IN_PROGRESS",
+              "status": "PASS",
               "additional_tests": [
                 "tests/test_runtime_release_manifest_authority.py",
                 "tests/test_flint_chart_request.py"
-              ]
+              ],
+              "python_pass": 855,
+              "python_fail": 0,
+              "python_skip": 22,
+              "atlas_pass": 42,
+              "original_t3_setup_payload_pass": 6,
+              "t3_native_payload_pass": 3,
+              "core_pass": 77,
+              "corporate_pass": 48,
+              "office_pass": 59,
+              "professional_pass": 70,
+              "t4_pass": 34,
+              "runtime_release_and_flint_pass": 22,
+              "graphics_pass": 468,
+              "composer_pass": 26,
+              "office_skip": 10,
+              "professional_skip": 12,
+              "original_t3_assembly": "PASS",
+              "workflow_material_chain": "PASS",
+              "material_views": "PASS",
+              "desktop_core_build": "PASS",
+              "atlas_frontend": "PASS",
+              "graphics_research_frontend": "PASS",
+              "private_cleanup": "PASS",
+              "source_pin": "8056520fc8aacd7abd137d0ea68d7394153c0f41",
+              "completed_at": "2026-12-06T11:37:37Z"
             },
             "installed_qualification": {
               "repository": "Faust-S/Center",
               "prepared": "d9e0562ad27d40ec2129058f406beda306422f43",
               "request": "0658bcfc195498ff218e025a7723031b0439491e",
               "run": 47644452442,
-              "status": "QUEUED_SOURCE_GATE_REQUIRED",
+              "status": "IN_PROGRESS",
               "expected_stages": 22,
-              "atlas_artifact": 15980292325
+              "atlas_artifact": 15980292325,
+              "job": 146066045178,
+              "source_gate": "SOURCE_RUN_COMPLETED_SUCCESSFULLY",
+              "actual_wheel_install": "NOT_YET_CONFIRMED"
             },
             "independent_acceptance": "NOT_RECEIVED",
-            "publication_authorized": false
+            "publication_authorized": false,
+            "observed_newer_work_branch": {
+              "source": "a3b3765a30d06284f01c07a11cd3edac51ca4521",
+              "comparison_base": "8056520fc8aacd7abd137d0ea68d7394153c0f41",
+              "ahead": 1,
+              "behind": 0,
+              "added_files": 3,
+              "modified_files": 1,
+              "deleted_files": 0,
+              "scope": "FLINT_PACKAGE_LOCK_RUNTIME_SUPPLY_TESTS_AND_DESIGN",
+              "exact_pair_qualification": "NOT_COVERED_BY_RUNS_47644402627_AND_47644452442",
+              "source_reuse_policy": "DO_NOT_TRANSFER_EXACT_REVISION_TEST_RESULTS"
+            }
           }
         },
         "reuse_previous_result_as_new_pair": false
