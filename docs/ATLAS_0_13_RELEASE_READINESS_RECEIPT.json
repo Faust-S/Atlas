@@ -468,7 +468,7 @@
       "commit": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
       "tree": "49d4205bfbec7500514d62e099efeb7171e7d655",
       "files": 435,
-      "baseline_fixture": "CORRECTED_BEFORE_BASELINE_CAPTURE_WITH_EXACT_TWO_DEVIATION_ASSERTION",
+      "baseline_fixture": "PASS_INSTALLED_EXACT_TWO_DEVIATION_WITNESS",
       "corrective_action": "EXISTING_CHANGE_PROPOSAL_DECISION_WORK_AND_PLAN_AMENDMENT",
       "provenance": "OPTIONAL_WEEKLY_REVIEW_ID_IN_EXISTING_CHANGE_WITH_DERIVED_RESPONSE_CAUSE_KEY",
       "duplicate_proposal": "REJECTED_PER_EXACT_REVIEW",
@@ -483,14 +483,15 @@
         "source_tests_skip": 0,
         "original_contract_tests_pass": 43,
         "full_build": "PASS",
-        "installed": "IN_PROGRESS",
+        "installed": "FAIL_NATIVE_STALE_WORK_EDITOR_WITNESS",
         "installed_job": 145830467026,
         "superseded_for_persisted_cause_compatibility": true,
         "compatibility_harness": {
           "subject_modules": 19,
           "addressed_checks_pass": 8,
           "addressed_checks_fail": 0
-        }
+        },
+        "upgrade_execution": "NOT_RUN"
       },
       "compatibility_harness": {
         "source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
@@ -508,15 +509,68 @@
       "installed_rollback_new_data": "NOT_RUN",
       "qualification_request": "e3d52e294dacb31ac373a60ce4143579ab7f0d26",
       "qualification_run": 47569980439,
-      "qualification": "PENDING_PREDECESSOR",
-      "source": "NOT_RUN",
-      "full_build": "NOT_RUN",
-      "installed": "NOT_RUN",
+      "qualification": "FAIL_NATIVE_STALE_WORK_EDITOR_WITNESS",
+      "source": "PASS",
+      "full_build": "PASS",
+      "installed": "FAIL",
       "upgrade_execution": "NOT_RUN",
       "independent_acceptance": "NOT_RECEIVED",
       "included_in_qualified_installer": false,
       "original_store": "UNCHANGED",
-      "iwxa_profile": "UNCHANGED"
+      "iwxa_profile": "UNCHANGED",
+      "source_job": 145837397009,
+      "source_tests_pass": 1238,
+      "source_tests_fail": 0,
+      "source_tests_skip": 0,
+      "original_contract_tests_pass": 43,
+      "iwxa_roundtrip": "PASS",
+      "installed_job": 145837576722,
+      "installed_native_directions_pass": 8,
+      "installed_native_directions_total": 9,
+      "fact_review_native_save": "PASS",
+      "fact_review_native_history": "PASS",
+      "fact_review_native_cold_restore": "PASS",
+      "native_failure": "Work table action opens editor title 'Работа: <title>'; the witness incorrectly waits for read-only inspector button 'Изменить работу'. Actual precise editor opening still requires new native witness.",
+      "latest_test_revision": {
+        "commit": "633210dcbfa584906a4417accdc89402c4e08965",
+        "tree": "adff7a3a8f913329b4f19524e2bed8d4dd44efca",
+        "runtime_source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
+        "runtime_changes": false,
+        "editor_witness_commit": "d59d2404b17be8aaa703a0e691e93ee8c0196434",
+        "fresh_profile_replay_commit": "403fbbfbc317096e0ff4b54efb031ba8e30a8151",
+        "upgrade_fixture_commit": "cfcf622b961e3ddfd4913f1f3b9a506093c9e545",
+        "diagnostic_rollback_commit": "144096ec98896cf09b298cf093e7bc13cacc0caf",
+        "upgrade_witness": "OLD_AND_EXTENDED_REAL_IWXA_SAME_PROJECT_IDS_NATIVE_SAVE_ROLLBACK_ORDINARY_OLD_WORK_EDIT_REUPGRADE_EXACT_READBACK",
+        "full_release_qualification": "NOT_REQUESTED_PENDING_DIAGNOSTIC_EVIDENCE"
+      },
+      "pinned_diagnostic_installer": {
+        "source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
+        "request": "e3d52e294dacb31ac373a60ce4143579ab7f0d26",
+        "run": 47569980439,
+        "artifact": 15954519196,
+        "zip_sha256": "574e3fde9e8b0b0097265ebe32d3bb8ace667b465d5777a7f0141b522e67ee9a",
+        "exe_sha256": "b4f9121ae5ff5b3802b6a114f3df78d90e0a083d1f6b6faff943937e1a4e74c4",
+        "qualification": "UNQUALIFIED_CANDIDATE_NOT_RELEASE"
+      },
+      "diagnostic_replay": {
+        "run": 47625864440,
+        "request": "21e0f1e8d740aa9b7b05385d6dad23518e972ed5",
+        "test_source": "403fbbfbc317096e0ff4b54efb031ba8e30a8151",
+        "job": 146007050139,
+        "source_witness": "PASS",
+        "fixture_preparation": "PASS",
+        "installed": "IN_PROGRESS",
+        "rebuild": false
+      },
+      "diagnostic_weekly_rollback": {
+        "run": 47626262866,
+        "request": "4ae5098ada88a1f6fd512fc3f55704f15a563968",
+        "test_source": "633210dcbfa584906a4417accdc89402c4e08965",
+        "qualification": "PENDING_PREDECESSOR",
+        "source": "NOT_RUN",
+        "installed": "NOT_RUN",
+        "rebuild": false
+      }
     }
   }
 }
