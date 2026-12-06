@@ -93,16 +93,31 @@ def qualify():
     with zipfile.ZipFile(ARCHIVE) as z:
         original=json.loads(z.read('content/objects.ndjson'))['data']['snapshot']
     assert len(original['projects'])==120 and len(original['portfolioLinks'])==119
-    before=d.head()
+    before=v.saved_head_or_none()
     v.ARCHIVE=ARCHIVE
     launch()
-    native.click_named('Портфель','Button')
-    native.click_named('Файл','Button')
+    # A clean profile exposes both the narrow rail and a dashboard shortcut
+    # called "Портфель". Require the original physically uncovered rail.
+    left,top,right,bottom=win32gui.GetWindowRect(d.handle)
+    rail=[]
+    for e in native.visible_named('Портфель','Button'):
+        r=e.rectangle()
+        if (e.is_enabled() and left<=r.left<r.right<=left+72 and
+                top<r.top<r.bottom<bottom and native.physical_button_point(e) is not None):
+            rail.append(e)
+    assert len(rail)==1,'Expected unique uncovered portfolio rail'
+    rail[0].click_input()
+    d.wait_text('Портфель проектов',35)
+    if before is None:
+        d.wait_text('Начать работу с Atlas',25)
+    else:
+        native.click_named('Файл','Button')
     native.click_named('Открыть архив .iwxa','Button')
     v.choose_archive()
     d.wait_text('Заменить портфель в черновике',35)
-    assert d.head()==before
+    assert v.saved_head_or_none()==before
     native.click_named('Заменить портфель в черновике','Button')
+    assert v.saved_head_or_none()==before
     native.click_named('Сохранить','Button')
     saved=v.await_saved(before)
     assert len(saved['projects'])==120
