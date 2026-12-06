@@ -772,7 +772,7 @@
         },
         "successor": {
           "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
-          "qualification": "CONTROL_PAIR_INSTALLED_PASS_RECONCILED_FINAL_TEST_CORRECTION_SOURCE_IN_PROGRESS",
+          "qualification": "CONTROL_PAIR_INSTALLED_PASS_RECONCILED_SOURCE_PASS_MAIN_INTEGRATED_WINDOWS_WHEEL_CORRECTION_REGRESSION_PENDING",
           "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
           "artifact": 15980292325,
           "agent_current": {
@@ -874,7 +874,7 @@
               "external_model_transport": "NOT_QUALIFIED_BY_THIS_LOCAL_MODEL_RUN"
             }
           },
-          "current_agent_branch_changed": false,
+          "current_agent_branch_changed": true,
           "reconciled_agent": {
             "version": "0.6.11",
             "branch": "work/2026-12-06-agent0611-atlas0131-reconcile",
@@ -997,25 +997,106 @@
                 "request": "ed8b202686d985770b92bbedf7205f6172f39830",
                 "run": 47641093241,
                 "job": 146055424812,
-                "status": "IN_PROGRESS"
+                "status": "PASS",
+                "python_pass": 833,
+                "python_fail": 0,
+                "python_skip": 22,
+                "atlas_pass": 42,
+                "core_pass": 77,
+                "corporate_pass": 48,
+                "office_pass": 59,
+                "professional_pass": 70,
+                "t4_pass": 34,
+                "graphics_pass": 468,
+                "composer_pass": 26,
+                "original_t3_setup_payload_pass": 6,
+                "t3_native_payload_pass": 3,
+                "workflow_material_chain": "PASS",
+                "material_views_pass": 14,
+                "desktop_core_build": "PASS",
+                "private_cleanup": "PASS"
               },
               "installed_qualification": {
                 "repository": "Faust-S/Center",
                 "prepared": "09dcbade42afdc4092c67e0fc87a0f57e508cfa4",
                 "request": "af691fbbe764e0a496d3072171cbd8b1d7e2b4f9",
                 "run": 47641148116,
-                "status": "QUEUED_SOURCE_GATE_REQUIRED",
+                "status": "FAIL",
                 "expected_stages": 22,
-                "atlas_artifact": 15980292325
+                "atlas_artifact": 15980292325,
+                "job": 146055605289,
+                "source_gate": "PASS",
+                "exact_atlas_artifact": "PASS",
+                "atlas_actual_install": "PASS",
+                "atlas_first_import_cold_readback": "PASS",
+                "agent_setup_build": "FAIL",
+                "reason": "native_candidate_test_python_failed",
+                "atlas_uninstall": "PASS",
+                "private_cleanup": "PASS",
+                "installed_pair": "NOT_RUN"
               },
               "main_work_branch": {
                 "branch": "work/agent-0.6.11",
-                "observed_head": "eaf409a4744ee61f0dbbff58f89d13d5bd50c9a9",
-                "integration": "NOT_APPLIED_SOURCE_GATE_PENDING",
-                "required_operation": "NON_FORCED_FAST_FORWARD_AFTER_EXACT_SOURCE_PASS_AND_BRANCH_HEAD_RECHECK"
+                "integration": "APPLIED_NON_FORCED",
+                "merge": "3034116e9e450ce274ea8aef792d9ca1cf7dab51",
+                "tree": "5545dd562797321392aa5eddbcb404ca926ac351",
+                "previous_head": "b3415849868204d5b848e43081f70d74c20795de",
+                "qualified_parent": "09fd9d9d4478612eb3bbd1d9013dcb52d9348f99",
+                "integrated_files": 43,
+                "unchanged_current_files": 3902,
+                "parallel_flint_files_preserved": 3,
+                "conflicts": 0,
+                "deleted": 0
               },
               "independent_acceptance": "NOT_RECEIVED"
             }
+          },
+          "main_integrated_candidate": {
+            "version": "0.6.11",
+            "branch": "work/agent-0.6.11",
+            "source": "8056520fc8aacd7abd137d0ea68d7394153c0f41",
+            "tree": "1f5acace1f5ba90f124122bdb6c6ddf23c423c79",
+            "merge_parents": [
+              "a5618bc0a92038b012f7949df1d8459df96c4aae",
+              "f06d23274ccfb19804daff8883a7f923b27c8d61"
+            ],
+            "wheel_fix": {
+              "commit": "f06d23274ccfb19804daff8883a7f923b27c8d61",
+              "diagnosis": "PINNED_PILLOW_REQUIREMENT_MISSING_FROM_WINDOWS_WHEEL_MANIFEST_AND_EXISTING_SIZE_CAP_TOO_SMALL",
+              "requirements_count": 8,
+              "pillow_version": "12.3.0",
+              "artifact": "pillow-12.3.0-cp313-cp313-win_amd64.whl",
+              "sha256": "1cca606cd25738df4ed873d5ad46bbdb3d83b5cbca291f6b4ff13a4df6b0bbe8",
+              "official_metadata": "https://pypi.org/project/pillow/12.3.0/",
+              "wheel_max_bytes": 8388608,
+              "default_other_wheels_max_bytes": 5242880,
+              "changed_files": 5,
+              "windows_bootstrap_and_packaging_scripts": 3,
+              "actual_download_and_install": "NOT_RUN"
+            },
+            "source_qualification": {
+              "repository": "Faust-S/Center",
+              "prepared": "1abfebd207eb46e4304884024286d8d9d678e5c1",
+              "request": "ecd81f94c42d1fe46982198f5a3e75ad7c809218",
+              "run": 47644402627,
+              "job": 146065885681,
+              "status": "IN_PROGRESS",
+              "additional_tests": [
+                "tests/test_runtime_release_manifest_authority.py",
+                "tests/test_flint_chart_request.py"
+              ]
+            },
+            "installed_qualification": {
+              "repository": "Faust-S/Center",
+              "prepared": "d9e0562ad27d40ec2129058f406beda306422f43",
+              "request": "0658bcfc195498ff218e025a7723031b0439491e",
+              "run": 47644452442,
+              "status": "QUEUED_SOURCE_GATE_REQUIRED",
+              "expected_stages": 22,
+              "atlas_artifact": 15980292325
+            },
+            "independent_acceptance": "NOT_RECEIVED",
+            "publication_authorized": false
           }
         },
         "reuse_previous_result_as_new_pair": false
