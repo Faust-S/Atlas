@@ -180,6 +180,20 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
         options[0].click_input()
         d.wait_text('Портфель проектов', 35)
 
+    def click_scrolled(name):
+        # The real compact rail is narrower than the old visual-scale
+        # fixture. Do not reject a valid Work title merely for being
+        # left of the former 170px sidebar boundary.
+        options=native.visible_named(name,'Button')
+        assert len(options)==1, 'Ambiguous native target: '+name
+        target=options[0]
+        if native.physical_button_point(target) is None:
+            try:
+                target.iface_scroll_item.ScrollIntoView()
+            except Exception:
+                target.set_focus()
+        native.click_named_after_scroll(name,'Button')
+
     def launch():
         d.launch()
         win32gui.MoveWindow(d.handle, 0, 0, 820, 650, True)
@@ -291,10 +305,10 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
             open_portfolio()
             click('График портфеля','Button')
             d.wait_text('Проектов в графике: 2 из 2.',35)
-            v.find_control('Открыть график проекта '+weekly_project['name'],types={'Button'},scroll=True).click_input()
+            click_scrolled('Открыть график проекта '+weekly_project['name'])
             d.window_title_contains(weekly_project['name'],25)
             click('Работы','Button')
-            v.find_control('Открыть работу '+work['title'],types={'Button'},scroll=True).click_input()
+            click_scrolled('Открыть работу '+work['title'])
             d.window_title_contains('Форма: Работа: '+work['title'],25)
             assert v.editor_field('Название работы',types=('Edit',)).get_value() == work['title']
             v.set_editor_text('Ответственный','Legacy supply team')
