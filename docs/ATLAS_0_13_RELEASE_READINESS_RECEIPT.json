@@ -772,7 +772,7 @@
         },
         "successor": {
           "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
-          "qualification": "BLOCKED_AGENT_ATLAS_EXACT_SOURCE_PIN_AND_BRANCH_DIVERGENCE",
+          "qualification": "CONTROL_AGENT_REPIN_IMPLEMENTED_SOURCE_QUALIFICATION_REQUESTED",
           "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
           "artifact": 15980292325,
           "agent_current": {
@@ -795,10 +795,32 @@
             "qualification": "REPIN_REQUIRED"
           },
           "original_atlas_native_source_pin": "6a8526b407416539646b32f9e253c7f0afee0d29",
-          "original_atlas_calculation_blob_count": 22,
+          "original_atlas_calculation_blob_count": 24,
           "repin_policy": "UPDATE_EXACT_ORIGINAL_MODULE_CLOSURE_AND_INSTALLED_WITNESS_WITHOUT_RELAXING_IDENTITY_CHECKS",
           "private_actions": "PROHIBITED",
-          "agent_sources_changed": false
+          "agent_sources_changed": "CONTROL_COMPATIBILITY_BRANCH_ONLY",
+          "repin_candidate": {
+            "source": "8c1e79986b5bd06aa5c531853d0d2c3ebec36917",
+            "tree": "d9aa7ff0f4a3fb6a323b3d822b3adda02b36242a",
+            "version": "0.6.10",
+            "parent": "196677f0363857f9fc351cf78e8e5bb48bf742ff",
+            "branch": "work/2026-12-06-atlas0131-agent0610-compatibility",
+            "original_blob_count": 28,
+            "changed_original_modules": 4,
+            "added_original_modules": 4,
+            "exact_identity_checks": "PRESERVED",
+            "new_weekly_portfolio_calculation_tests": "IMPLEMENTED_NOT_RUN",
+            "source_qualification": {
+              "repository": "Faust-S/Center",
+              "prepared_sha": "13391216eb3ea7ac1eed54b4871648660bcc7396",
+              "request": "5731d2f23ac887ca94f9b55075917875059beca7",
+              "status": "REQUEST_COMMITTED_RUN_NOT_YET_OBSERVED"
+            },
+            "installed": "NOT_RUN",
+            "private_ci": "NOT_RUN",
+            "public_product_release": false
+          },
+          "current_agent_branch_changed": false
         },
         "reuse_previous_result_as_new_pair": false
       }
