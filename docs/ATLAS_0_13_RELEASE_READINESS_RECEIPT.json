@@ -559,17 +559,112 @@
         "job": 146007050139,
         "source_witness": "PASS",
         "fixture_preparation": "PASS",
-        "installed": "IN_PROGRESS",
-        "rebuild": false
+        "installed": "FAIL_FINAL_LINKED_CHANGE_WITNESS",
+        "rebuild": false,
+        "source_tests_pass": 10,
+        "package_identity": "PASS",
+        "workday_work_route": "PASS",
+        "workday_context_restore": "PASS",
+        "workday_execution_route": "PASS",
+        "weekly_commitments_atomic_save": "PASS",
+        "weekly_commitments_cold_restore": "PASS",
+        "weekly_review_transfer_atomic_save": "PASS",
+        "weekly_review_links": "PASS",
+        "weekly_review_cold_restore": "PASS",
+        "weekly_response_proposal_save": "PASS",
+        "weekly_response_approval_work": "PASS",
+        "weekly_response_cold_linked_work_display": "PASS",
+        "failure": "Exact concatenated UIA text 'Связано работ: 1' not reachable after opening the Change; source uses separate JSX text expressions. Exact cause not established."
       },
       "diagnostic_weekly_rollback": {
         "run": 47626262866,
         "request": "4ae5098ada88a1f6fd512fc3f55704f15a563968",
         "test_source": "633210dcbfa584906a4417accdc89402c4e08965",
-        "qualification": "PENDING_PREDECESSOR",
-        "source": "NOT_RUN",
-        "installed": "NOT_RUN",
+        "qualification": "FAIL_STABLE_WORK_TABLE_SELECTION",
+        "source": "PASS",
+        "installed": "FAIL",
+        "rebuild": false,
+        "source_tests_pass": 11,
+        "fixture_preparation": "PASS",
+        "job": 146009661231,
+        "old_portfolio_save": "PASS",
+        "upgrade_cold_readback": "PASS",
+        "weekly_upgrade_native_save": "PASS",
+        "weekly_rollback_cold_readback": "PASS",
+        "stable_edit": "NOT_COMPLETED",
+        "reupgrade": "NOT_RUN"
+      },
+      "final_route_diagnostics": {
+        "run": 47629551451,
+        "request": "4ab155f2ab56fc62bcc4820def505f78cef0427d",
+        "test_source": "7b40f9662d42176b0ce07cdaed67f7baec257b12",
+        "runtime_source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
+        "network": {
+          "job": 146018674958,
+          "source_witness": "PASS",
+          "fixture_preparation": "PASS",
+          "installed": "IN_PROGRESS"
+        },
+        "rollback": {
+          "job": 146018675217,
+          "source": "PASS",
+          "source_tests_pass": 12,
+          "fixture_preparation": "PASS",
+          "weekly_rollback_cold_readback": "PASS",
+          "stable_work_table_and_editor": "PASS",
+          "stable_save": "FAIL_HEAD_NOT_ADVANCED",
+          "stable_draft_application": "NOT_SEPARATELY_PROVEN",
+          "reupgrade": "NOT_RUN"
+        },
         "rebuild": false
+      },
+      "rollback_save_diagnostic": {
+        "run": 47629947798,
+        "request": "f00bbc72a9735d616ce5121abdef14525ecc470b",
+        "test_source": "af8b30a40aba8f1326c7c222f68ea39d92b1940c",
+        "qualification": "PENDING",
+        "runtime_source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
+        "rebuild": false,
+        "witness": "EXACT_FORM_INPUT_CTRL_ENTER_DIRTY_DRAFT_CTRL_S_NATIVE_GENERATION_AND_READBACK",
+        "failure_diagnostics": "NATIVE_TITLE_AND_VISIBLE_ERROR_TEXT"
+      },
+      "optimized_candidate": {
+        "commit": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
+        "tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
+        "optimization_commit": "1fdea2c4b7a53c0bfde13e8e1c72440b0688c888",
+        "runtime_change": "READ_ONLY_RESPONSE_RELATION_INDEX",
+        "store_and_schema": "UNCHANGED",
+        "exact_projection_equivalence": "PASS_V8",
+        "new_test_bodies_pass": 2,
+        "benchmark": [
+          {
+            "reviews": 120,
+            "works": 185,
+            "changes": 93,
+            "old_ms": 22,
+            "indexed_ms": 1
+          },
+          {
+            "reviews": 1200,
+            "works": 1805,
+            "changes": 903,
+            "old_ms": 288,
+            "indexed_ms": 7
+          },
+          {
+            "reviews": 5000,
+            "works": 7505,
+            "changes": 3753,
+            "old_ms": 4521,
+            "indexed_ms": 26
+          }
+        ],
+        "benchmark_limits": "Generated projection-level input, single sample V8; no installed Windows performance claim",
+        "source_qualification_run": 47629977362,
+        "source_request": "833a6f8a097f76eb1c030a816955fba1ae2dd215",
+        "source": "IN_PROGRESS",
+        "full_installed_qualification": "NOT_RUN",
+        "included_in_qualified_installer": false
       }
     }
   }
