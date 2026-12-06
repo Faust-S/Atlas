@@ -691,8 +691,8 @@
         "source_qualification_run": 47629977362,
         "source_request": "833a6f8a097f76eb1c030a816955fba1ae2dd215",
         "source": "PASS",
-        "full_installed_qualification": "IN_PROGRESS",
-        "included_in_qualified_installer": false,
+        "full_installed_qualification": "PASS",
+        "included_in_qualified_installer": true,
         "source_job": 146020037653,
         "source_tests_pass": 1243,
         "source_tests_fail": 0,
@@ -717,18 +717,45 @@
           "local_archive_verification": "NOT_RUN"
         },
         "installed_job": 146023010742,
-        "installed": "IN_PROGRESS",
-        "upgrade_execution": "NOT_RUN",
+        "installed": "PASS",
+        "upgrade_execution": "PASS",
         "joint_installed_qualification": "NOT_RUN",
         "independent_acceptance": "NOT_RECEIVED",
         "owner_stable_publication_decision": "NOT_RECEIVED",
-        "production_accepted": false
+        "production_accepted": false,
+        "full_qualification": "PASS",
+        "installed_native_directions_pass": 9,
+        "installed_native_directions_total": 9,
+        "installed_rust_tests_pass": 20,
+        "upgrade_job": 146029148647,
+        "upgrade_weekly_native_save": "PASS",
+        "rollback_stable_draft": "PASS",
+        "rollback_stable_native_commit": "PASS",
+        "reupgrade_all_fields_preserved": "PASS",
+        "installer": {
+          "artifact": 15980292325,
+          "zip_sha256": "58f0561006f970f45c593c7ba5fdea7a99aa778ee8af4027252048b431d41b40",
+          "exe_sha256": "01b2ae99de207c7a05404518c9a58a417673a284fc4197edb89e4a0b976a431c",
+          "archive_bytes": 3311063,
+          "source": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
+          "run": 47630843293,
+          "qualification": "AUTOMATED_EXACT_SOURCE_NATIVE_AND_UPGRADE_PASS",
+          "local_download_verification": "NOT_RUN"
+        },
+        "native_evidence": {
+          "artifact": 15980277514,
+          "sha256": "f4b915208462bd4f611350fe8ed2e9ab04e07c10bf037c5d489d9c9f371f5e65"
+        },
+        "upgrade_evidence": {
+          "artifact": 15980725665,
+          "sha256": "45065cef0d37434b6268a8ec56e64800b8cf6349d5a8574f9ddc8fd6046f8dff"
+        }
       },
       "release_candidate_freeze": {
         "source": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
         "tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
         "reason": "Full exact qualification after prior native route and rollback diagnostics passed",
-        "feature_development": "FROZEN_PENDING_QUALIFICATION",
+        "feature_development": "FROZEN_AUTOMATED_STANDALONE_QUALIFIED",
         "prior_stable_source": "6a8526b407416539646b32f9e253c7f0afee0d29",
         "prior_stable_unchanged": true
       },
@@ -745,9 +772,33 @@
         },
         "successor": {
           "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
-          "qualification": "NOT_RUN",
+          "qualification": "BLOCKED_AGENT_ATLAS_EXACT_SOURCE_PIN_AND_BRANCH_DIVERGENCE",
           "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
-          "artifact": "PENDING_COMPLETE_ATLAS_QUALIFICATION"
+          "artifact": 15980292325,
+          "agent_current": {
+            "version": "0.6.11",
+            "branch": "work/agent-0.6.11",
+            "source": "eaf409a4744ee61f0dbbff58f89d13d5bd50c9a9",
+            "tree": "7a388df5fdf76c861c6b4563a99d106d377ed3f5",
+            "t3_source": "ce2ad361fc8db2b106062606bd108b76d9058ffe",
+            "t3_platform": "0.4.1",
+            "diverged_from_prior_qualified_agent": {
+              "ahead": 87,
+              "behind": 76,
+              "merge_base": "827c60f9bac5baabc0e75057cafacca0da9db4c3"
+            },
+            "missing_prior_witnesses": 3
+          },
+          "control_agent": {
+            "version": "0.6.10",
+            "source": "196677f0363857f9fc351cf78e8e5bb48bf742ff",
+            "qualification": "REPIN_REQUIRED"
+          },
+          "original_atlas_native_source_pin": "6a8526b407416539646b32f9e253c7f0afee0d29",
+          "original_atlas_calculation_blob_count": 22,
+          "repin_policy": "UPDATE_EXACT_ORIGINAL_MODULE_CLOSURE_AND_INSTALLED_WITNESS_WITHOUT_RELAXING_IDENTITY_CHECKS",
+          "private_actions": "PROHIBITED",
+          "agent_sources_changed": false
         },
         "reuse_previous_result_as_new_pair": false
       }
