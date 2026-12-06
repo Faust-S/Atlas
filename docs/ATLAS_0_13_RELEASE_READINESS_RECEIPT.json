@@ -772,7 +772,7 @@
         },
         "successor": {
           "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
-          "qualification": "CONTROL_PAIR_INSTALLED_PASS_RECONCILED_AGENT_CORRECTION_SOURCE_IN_PROGRESS",
+          "qualification": "CONTROL_PAIR_INSTALLED_PASS_RECONCILED_FINAL_TEST_CORRECTION_SOURCE_IN_PROGRESS",
           "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
           "artifact": 15980292325,
           "agent_current": {
@@ -953,9 +953,67 @@
                 "prepared": "49ddd2448c5379e012f7df48a90c00f995fa1193",
                 "request": "48f563a2851fc31cab41ea795b2c77afa460bf75",
                 "run": 47639637610,
-                "status": "IN_PROGRESS"
+                "status": "FAIL",
+                "job": 146050835748,
+                "atlas_pass": 42,
+                "atlas_fail": 0,
+                "atlas_skip": 0,
+                "core_pass": 77,
+                "corporate_pass": 48,
+                "office_pass": 59,
+                "office_fail": 0,
+                "office_skip": 10,
+                "professional_pass": 69,
+                "professional_fail": 1,
+                "professional_skip": 12,
+                "t4_pass": 34,
+                "t4_fail": 0,
+                "graphics_pass": 468,
+                "graphics_fail": 0,
+                "composer_pass": 26,
+                "original_t3_assembly": "PASS",
+                "material_views_pass": 14,
+                "workflow_material_chain": "PASS",
+                "desktop_core_build": "PASS",
+                "atlas_frontend": "PASS",
+                "graphics_research_frontend": "PASS",
+                "private_cleanup": "PASS",
+                "remaining_failure": "PROFESSIONAL_INSTALL_TEST_STALE_AGGREGATE_DISPATCH_COUNT"
               },
               "installed": "NOT_RUN",
+              "independent_acceptance": "NOT_RECEIVED"
+            },
+            "final_test_correction": {
+              "source": "09fd9d9d4478612eb3bbd1d9013dcb52d9348f99",
+              "tree": "621744afe29ba011e8030064ae90ce42a0a2b17c",
+              "parent": "80394d9bd37af12e82b027511332ecaa1c155c64",
+              "changed_files": 1,
+              "test_only": true,
+              "product_source_unchanged": true,
+              "correction": "Count five dispatched actions for each legacy professional engine and two for graphics; assert exact graphics INSTALL and RECHECK and no unsupported maintenance dispatch",
+              "source_qualification": {
+                "repository": "Faust-S/Center",
+                "prepared": "1409e64d201322c7df3f3aa2a1225bcf283ae0ab",
+                "request": "ed8b202686d985770b92bbedf7205f6172f39830",
+                "run": 47641093241,
+                "job": 146055424812,
+                "status": "IN_PROGRESS"
+              },
+              "installed_qualification": {
+                "repository": "Faust-S/Center",
+                "prepared": "09dcbade42afdc4092c67e0fc87a0f57e508cfa4",
+                "request": "af691fbbe764e0a496d3072171cbd8b1d7e2b4f9",
+                "run": 47641148116,
+                "status": "QUEUED_SOURCE_GATE_REQUIRED",
+                "expected_stages": 22,
+                "atlas_artifact": 15980292325
+              },
+              "main_work_branch": {
+                "branch": "work/agent-0.6.11",
+                "observed_head": "eaf409a4744ee61f0dbbff58f89d13d5bd50c9a9",
+                "integration": "NOT_APPLIED_SOURCE_GATE_PENDING",
+                "required_operation": "NON_FORCED_FAST_FORWARD_AFTER_EXACT_SOURCE_PASS_AND_BRANCH_HEAD_RECHECK"
+              },
               "independent_acceptance": "NOT_RECEIVED"
             }
           }
