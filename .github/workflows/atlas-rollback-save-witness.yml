@@ -1,0 +1,66 @@
+name: Atlas exact candidate stable draft and commit witness
+on:
+  push:
+    branches:
+      - 'ci/once/atlas-rollback-save-witness/af8b30a40aba8f1326c7c222f68ea39d92b1940c'
+    paths:
+      - '.github/workflows/atlas-rollback-save-witness.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: atlas-unified-development
+  cancel-in-progress: false
+jobs:
+  weekly_rollback:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'af8b30a40aba8f1326c7c222f68ea39d92b1940c'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test original weekly subject modules and upgrade evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne 'af8b30a40aba8f1326c7c222f68ea39d92b1940c') { throw 'ATLAS_WEEKLY_ROLLBACK_TEST_SHA_MISMATCH' }
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_WEEKLY_ROLLBACK_DEPENDENCIES' }
+          node --test tests/atlas0131-weekly-upgrade.test.mjs tests/atlas-weekly-response.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_WEEKLY_ROLLBACK_SOURCE' }
+          python -m unittest discover -s tests -p test_atlas0131_upgrade_evidence.py
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_WEEKLY_ROLLBACK_PYTHON_TEST' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_WEEKLY_ROLLBACK_UIA' }
+          python -m py_compile desktop/tests/installed-atlas0131-upgrade.py desktop/tests/installed-atlas0131-weekly-rollback-replay.py
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_WEEKLY_ROLLBACK_SYNTAX' }
+      - name: Prepare actual old and extended IWXA archives with the same project IDs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old = Join-Path $env:RUNNER_TEMP 'atlas0131-upgrade.iwxa'
+          $extended = Join-Path $env:RUNNER_TEMP 'atlas0131-upgrade-weekly.iwxa'
+          node tests/fixtures/atlas0131-weekly-upgrade.mjs $old $extended
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $old) -or !(Test-Path -LiteralPath $extended)) { throw 'ATLAS0131_WEEKLY_FIXTURE_FAIL' }
+          "ATLAS06_VISUAL_IWXA=$old" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ATLAS0131_WEEKLY_UPGRADE_IWXA=$extended" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exact original installers, upgrade, weekly data save, rollback stable edit and re-upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python desktop/tests/installed-atlas0131-weekly-rollback-replay.py
+      - name: Preserve diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas0131-weekly-rollback-replay-${{ github.run_id }}
+          path: desktop/tests/visual-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 14
