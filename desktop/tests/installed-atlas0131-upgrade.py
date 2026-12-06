@@ -341,12 +341,38 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
             native.click_named_after_scroll('Открыть работу '+work['title'],'Button')
             d.window_title_contains('Форма: Работа: '+work['title'],25)
             assert v.editor_field('Название работы',types=('Edit',)).get_value() == work['title']
+            field=v.editor_field('Ответственный',types=('Edit',))
+            assert field.get_value()==work['assignee'],'Stable editor did not load saved assignee'
             v.set_editor_text('Ответственный','Legacy supply team')
-            v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
-            v.await_no_form()
-            assert d.head()==saved
-            click('Сохранить','Button')
-            saved = v.await_saved(saved)
+            field=v.editor_field('Ответственный',types=('Edit',))
+            assert field.get_value()=='Legacy supply team','Stable editor input did not change'
+            v.capture('atlas0131-rollback-entered-assignee')
+            try:
+                # These are the original documented Atlas form and Save
+                # shortcuts, sent to the real focused installed window.
+                # Separate input, successful draft mutation and native write.
+                field.set_focus()
+                keyboard.send_keys('^{ENTER}')
+                v.await_no_form()
+                d.window_title_contains('Не сохранено',25)
+                d.wait_text('Изменение внесено в черновик.',25)
+                d.wait_text('Legacy supply team',25)
+                assert d.head()==saved
+                print('ATLAS0131_WEEKLY_ROLLBACK_STABLE_DRAFT_PASS',flush=True)
+                v.capture('atlas0131-rollback-stable-draft')
+                d.activate()
+                keyboard.send_keys('^s')
+                saved = v.await_saved(saved)
+                d.wait_text('Изменения сохранены на этом компьютере.',25)
+                print('ATLAS0131_WEEKLY_ROLLBACK_STABLE_NATIVE_COMMIT_PASS',flush=True)
+            except Exception:
+                print('ATLAS0131_STABLE_EDIT_DIAGNOSTIC_TITLE',repr(win32gui.GetWindowText(d.handle)),flush=True)
+                try:
+                    print('ATLAS0131_STABLE_EDIT_DIAGNOSTIC_VISIBLE',repr(d.visible_texts())[:6000],flush=True)
+                except Exception:
+                    pass
+                v.capture('atlas0131-rollback-stable-edit-diagnostic')
+                raise
             close()
             expected = copy.deepcopy(expected)
             edited_project = next(p for p in expected['projects'] if p['id'] == weekly_project['id'])
