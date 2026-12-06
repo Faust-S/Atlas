@@ -41,6 +41,17 @@ def enter_search(name,value):
     raise AssertionError('Native search did not receive the intended input: '+name)
 
 
+def assert_work_editor(title):
+    # A Work-table title opens the ordinary editor, not the read-only
+    # inspector. Require the real HWND caption and the exact bound field,
+    # rather than a generic button that another panel may contain.
+    d.window_title_contains('Форма: Работа: '+title,25)
+    d.wait_text('Работа: '+title,35)
+    field=v.editor_field('Название работы',types=('Edit',))
+    assert field.get_value()==title, 'Wrong Work selected in the editor'
+    print('ATLAS_EXACT_WORK_EDITOR_PASS '+title,flush=True)
+
+
 def launch():
     d.launch()
     win32gui.MoveWindow(d.handle,0,0,820,650,True)
@@ -547,9 +558,9 @@ def qualify():
         time.sleep(.25)
     else:raise AssertionError('Exact workday target was not physically exposed: '+target_name)
     v.capture('atlas-workday-work-table-820')
-    click(target_name)
-    d.wait_text('Изменить работу',35)
-    assert native.visible_named('Dense Work 0329','Text')
+    native.click_named_after_scroll(target_name,'Button')
+    assert_work_editor('Dense Work 0329')
+    v.capture('atlas-workday-exact-editor-820')
     assert d.head()==assessed_head
     assert base.stored_project(assessed_head,'load-project-118')==historical
     print('ATLAS_WORKDAY_NATIVE_WORK_ROUTE_PASS',flush=True)
@@ -710,7 +721,7 @@ def qualify():
     correction_title='Confirm delivery and mount node'
     click('Подготовить предложение по разбору '+first)
     d.window_title_contains('Форма: Изменение для устранения: Разбор обязательства: Dense Work 0329',25)
-    field=v.find_control('Что предлагается изменить?',types={'Edit'},scroll=True)
+    field=v.editor_field('Что предлагается изменить?',types=('Edit',))
     assert field.get_value()==correction_title
     v.capture('atlas-weekly-response-proposal-form-820')
     assert d.head()==reviewed_head
@@ -793,9 +804,9 @@ def qualify():
         if len(targets)==1 and native.physical_button_point(targets[0]) is not None:break
         time.sleep(.25)
     else:raise AssertionError('Exact corrective Work was not physically exposed')
-    click(target_name)
-    d.wait_text('Изменить работу',35)
-    assert native.visible_named('Receive missing supply','Text')
+    native.click_named_after_scroll(target_name,'Button')
+    assert_work_editor('Receive missing supply')
+    v.capture('atlas-weekly-response-exact-editor-820')
     assert d.head()==action_head
     print('ATLAS_WEEKLY_RESPONSE_NATIVE_COLD_ROUTES_PASS',flush=True)
 

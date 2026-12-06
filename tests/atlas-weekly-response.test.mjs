@@ -160,3 +160,17 @@ test("Installed qualification witnesses the ordinary proposal, separate approval
  assert.ok(fixture.indexOf('assignee:"Проверочная бригада Б"')<fixture.indexOf('snapshot=capturePlanBaseline'));
  assert.match(fixture,/ATLAS_UNIFIED_NETWORK_BASELINE_WITNESS_PASS/);
 });
+
+test("Exact Work-table editor witness follows the original Work form contract, not the inspector action label",()=>{
+ const f=fixture();
+ const spec=editorSpec(project(f.s),"work:"+f.w,f.s);
+ assert.equal(spec.title,"Работа: Монтаж узла");
+ assert.equal(spec.fields.find(x=>x.name==="title").label,"Название работы");
+ assert.equal(spec.fields.find(x=>x.name==="title").value,"Монтаж узла");
+ const route=readFileSync(new URL("../desktop/tests/installed-atlas-unified-network.py",import.meta.url),"utf8");
+ assert.match(route,/d\.window_title_contains\('Форма: Работа: '\+title,25\)/);
+ assert.match(route,/field=v\.editor_field\('Название работы',types=\('Edit',\)\)/);
+ assert.match(route,/assert field\.get_value\(\)==title/);
+ assert.match(route,/assert_work_editor\('Dense Work 0329'\)/);
+ assert.match(route,/assert_work_editor\('Receive missing supply'\)/);
+});
