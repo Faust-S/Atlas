@@ -174,3 +174,17 @@ test("Exact Work-table editor witness follows the original Work form contract, n
  assert.match(route,/assert_work_editor\('Dense Work 0329'\)/);
  assert.match(route,/assert_work_editor\('Receive missing supply'\)/);
 });
+
+test("Cold weekly Change navigation proves the exact existing approved proposal by its real linked-Work action without saving",()=>{
+ const f=fixture(),made=propose(f);
+ const approved=decideChange(made.state,f.p,made.changeId,{status:"approved",rationale:"Проверено"}).state;
+ const spec=editorSpec(project(approved),"work-change:"+made.changeId,approved);
+ assert.equal(spec.title,"Работа по утверждённому изменению");
+ assert.equal(spec.fields.find(x=>x.name==="title").value,details.action);
+ const route=readFileSync(new URL("../desktop/tests/installed-atlas-unified-network.py",import.meta.url),"utf8");
+ assert.match(route,/d\.window_title_contains\('Project 118 — Изменения',25\)/);
+ assert.match(route,/click\('＋ Ещё связанная работа',scope=correction_scope\)/);
+ assert.match(route,/editor_field\('Конкретная работа',types=\('Edit',\)\)\.get_value\(\)==correction_title/);
+ assert.match(route,/native\.click_named_after_scroll\('Отмена','Button'\)/);
+ assert.match(route,/ATLAS_WEEKLY_RESPONSE_NATIVE_COLD_CHANGE_PASS/);
+});

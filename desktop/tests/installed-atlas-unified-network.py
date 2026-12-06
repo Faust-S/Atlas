@@ -802,9 +802,22 @@ def qualify():
     find('Receive missing supply')
     v.capture('atlas-weekly-response-cold-restore-820')
     click('Открыть связанное изменение')
-    d.window_title_contains('Project 118',25)
-    find('Связано работ: 1',scope=correction_scope)
+    d.window_title_contains('Project 118 — Изменения',25)
+    d.wait_text('Предложения и утверждённые изменения',35)
+    # The linked-Work count is rendered as multiple UIA text nodes in
+    # WebView2. Require the actual named Change group and its actionable,
+    # status-dependent control instead of a concatenated Text caption.
+    find('Утверждено',scope=correction_scope)
+    click('＋ Ещё связанная работа',scope=correction_scope)
+    d.window_title_contains('Форма: Работа по утверждённому изменению',25)
+    assert v.editor_field('Конкретная работа',types=('Edit',)).get_value()==correction_title
+    v.capture('atlas-weekly-response-exact-change-820')
     assert d.head()==action_head
+    native.click_named_after_scroll('Отмена','Button')
+    v.await_no_form()
+    assert d.head()==action_head
+    assert base.stored_project(action_head,'load-project-118')==acted
+    print('ATLAS_WEEKLY_RESPONSE_NATIVE_COLD_CHANGE_PASS',flush=True)
     native.click_named('Главная','Button')
     d.wait_text('Настроить дашборд',35)
     click('К рабочему дню')

@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 import zipfile
 
 REPO = 'Faust-S/Atlas'
@@ -159,6 +160,7 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
     assert any(p['changes'] and p['planBaselines'] for p in expected['projects'])
 
     import win32gui
+    from pywinauto import keyboard
     spec = importlib.util.spec_from_file_location('atlas_upgrade_ui', Path(__file__).with_name('installed-atlas11-v6-design.py'))
     native = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native)
@@ -306,9 +308,37 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
             click('График портфеля','Button')
             d.wait_text('Проектов в графике: 2 из 2.',35)
             click_scrolled('Открыть график проекта '+weekly_project['name'])
-            d.window_title_contains(weekly_project['name'],25)
-            click('Работы','Button')
-            click_scrolled('Открыть работу '+work['title'])
+            d.window_title_contains(weekly_project['name']+' — График',25)
+            # Select the real rail action, not a matching label in the
+            # central graph or an accessible control from a stale frame.
+            left,top,right,bottom=win32gui.GetWindowRect(d.handle)
+            rail=[]
+            for e in native.visible_named('Работы','Button'):
+                r=e.rectangle()
+                if (e.is_enabled() and left<=r.left<r.right<=left+72 and
+                        top<r.top<r.bottom<bottom and native.physical_button_point(e) is not None):
+                    rail.append(e)
+            assert len(rail)==1,'Expected the actual Work rail button'
+            native.click_named_after_scroll('Работы','Button')
+            d.window_title_contains(weekly_project['name']+' — Таблица',25)
+            d.wait_text('Работы проекта',35)
+            # The prior failure did not establish that the table was
+            # rendered. Search by the exact saved title and verify one row.
+            search=d.window().child_window(title='Найти работу',control_type='Edit')
+            assert search.exists(timeout=15) and search.is_enabled()
+            search.set_focus()
+            keyboard.send_keys('^a')
+            keyboard.send_keys(work['title'],with_spaces=True)
+            until=time.monotonic()+10
+            while time.monotonic()<until:
+                if search.get_value()==work['title']:break
+                time.sleep(.25)
+            else:raise AssertionError('Stable Work search did not accept exact title')
+            d.wait_text('Enter: перейти к найденной работе',25)
+            keyboard.send_keys('{ENTER}')
+            v.capture('atlas0131-rollback-exact-work-search')
+            print('ATLAS0131_WEEKLY_ROLLBACK_STABLE_WORK_TABLE_PASS',flush=True)
+            native.click_named_after_scroll('Открыть работу '+work['title'],'Button')
             d.window_title_contains('Форма: Работа: '+work['title'],25)
             assert v.editor_field('Название работы',types=('Edit',)).get_value() == work['title']
             v.set_editor_text('Ответственный','Legacy supply team')

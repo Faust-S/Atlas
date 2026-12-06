@@ -33,6 +33,12 @@ def main():
         'desktop/tests/installed-atlas0131-replay.py',
         'tests/atlas-weekly-response.test.mjs',
         'docs/ATLAS_WEEKLY_RESPONSE_RU.md',
+        'desktop/tests/installed-atlas0131-upgrade.py',
+        'desktop/tests/installed-atlas0131-weekly-rollback-replay.py',
+        'tests/fixtures/atlas0131-weekly-upgrade.mjs',
+        'tests/atlas0131-weekly-upgrade.test.mjs',
+        'tests/test_atlas0131_upgrade_evidence.py',
+        '.github/workflows/atlas-unified-qualification.yml',
     }
     assert set(changed)<=allowed and 'desktop/tests/installed-atlas0131-replay.py' in changed
     u=load_module('atlas_original_upgrade_witness','installed-atlas0131-upgrade.py')

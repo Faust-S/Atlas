@@ -64,6 +64,20 @@ class UpgradeEvidence(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 u.verify_receipt(item, '--verify-installed-file', 'OWNED_FILES_VERIFIED')
 
+    def test_stable_edit_witness_requires_exact_table_search_and_editor(self):
+        route = source.read_text(encoding='utf-8')
+        for witness in (
+            "weekly_project['name']+' — Таблица'",
+            "d.wait_text('Работы проекта',35)",
+            "search.get_value()==work['title']",
+            "native.click_named_after_scroll('Открыть работу '+work['title'],'Button')",
+            "d.window_title_contains('Форма: Работа: '+work['title'],25)",
+            "ATLAS0131_WEEKLY_ROLLBACK_STABLE_WORK_TABLE_PASS",
+            "ATLAS0131_WEEKLY_ROLLBACK_STABLE_EDIT_PRESERVED_PASS",
+            "ATLAS0131_WEEKLY_REUPGRADE_PRESERVED_ALL_FIELDS_PASS",
+        ):
+            self.assertIn(witness, route)
+
     def test_store_detects_mutation_and_preserves_project_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
