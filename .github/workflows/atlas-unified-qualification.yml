@@ -44,7 +44,7 @@ jobs:
   installed_upgrade_windows:
     needs: [gate, installed_windows]
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read
@@ -68,9 +68,11 @@ jobs:
           python -m pip install pywinauto==0.6.9 pillow==11.3.0
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_UIA_DEPENDENCIES' }
           $archive = Join-Path $env:RUNNER_TEMP 'atlas0131-upgrade.iwxa'
-          node tests/fixtures/atlas12-plan-alternatives.mjs $archive
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive)) { throw 'ATLAS0131_FIXTURE_FAIL' }
+          $extended = Join-Path $env:RUNNER_TEMP 'atlas0131-upgrade-weekly.iwxa'
+          node tests/fixtures/atlas0131-weekly-upgrade.mjs $archive $extended
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive) -or !(Test-Path -LiteralPath $extended)) { throw 'ATLAS0131_FIXTURE_FAIL' }
           "ATLAS06_VISUAL_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ATLAS0131_WEEKLY_UPGRADE_IWXA=$extended" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Qualify exact 0.13.0 to 0.13.1 upgrade and rollback with preserved portfolio
         env:
           GH_TOKEN: ${{ github.token }}

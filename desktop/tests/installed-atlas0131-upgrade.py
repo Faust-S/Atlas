@@ -1,6 +1,7 @@
 """Exact 0.13.0 -> 0.13.1 upgrade/rollback on a disposable Windows runner.
 No new Store, data injection, browser automation or rebuild of the old package.
 """
+import copy
 import hashlib
 import importlib.util
 import io
@@ -141,6 +142,9 @@ def qualify(root, source, request, run, qualified=None):
     original_app = sha(app.read_bytes())
     os.environ['ATLAS_INSTALLED_EXE'] = str(app)
     archive = Path(os.environ['ATLAS06_VISUAL_IWXA'])
+    extended_path = os.environ.get('ATLAS0131_WEEKLY_UPGRADE_IWXA')
+    extended = Path(extended_path) if extended_path else None
+    assert extended is None or qualified is None, 'Earlier qualified installer predates the weekly data witness'
     with zipfile.ZipFile(archive) as z:
         assert json.loads(z.read('manifest.json'))['format'] == 'iwxa.package'
         expected = json.loads(z.read('content/objects.ndjson'))['data']['snapshot']
@@ -233,15 +237,79 @@ def qualify(root, source, request, run, qualified=None):
 
         upgrade()
         print('ATLAS0131_UPGRADE_COLD_READBACK_PASS', flush=True)
+
+        if extended is not None:
+            with zipfile.ZipFile(extended) as z:
+                assert json.loads(z.read('manifest.json'))['format'] == 'iwxa.package'
+                extended_expected = json.loads(z.read('content/objects.ndjson'))['data']['snapshot']
+            assert [p['id'] for p in extended_expected['projects']] == [p['id'] for p in expected['projects']]
+            assert extended_expected['projects'][0] == expected['projects'][0]
+            weekly_project = extended_expected['projects'][1]
+            assert len(weekly_project['weeklyCommitments']) == 2
+            assert len(weekly_project['weeklyCommitmentReviews']) == 1
+            review = weekly_project['weeklyCommitmentReviews'][0]
+            change = next(c for c in weekly_project['changes'] if c.get('weeklyReviewId') == review['id'])
+            work = next(w for w in weekly_project['items'] if w.get('changeId') == change['id'])
+            assert review['followupCommitmentId'] == weekly_project['weeklyCommitments'][1]['id']
+            assert change['status'] == 'approved' and 'causeKey' not in change
+            assert work['title'] == 'Receive rollback supply' and work['assignee'] == 'Supply team'
+            # A genuine successor archive enters the new version through its
+            # usual picker and Save. No direct native block or head writes.
+            launch()
+            open_portfolio()
+            click('Файл', 'Button')
+            click('Открыть архив .iwxa', 'Button')
+            v.ARCHIVE = extended
+            v.choose_archive()
+            d.wait_text('Заменить портфель в черновике',35)
+            assert d.head() == saved
+            click('Заменить портфель в черновике','Button')
+            assert d.head() == saved
+            click('Сохранить','Button')
+            saved = v.await_saved(saved)
+            close()
+            expected = extended_expected
+            head_sha = verify_store(d.STORE,saved,expected)
+            print('ATLAS0131_WEEKLY_UPGRADE_NATIVE_SAVE_PASS',flush=True)
+
         rolled = invoke(new, '--rollback-upgrade-file', 'ROLLBACK_RESTORED_PREVIOUS')
         assert rolled['version'] == '0.13.0' and sha(app.read_bytes()) == original_app
         read_installed(old, '0.13.0')
         print('ATLAS0131_ROLLBACK_COLD_READBACK_PASS', flush=True)
+        if extended is not None:
+            print('ATLAS0131_WEEKLY_ROLLBACK_COLD_READBACK_PASS',flush=True)
+            # Exercise an actual stable-version write of the linked Work,
+            # not only a read-only rollback. All new fields must survive.
+            launch()
+            open_portfolio()
+            click('График портфеля','Button')
+            d.wait_text('Проектов в графике: 2 из 2.',35)
+            v.find_control('Открыть график проекта '+weekly_project['name'],types={'Button'},scroll=True).click_input()
+            d.window_title_contains(weekly_project['name'],25)
+            click('Работы','Button')
+            v.find_control('Открыть работу '+work['title'],types={'Button'},scroll=True).click_input()
+            d.window_title_contains('Форма: Работа: '+work['title'],25)
+            assert v.editor_field('Название работы',types=('Edit',)).get_value() == work['title']
+            v.set_editor_text('Ответственный','Legacy supply team')
+            v.find_control('Применить к черновику',types={'Button'},scroll=True).click_input()
+            v.await_no_form()
+            assert d.head()==saved
+            click('Сохранить','Button')
+            saved = v.await_saved(saved)
+            close()
+            expected = copy.deepcopy(expected)
+            edited_project = next(p for p in expected['projects'] if p['id'] == weekly_project['id'])
+            edited_work = next(w for w in edited_project['items'] if w['id'] == work['id'])
+            edited_work['assignee'] = 'Legacy supply team'
+            head_sha = verify_store(d.STORE,saved,expected)
+            print('ATLAS0131_WEEKLY_ROLLBACK_STABLE_EDIT_PRESERVED_PASS',flush=True)
         upgrade()
         invoke(new, '--confirm-upgrade-file', 'UPGRADE_CONFIRMED_OLD_RELEASE_REMOVED')
         assert not Path(str(program) + '.iwxa-previous').exists()
         read_installed(new, '0.13.1')
         print('ATLAS0131_UPGRADE_CONFIRM_COLD_READBACK_PASS', flush=True)
+        if extended is not None:
+            print('ATLAS0131_WEEKLY_REUPGRADE_PRESERVED_ALL_FIELDS_PASS',flush=True)
     except Exception:
         try:
             v.capture('atlas0131-upgrade-failure')
