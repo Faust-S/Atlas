@@ -506,7 +506,7 @@
         "platform": "V8 compatibility harness with deterministic UUID and plain-object clone substitutes; not full Node or native Windows"
       },
       "stable_source_compatibility": "PASS_COMPATIBILITY_HARNESS",
-      "installed_rollback_new_data": "NOT_RUN",
+      "installed_rollback_new_data": "PASS_EXACT_PRE_OPTIMIZATION_BINARY",
       "qualification_request": "e3d52e294dacb31ac373a60ce4143579ab7f0d26",
       "qualification_run": 47569980439,
       "qualification": "FAIL_NATIVE_STALE_WORK_EDITOR_WITNESS",
@@ -541,7 +541,9 @@
         "upgrade_fixture_commit": "cfcf622b961e3ddfd4913f1f3b9a506093c9e545",
         "diagnostic_rollback_commit": "144096ec98896cf09b298cf093e7bc13cacc0caf",
         "upgrade_witness": "OLD_AND_EXTENDED_REAL_IWXA_SAME_PROJECT_IDS_NATIVE_SAVE_ROLLBACK_ORDINARY_OLD_WORK_EDIT_REUPGRADE_EXACT_READBACK",
-        "full_release_qualification": "NOT_REQUESTED_PENDING_DIAGNOSTIC_EVIDENCE"
+        "full_release_qualification": "REQUESTED_FOR_OPTIMIZED_SUCCESSOR",
+        "full_release_source": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
+        "full_release_run": 47630843293
       },
       "pinned_diagnostic_installer": {
         "source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
@@ -550,7 +552,7 @@
         "artifact": 15954519196,
         "zip_sha256": "574e3fde9e8b0b0097265ebe32d3bb8ace667b465d5777a7f0141b522e67ee9a",
         "exe_sha256": "b4f9121ae5ff5b3802b6a114f3df78d90e0a083d1f6b6faff943937e1a4e74c4",
-        "qualification": "UNQUALIFIED_CANDIDATE_NOT_RELEASE"
+        "qualification": "DIAGNOSTIC_NETWORK_AND_ROLLBACK_PASS_NOT_RELEASE"
       },
       "diagnostic_replay": {
         "run": 47625864440,
@@ -603,7 +605,15 @@
           "job": 146018674958,
           "source_witness": "PASS",
           "fixture_preparation": "PASS",
-          "installed": "IN_PROGRESS"
+          "installed": "PASS",
+          "job_conclusion": "success",
+          "source_tests_pass": 11,
+          "exact_package_sha256": "b4f9121ae5ff5b3802b6a114f3df78d90e0a083d1f6b6faff943937e1a4e74c4",
+          "weekly_response_cold_change": "PASS",
+          "weekly_response_exact_linked_work": "PASS",
+          "full_network_route": "PASS",
+          "projects": 120,
+          "portfolio_links": 119
         },
         "rollback": {
           "job": 146018675217,
@@ -614,19 +624,37 @@
           "stable_work_table_and_editor": "PASS",
           "stable_save": "FAIL_HEAD_NOT_ADVANCED",
           "stable_draft_application": "NOT_SEPARATELY_PROVEN",
-          "reupgrade": "NOT_RUN"
+          "reupgrade": "NOT_RUN",
+          "job_conclusion": "failure",
+          "superseded_by": 47629947798
         },
-        "rebuild": false
+        "rebuild": false,
+        "workflow_conclusion": "FAILURE_SIBLING_ROLLBACK_JOB"
       },
       "rollback_save_diagnostic": {
         "run": 47629947798,
         "request": "f00bbc72a9735d616ce5121abdef14525ecc470b",
         "test_source": "af8b30a40aba8f1326c7c222f68ea39d92b1940c",
-        "qualification": "PENDING",
+        "qualification": "PASS",
         "runtime_source": "d0eef77c5e1d913ba9118f87c809dd5cb270ebf1",
         "rebuild": false,
         "witness": "EXACT_FORM_INPUT_CTRL_ENTER_DIRTY_DRAFT_CTRL_S_NATIVE_GENERATION_AND_READBACK",
-        "failure_diagnostics": "NATIVE_TITLE_AND_VISIBLE_ERROR_TEXT"
+        "failure_diagnostics": "NATIVE_TITLE_AND_VISIBLE_ERROR_TEXT",
+        "job": 146020944828,
+        "source_tests_pass": 12,
+        "python_tests_pass": 6,
+        "fixture_preparation": "PASS",
+        "installed": "PASS",
+        "old_portfolio_save": "PASS",
+        "upgrade_cold_readback": "PASS",
+        "weekly_upgrade_native_save": "PASS",
+        "weekly_rollback_cold_readback": "PASS",
+        "stable_work_table_and_editor": "PASS",
+        "stable_draft_application": "PASS",
+        "stable_native_commit": "PASS",
+        "all_other_fields_preserved": "PASS",
+        "reupgrade": "PASS",
+        "reupgrade_confirmed": "PASS"
       },
       "optimized_candidate": {
         "commit": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
@@ -662,9 +690,66 @@
         "benchmark_limits": "Generated projection-level input, single sample V8; no installed Windows performance claim",
         "source_qualification_run": 47629977362,
         "source_request": "833a6f8a097f76eb1c030a816955fba1ae2dd215",
-        "source": "IN_PROGRESS",
-        "full_installed_qualification": "NOT_RUN",
-        "included_in_qualified_installer": false
+        "source": "PASS",
+        "full_installed_qualification": "IN_PROGRESS",
+        "included_in_qualified_installer": false,
+        "source_job": 146020037653,
+        "source_tests_pass": 1243,
+        "source_tests_fail": 0,
+        "source_tests_skip": 0,
+        "python_tests_pass": 6,
+        "original_contract_tests_pass": 43,
+        "center_real_source_contract": "PASS",
+        "iwxa_roundtrip": "PASS",
+        "one_dist": "PASS",
+        "full_build": "PASS",
+        "full_qualification_run": 47630843293,
+        "full_qualification_request": "f0963c8edd6cf69ba95a5c5ee8493de57bd0a876",
+        "request_gate_job": 146022782377,
+        "request_gate": "PASS",
+        "full_source_job": 146022821800,
+        "full_source": "PASS",
+        "full_source_archive": {
+          "id": 15979309306,
+          "zip_sha256": "816f1c82e75b3914406e60cbcd6e832464380df49cc67b6c2b92bd8559364c3b",
+          "files": 440,
+          "git_tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
+          "local_archive_verification": "NOT_RUN"
+        },
+        "installed_job": 146023010742,
+        "installed": "IN_PROGRESS",
+        "upgrade_execution": "NOT_RUN",
+        "joint_installed_qualification": "NOT_RUN",
+        "independent_acceptance": "NOT_RECEIVED",
+        "owner_stable_publication_decision": "NOT_RECEIVED",
+        "production_accepted": false
+      },
+      "release_candidate_freeze": {
+        "source": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
+        "tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
+        "reason": "Full exact qualification after prior native route and rollback diagnostics passed",
+        "feature_development": "FROZEN_PENDING_QUALIFICATION",
+        "prior_stable_source": "6a8526b407416539646b32f9e253c7f0afee0d29",
+        "prior_stable_unchanged": true
+      },
+      "joint_qualification_boundary": {
+        "prior": {
+          "repository": "Faust-S/Center",
+          "run": 47531292745,
+          "job": 145708848259,
+          "atlas": "6a8526b407416539646b32f9e253c7f0afee0d29",
+          "agent": "196677f0363857f9fc351cf78e8e5bb48bf742ff",
+          "agent_version": "0.6.10",
+          "knowledge": "7933f74cbe4c268f77c81826a6f21cc50b258f69",
+          "qualification": "PASS"
+        },
+        "successor": {
+          "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
+          "qualification": "NOT_RUN",
+          "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
+          "artifact": "PENDING_COMPLETE_ATLAS_QUALIFICATION"
+        },
+        "reuse_previous_result_as_new_pair": false
       }
     }
   }
