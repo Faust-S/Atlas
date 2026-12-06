@@ -89,11 +89,25 @@ export function responseState(project,impact){
  const changes=project.changes||[],work=project.items||[],decisions=project.decisions||[];
  const linkedChangeIds=new Set(work.map(item=>item.changeId).filter(Boolean));
  const states=new Map(changes.map(c=>[c.id,changePlanningState(c,linkedChangeIds)]));
+ // Index the ordinary records once, retaining original array order for
+ // multiple changes under the same cause. No derived state is persisted.
+ const changesByCause=new Map(),workByCause=new Map(),decisionsByCause=new Map(),causeByChangeId=new Map();
+ const append=(map,key,value)=>{
+  if(!known.has(key))return;
+  if(!map.has(key))map.set(key,[]);
+  map.get(key).push(value);
+ };
+ for(const c of changes){
+  const key=responseCauseKey(c);
+  causeByChangeId.set(c.id,key);append(changesByCause,key,c);
+ }
+ for(const item of work)append(workByCause,causeByChangeId.get(item.changeId),item);
+ for(const decision of decisions)append(decisionsByCause,causeByChangeId.get(decision.changeId),decision);
  const rows=signals.map(signal=>{
-  const related=changes.filter(change=>responseCauseKey(change)===signal.key);
+  const related=changesByCause.get(signal.key)??[];
   const active=related.filter(change=>activeChangeStatuses.has(change.status));
-  const linkedWork=work.filter(item=>related.some(change=>change.id===item.changeId));
-  const linkedDecisions=decisions.filter(decision=>related.some(change=>change.id===decision.changeId));
+  const linkedWork=workByCause.get(signal.key)??[];
+  const linkedDecisions=decisionsByCause.get(signal.key)??[];
   const workMissingIds=active.filter(c=>states.get(c.id)==='work_missing').map(c=>c.id);
   const pendingPlanIds=active.filter(c=>states.get(c.id)==='plan_pending').map(c=>c.id);
   const appliedPlanIds=related.filter(c=>states.get(c.id)==='plan_applied').map(c=>c.id);
