@@ -714,12 +714,16 @@
           "zip_sha256": "816f1c82e75b3914406e60cbcd6e832464380df49cc67b6c2b92bd8559364c3b",
           "files": 440,
           "git_tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
-          "local_archive_verification": "NOT_RUN"
+          "local_archive_verification": "PASS",
+          "outer_zip_crc": "PASS",
+          "inner_zip_crc": "PASS",
+          "local_reconstructed_git_tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
+          "all_440_blob_contents": "PASS"
         },
         "installed_job": 146023010742,
         "installed": "PASS",
         "upgrade_execution": "PASS",
-        "joint_installed_qualification": "PASS_CONTROL_AGENT0610_EXACT_PAIR",
+        "joint_installed_qualification": "PASS_CONTROL_AGENT0610_AND_INTEGRATED_AGENT0611_EXACT_PAIRS",
         "independent_acceptance": "NOT_RECEIVED",
         "owner_stable_publication_decision": "NOT_RECEIVED",
         "production_accepted": false,
@@ -740,7 +744,19 @@
           "source": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
           "run": 47630843293,
           "qualification": "AUTOMATED_EXACT_SOURCE_NATIVE_AND_UPGRADE_PASS",
-          "local_download_verification": "NOT_RUN"
+          "local_download_verification": "PASS",
+          "zip_crc": "PASS",
+          "sidecar_match": "PASS",
+          "exe_bytes": 3497472,
+          "pe_header": "PASS",
+          "embedded_manifest_source": "PASS",
+          "embedded_payload_zip_crc": "PASS",
+          "embedded_payload_sha256": "7b47393c565c03d35aa23de5ff9d84f14a835f60196f7c01d91d5773712feaad",
+          "embedded_manifest_sha256": "e05e827a9b53ad629922f2d454f12b991ed9bdd4711523781ec3765519946b10",
+          "embedded_entrypoint_sha256": "21a8234e8bd7c0f699246b36540e4a66880558a1134bd7e2f613be818fff8eda",
+          "embedded_entrypoint_bytes": 10033152,
+          "local_execution": "NOT_RUN",
+          "publisher_signature": "NOT_ASSESSED"
         },
         "native_evidence": {
           "artifact": 15980277514,
@@ -755,9 +771,16 @@
         "source": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
         "tree": "749fb5b07d5f5c73c9d0b4e120e3bf7131fb12e1",
         "reason": "Full exact qualification after prior native route and rollback diagnostics passed",
-        "feature_development": "FROZEN_AUTOMATED_STANDALONE_QUALIFIED",
+        "feature_development": "FROZEN_AUTOMATED_STANDALONE_AND_JOINT_QUALIFIED",
         "prior_stable_source": "6a8526b407416539646b32f9e253c7f0afee0d29",
-        "prior_stable_unchanged": true
+        "prior_stable_unchanged": true,
+        "independent_acceptance_handoff": {
+          "status": "PREPARED_NOT_RUN",
+          "path": "docs/ATLAS_0_13_1_INDEPENDENT_ACCEPTANCE_2026_12_06_RU.md",
+          "commit": "98f2d5bac024a61e30411b1e474c9dd2db1438d0",
+          "independent_acceptance": "NOT_RECEIVED",
+          "publication_authorized": false
+        }
       },
       "joint_qualification_boundary": {
         "prior": {
@@ -772,7 +795,7 @@
         },
         "successor": {
           "atlas": "6fa3389e1f3cac3fe23eaac851c25a0367aed7e3",
-          "qualification": "CONTROL_PAIR_INSTALLED_PASS_MAIN_INTEGRATED_SOURCE_PASS_EXACT_WINDOWS_PAIR_IN_PROGRESS",
+          "qualification": "ATLAS_STANDALONE_AND_CONTROL_AND_INTEGRATED_AGENT0611_EXACT_PAIR_AUTOMATED_PASS_INDEPENDENT_ACCEPTANCE_PENDING",
           "agent_revision": "REQUIRES_EXACT_COMPATIBLE_OWNER_APPROVED_PIN",
           "artifact": 15980292325,
           "agent_current": {
@@ -1072,7 +1095,7 @@
               "default_other_wheels_max_bytes": 5242880,
               "changed_files": 5,
               "windows_bootstrap_and_packaging_scripts": 3,
-              "actual_download_and_install": "NOT_RUN"
+              "actual_download_and_install": "ORIGINAL_SETUP_BUILD_AND_INSTALLED_PAIR_PASS"
             },
             "source_qualification": {
               "repository": "Faust-S/Center",
@@ -1116,24 +1139,60 @@
               "prepared": "d9e0562ad27d40ec2129058f406beda306422f43",
               "request": "0658bcfc195498ff218e025a7723031b0439491e",
               "run": 47644452442,
-              "status": "IN_PROGRESS",
+              "status": "PASS",
               "expected_stages": 22,
               "atlas_artifact": 15980292325,
               "job": 146066045178,
-              "source_gate": "SOURCE_RUN_COMPLETED_SUCCESSFULLY",
-              "actual_wheel_install": "NOT_YET_CONFIRMED"
+              "source_gate": "PASS",
+              "actual_wheel_install": "ORIGINAL_SETUP_BUILD_AND_INSTALLED_PAIR_PASS_NO_SEPARATE_PILLOW_RUNTIME_PROBE",
+              "completed_at": "2026-12-06T11:57:28Z",
+              "source_pin": "8056520fc8aacd7abd137d0ea68d7394153c0f41",
+              "agent_original_setup_build": "PASS",
+              "atlas_actual_install": "PASS",
+              "atlas_first_import_cold_readback": "PASS",
+              "changed_owner_packaging_tests_pass": 6,
+              "installed_stages_pass": 22,
+              "installed_stage_names": [
+                "INSTALL_OWNER",
+                "ATLAS_IMPORT",
+                "AGENT_COLD_LAUNCH",
+                "NATIVE_READ",
+                "NATIVE_COMPARE",
+                "SEND_REVIEW",
+                "READ_PENDING",
+                "SAVE_PROPOSAL",
+                "SAVE_APPROVAL",
+                "APPLY_PLAN",
+                "ATTACH_TASK",
+                "COLD_RESTORE",
+                "REAL_MODEL",
+                "ATLAS_GRAPH",
+                "GRAPH_TASK",
+                "TASK_REVIEW",
+                "GRAPH_TASK_RESTART",
+                "ATLAS_MATERIAL_SAVE",
+                "ATLAS_MATERIAL_RESTART",
+                "ATLAS_MATERIAL_DRAFT",
+                "ATLAS_MATERIAL_LIVE_EDITOR",
+                "ATLAS_MATERIAL_DRAFT_TASK"
+              ],
+              "real_model_graph_task": "PASS",
+              "original_material_workspace": "PASS",
+              "material_content": "PASS",
+              "atlas_native_uninstall": "PASS",
+              "private_cleanup": "PASS",
+              "product_accepted": false,
+              "external_model_transport": "NOT_QUALIFIED_BY_THIS_LOCAL_MODEL_RUN"
             },
             "independent_acceptance": "NOT_RECEIVED",
             "publication_authorized": false,
             "observed_newer_work_branch": {
-              "source": "a3b3765a30d06284f01c07a11cd3edac51ca4521",
+              "source": "4f30609c81d923ba247f45a997f2f253ce437b88",
               "comparison_base": "8056520fc8aacd7abd137d0ea68d7394153c0f41",
-              "ahead": 1,
+              "ahead": 3,
               "behind": 0,
-              "added_files": 3,
-              "modified_files": 1,
-              "deleted_files": 0,
-              "scope": "FLINT_PACKAGE_LOCK_RUNTIME_SUPPLY_TESTS_AND_DESIGN",
+              "changed_files": 27,
+              "scope": "FLINT_SUPPLY_OUTPUT_PROGRAM_LIFECYCLE_SHARED_EXECUTION_AND_INSTALLATION",
               "exact_pair_qualification": "NOT_COVERED_BY_RUNS_47644402627_AND_47644452442",
               "source_reuse_policy": "DO_NOT_TRANSFER_EXACT_REVISION_TEST_RESULTS"
             }
