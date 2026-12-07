@@ -108,3 +108,55 @@ test("Unknown root data cannot silently pass add-only mapping",async t=>{
   assert.throws(()=>prepareAddedSnapshot(owner,loaded.snapshot,now),/нельзя безопасно объединить/);
   assert.equal(serialize(owner),before);
 });
+
+function archiveJson(path,entry){
+  const r=spawnSync("python3",["-c","import sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))",path,entry],{encoding:"utf8"});
+  assert.equal(r.status,0,r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test("Known compatibility limitation: reordered JSON counts rejected without changing any value",async t=>{
+  const {dir,owner}=fixture(t);
+  const {bytes}=runProducer(dir,"valid");
+  const before=serialize(owner);
+  await readIwxaPortfolio(bytes);
+  const src=join(dir,"valid.iwxa"),dest=join(dir,"reordered.iwxa");
+  const reorder=spawnSync("python3",["-c",[
+    "import sys,zipfile,json",
+    "with zipfile.ZipFile(sys.argv[1]) as z, zipfile.ZipFile(sys.argv[2],'x',compression=zipfile.ZIP_STORED) as out:",
+    " for name in z.namelist():",
+    "  data=z.read(name)",
+    "  if name=='manifest.json':",
+    "   m=json.loads(data); m['counts']=dict(reversed(list(m['counts'].items()))); data=json.dumps(m).encode('utf-8')",
+    "  out.writestr(name,data)"
+  ].join("\n"),src,dest],{encoding:"utf8"});
+  assert.equal(reorder.status,0,reorder.stderr);
+  const a=archiveJson(src,"manifest.json"),b=archiveJson(dest,"manifest.json");
+  assert.deepEqual(a,b,"JSON meaning must be unchanged");
+  assert.notDeepEqual(Object.keys(a.counts),Object.keys(b.counts));
+  await assert.rejects(readIwxaPortfolio(new Uint8Array(readFileSync(dest))),/состав портфеля не подтверждён/);
+  assert.equal(serialize(owner),before);
+  console.log("KNOWN_LIMITATION_COUNTS_MEMBER_ORDER reproduced=true semanticValuesEqual=true");
+});
+
+test("Provenance scope: source reference survives but carrier producer is regenerated",async t=>{
+  const {dir,owner}=fixture(t);
+  const {bytes,expected}=runProducer(dir,"valid");
+  const src=join(dir,"valid.iwxa");
+  const sourceRecord=archiveJson(src,"content/objects.ndjson");
+  assert.equal(sourceRecord.created_by_service,"example.independent-planner");
+  const imported=await readIwxaPortfolio(bytes);
+  const added=prepareAddedSnapshot(owner,imported.snapshot,now);
+  const target=join(dir,"new-owner.iwxa");
+  writeFileSync(target,await buildIwxaPortfolio(added.snapshot,{now}));
+  const newRecord=archiveJson(target,"content/objects.ndjson");
+  assert.equal(newRecord.created_by_service,"iwxa.atlas");
+  const restored=await readIwxaPortfolio(new Uint8Array(readFileSync(target)));
+  const p=restored.snapshot.projects[1];
+  assert.equal(p.sources[0].locator,"urn:sha256:"+expected.inputSha256);
+  assert.equal(p.sources[0].status,"never");
+  assert.deepEqual(p.decisions,[]);
+  assert.match(p.description,/External calculation v1; input SHA-256:/);
+  assert.equal(restored.snapshot.importProvenance.originalRevision,imported.snapshot.revision);
+  console.log("PROVENANCE_SCOPE sourceHashRefPreserved=true originalCarrierProducerPreserved=false sourceTruth=NOT_VERIFIED");
+});
