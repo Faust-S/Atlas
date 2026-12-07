@@ -1,0 +1,34 @@
+name: Atlas external portfolio interoperability (source only)
+on:
+  push:
+    branches:
+      - 'work/2026-12-07-external-portfolio-interop'
+    paths:
+      - 'tests/fixtures/external-portfolio/**'
+      - 'tests/external-portfolio-interop.test.mjs'
+      - '.github/workflows/atlas-external-portfolio-interop.yml'
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check exact Atlas source blobs and version
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD:desktop/src/iwxa-portfolio.mjs)" = d867758df7e9a4a86f8edb680a5bfc0ce43ab0ae
+          test "$(git rev-parse HEAD:desktop/src/import-snapshot.mjs)" = 6effdbacb86f65d41f01f38d893be5cc581c934d
+          node -e "if(require('./desktop/package.json').version!=='0.13.1')process.exit(1)"
+          git diff --exit-code 6fa3389e1f3cac3fe23eaac851c25a0367aed7e3 HEAD -- src desktop/src desktop/package.json desktop/package-lock.json
+      - name: Install exact existing dependencies
+        working-directory: desktop
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run independent producer and original consumer
+        run: node --test tests/external-portfolio-interop.test.mjs

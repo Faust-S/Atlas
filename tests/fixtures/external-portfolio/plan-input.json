@@ -1,0 +1,10 @@
+{
+  "project_key": "maintenance-001",
+  "start_date": "2026-12-07",
+  "daily_hours": 8,
+  "inspection_hours": 16,
+  "delivery_days": 4,
+  "dismantling_hours": 24,
+  "installation_hours": 16,
+  "test_hours": 8
+}
