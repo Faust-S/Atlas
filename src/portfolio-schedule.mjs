@@ -307,7 +307,7 @@ export function summarizePortfolioExecutionImpact(snapshot,before,scenario,proje
   const project=projects.get(row.id);
   const recordedFacts=project.items.filter(w=>w.actualStartDate||w.actualFinishDate).length;
   const stateSignals=project.items.filter(w=>w.state!=="todo").length;
-  return {...row,recordedFacts,stateSignals,needsExecutionReview:recordedFacts>0||stateSignals>0||project.status==="completed"};
+  return {...row,deadline:before.byId.get(row.id).deadline??null,recordedFacts,stateSignals,needsExecutionReview:recordedFacts>0||stateSignals>0||project.status==="completed"};
  });
  return {...comparison,rows,available:true,kind:"conditional_plan_impact",
   executionReviewTotal:rows.filter(row=>row.needsExecutionReview).length,

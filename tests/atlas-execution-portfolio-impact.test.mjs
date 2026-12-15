@@ -32,6 +32,8 @@ test("Residual delay propagates through exact calendar and a convergent dependen
  assert.equal(impact.linkedTotal,3);assert.equal(impact.affectedTotal,3);assert.equal(impact.newDeadlineRisks,1);
  const byId=new Map(impact.rows.map(row=>[row.id,row]));
  assert.equal(byId.get(f.ids.B).previousFinish,"2026-11-27");assert.equal(byId.get(f.ids.B).projectedStart,"2026-11-29");
+ assert.equal(byId.get(f.ids.B).deadline,"2026-11-30");
+ assert.equal(byId.get(f.ids.B).previousDeadlineSlip,0);assert.equal(byId.get(f.ids.B).deadlineSlipDays,2);
  assert.equal(byId.get(f.ids.B).projectedFinish,"2026-12-02");assert.equal(byId.get(f.ids.B).needsExecutionReview,true);
  assert.equal(byId.get(f.ids.B).recordedFacts,1);assert.equal(impact.executionReviewTotal,1);
  assert.equal(byId.get(f.ids.C).projectedFinish,"2026-11-30");assert.equal(byId.get(f.ids.D).projectedFinish,"2026-12-03");
@@ -72,4 +74,16 @@ test("An invalid forecast or invalid explicit comparison choice cannot provide p
  const f=fixture(),v=forecastProjectExecution(f.s,f.ids.A,{asOf:"2026-11-27",includePortfolioImpact:true});
  assert.equal(v.available,false);assert.equal(v.portfolioImpact,null);
  assert.throws(()=>forecastProjectExecution(f.s,f.ids.A,{asOf:"2026-11-27",includePortfolioImpact:"yes"}));
+});
+
+test("Conditional impact distinguishes new and pre-existing deadline pressure from an unset deadline",()=>{
+ const f=fixture();
+ let s=editProject(f.s,f.ids.C,{dueDate:"2026-11-25"});
+ s=editProject(s,f.ids.D,{dueDate:null});
+ const result=forecastProjectExecution(s,f.ids.A,{asOf:"2026-11-27",usePlanForUnstarted:true,includePortfolioImpact:true}).portfolioImpact;
+ const rows=new Map(result.rows.map(row=>[row.name,row]));
+ assert.equal(result.newDeadlineRisks,1);
+ assert.deepEqual([rows.get("B").deadline,rows.get("B").previousDeadlineSlip,rows.get("B").deadlineSlipDays],["2026-11-30",0,2]);
+ assert.deepEqual([rows.get("C").deadline,rows.get("C").previousDeadlineSlip,rows.get("C").deadlineSlipDays],["2026-11-25",1,5]);
+ assert.deepEqual([rows.get("D").deadline,rows.get("D").previousDeadlineSlip,rows.get("D").deadlineSlipDays],[null,null,null]);
 });
