@@ -3812,7 +3812,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
           createWorkCalendar(source,record);
          mutate(result.state,"Календарь портфеля добавлен в черновик. "+
           "Для записи на диск нажмите «Сохранить».");
-         return {id:result.id,version:result.version};
+         return result.state.calendarLibrary?.find((entry:any)=>
+          entry.id===result.id&&entry.version===result.version)??null;
         }catch(error){issue(error);return null}
        }}
        onSaveCalendarDraft={draft=>{
@@ -3820,7 +3821,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         try{
          const result=upsertCalendarDraft(latestSnapshot.current,project.id,draft);
          mutate(result.state,"Календарный вариант сохранён в черновике. Для записи на диск нажмите «Сохранить».");
-         return result.id;
+         return result.state.projects.find((entry:any)=>entry.id===project.id)
+          ?.calendarDrafts?.find((entry:any)=>entry.id===result.id)??null;
         }catch(error){issue(error);return null}
        }}
        onRemoveCalendarDraft={id=>{
