@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -23,6 +24,8 @@ OLD_ARTIFACT = 15526982950
 OLD_ZIP = '7d251d3e68abfa91efafb0e35ff2eb469488810d9fec193213b6f305d2b8da6e'
 OLD_EXE = '4091a1fd0f27340c172f0b3f459f11fbaef998edcaa4df5e89790d4c328c5efb'
 PRODUCT = 'iwxa.atlas'
+LOCAL_AUDIT_INSTALLER = 'IWXA-Atlas-0.13.1-Setup.exe'
+LOCAL_AUDIT_DIRECTORY = 'atlas-private-upgrade-candidate'
 # This is the independently qualified native package of the prior run,
 # not a rebuilt installer or an unqualified candidate.
 QUALIFIED = {'source': '11f92ca6ce7ff13b9e96077f15bcca90efd9bd35',
@@ -60,6 +63,25 @@ def verify_bundle(data, version, archive_sha, expected_exe=None):
         if expected_exe is not None:
             assert actual == expected_exe, 'Installer executable digest mismatch'
         return name, exe
+
+
+def copy_local_audit_candidate(runner_temp, target):
+    """Take only the package built on this runner; never fetch a new candidate from Actions."""
+    runner_temp = runner_temp.resolve(strict=True)
+    folder = runner_temp / LOCAL_AUDIT_DIRECTORY
+    name = LOCAL_AUDIT_INSTALLER
+    original = folder / name
+    sidecar = folder / (name + '.sha256')
+    assert folder.resolve(strict=True) == folder, 'Audit candidate directory must not be redirected'
+    for item in (original, sidecar):
+        assert item.resolve(strict=True) == item and item.is_file(), 'Audit input must be a local regular file'
+    exe = original.read_bytes()
+    assert exe.startswith(b'MZ') and sidecar.read_text(encoding='utf-8').strip() == sha(exe) + ' *' + name, \
+        'Audit candidate checksum or executable identity mismatch'
+    copy_path = target / name
+    with copy_path.open('xb') as f:
+        f.write(exe)
+    return copy_path
 
 
 def api(path):
@@ -114,10 +136,12 @@ def verify_receipt(result, action, status):
     return result
 
 
-def qualify(root, source, request, run, qualified=None, diagnostic_candidate=None):
-    assert qualified is None or diagnostic_candidate is None
+def qualify(root, source, request, run, qualified=None, diagnostic_candidate=None, local_runner_temp=None):
+    assert sum(value is not None for value in (qualified, diagnostic_candidate, local_runner_temp)) <= 1
     old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
-    if diagnostic_candidate is not None:
+    if local_runner_temp is not None:
+        new = copy_local_audit_candidate(local_runner_temp, root)
+    elif diagnostic_candidate is not None:
         # This mode is reachable only from the explicit pinned diagnostic
         # witness. The normal release entry point requires a qualified artifact.
         assert diagnostic_candidate['source']==source and diagnostic_candidate['request']==request and diagnostic_candidate['run']==run
@@ -402,8 +426,14 @@ if __name__ == '__main__':
     source, request = os.environ['ATLAS_PREPARED_SHA'], os.environ['GITHUB_SHA']
     assert re.fullmatch(r'[0-9a-f]{40}', source) and re.fullmatch(r'[0-9a-f]{40}', request)
     assert source != OLD_SOURCE and source != request
+    assert sys.argv[1:] in ([], ['--audit-local'])
     with tempfile.TemporaryDirectory(prefix='atlas0131-upgrade-', dir=os.environ['RUNNER_TEMP']) as work:
-        if os.environ.get('ATLAS_REUSE_QUALIFIED_INSTALLER') == '1':
+        if sys.argv[1:] == ['--audit-local']:
+            assert os.environ['GITHUB_REF_NAME'] == 'ci/once/atlas-windows-audit/' + source
+            assert os.environ.get('ATLAS_REUSE_QUALIFIED_INSTALLER') != '1'
+            qualify(Path(work), source, request, int(os.environ['GITHUB_RUN_ID']),
+                    local_runner_temp=Path(os.environ['RUNNER_TEMP']))
+        elif os.environ.get('ATLAS_REUSE_QUALIFIED_INSTALLER') == '1':
             qualify(Path(work), QUALIFIED['source'], QUALIFIED['request'], QUALIFIED['run'], qualified=QUALIFIED)
         else:
             qualify(Path(work), source, request, int(os.environ['GITHUB_RUN_ID']))

@@ -32,6 +32,28 @@ class UpgradeEvidence(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 u.verify_bundle(blob, version, digest, exe_hash)
 
+    def test_audit_local_candidate_checks_exact_bytes_before_copying(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source_dir = root / u.LOCAL_AUDIT_DIRECTORY
+            source_dir.mkdir()
+            run = root / 'job'
+            run.mkdir()
+            original = source_dir / u.LOCAL_AUDIT_INSTALLER
+            raw = b'MZtest-audit-candidate'
+            original.write_bytes(raw)
+            sidecar = original.with_suffix(original.suffix + '.sha256')
+            sidecar.write_text('0' * 64 + ' *' + original.name, encoding='utf-8')
+            with self.assertRaises(AssertionError):
+                u.copy_local_audit_candidate(root, run)
+            self.assertEqual(list(run.iterdir()), [])
+            sidecar.write_text(u.sha(raw) + ' *' + original.name, encoding='utf-8')
+            installer = u.copy_local_audit_candidate(root, run)
+            self.assertEqual(installer.read_bytes(), raw)
+            self.assertEqual(installer.parent, run)
+            with self.assertRaises(FileExistsError):
+                u.copy_local_audit_candidate(root, run)
+
     def test_extra_files_and_forged_sidecar_refused(self):
         for opts in [{'extra': True}, {'wrong_hash': True}]:
             blob, _ = self.bundle(**opts)
