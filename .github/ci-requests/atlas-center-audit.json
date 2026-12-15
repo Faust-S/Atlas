@@ -1,0 +1,6 @@
+{
+  "workflow": "atlas-center-audit",
+  "profile": "installed-file-handoff-no-distribution",
+  "prepared_sha": "52a05702ca077488d59778d1abf935e5553af517",
+  "reason": "Prior run verified that both files opened in native Center and had equivalent content. Link the automatically selected sole project through the ordinary Workspace form without opening a different inspector; verify the exact saved reference and stale refusal after restart."
+}
