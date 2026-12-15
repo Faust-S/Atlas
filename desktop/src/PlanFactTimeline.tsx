@@ -20,14 +20,17 @@ export function Lane({value,label,variant,critical=false,marker=null,missingLabe
   <small>{description}{critical&&" · критическая"}</small>
  </div>
 }
-export function PlanFactTimeline({rows,onOpenWork}:{rows:any[];onOpenWork:(id:string)=>void}){
+export function PlanFactTimeline({rows,onOpenWork,onFocusSearch}:{rows:any[];onOpenWork:(id:string)=>void;onFocusSearch:()=>void}){
  const [open,setOpen]=useState(false),[page,setPage]=useState(0),limit=6;
  useEffect(()=>{setPage(0)},[rows]);
  const currentPage=Math.min(page,Math.max(0,Math.ceil(rows.length/limit)-1));
  const view=useMemo(()=>open?planFactTimeline(rows,{offset:currentPage*limit,limit}):null,[open,rows,currentPage]);
  return <section className="atlas-scenario-timeline atlas-plan-fact-timeline" aria-label="График контрольного плана, прогноза и факта">
-  <button type="button" className="action-button" aria-expanded={open}
-   onClick={()=>setOpen(v=>!v)}>{open?"Скрыть график план / факт":"График план / факт"} ({rows.length})</button>
+  <div className="button-row">
+   <button type="button" className="action-button" aria-expanded={open}
+    onClick={()=>setOpen(v=>!v)}>{open?"Скрыть график план / факт":"График план / факт"} ({rows.length})</button>
+   {open&&<button type="button" className="action-button" onClick={onFocusSearch}>К поиску работ</button>}
+  </div>
   {view&&<>
    <p className="minor">Фактические даты введены пользователем. Одна известная дата показана точкой; отсутствующая дата не вычисляется. Срок исполнения и приёмка не выводятся из статуса работы или получения Result.</p>
    {view.from&&<div className="atlas-scenario-axis"><small>{view.from}</small><small>{view.until}</small></div>}

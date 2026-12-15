@@ -624,6 +624,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [controlPlanPage,setControlPlanPage]=useState(0);
  const [controlPlanFilter,setControlPlanFilter]=useState("changed");
  const [controlPlanQuery,setControlPlanQuery]=useState("");
+ const controlPlanSearchRef=useRef<HTMLInputElement|null>(null);
+ const focusControlPlanSearch=()=>{
+  const input=controlPlanSearchRef.current;
+  if(!input)return;
+  input.scrollIntoView({block:"center",inline:"nearest",behavior:"auto"});
+  input.focus({preventScroll:true});
+ };
  const [previewWorkRequest,setPreviewWorkRequest]=useState<{id:string;serial:number}|null>(null);
  const [crossProjectReturn,setCrossProjectReturn]=useState<
   ReturnType<typeof beginCrossProjectWorkReturn>|null
@@ -3963,7 +3970,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
         <option value="forecast-late">Расчётный финиш позже плана</option><option value="actual-late">Введённый финиш позже плана</option>
         <option value="partial">Одна фактическая дата</option><option value="no-fact">Нет фактических дат</option><option value="structural">Добавлены / удалены</option>
        </select></label>
-       <label>Поиск <input type="search" aria-label="Поиск работ план-факт" value={controlPlanQuery}
+       <label>Поиск <input ref={controlPlanSearchRef} type="search" aria-label="Поиск работ план-факт" value={controlPlanQuery}
         onChange={e=>{setControlPlanQuery(e.target.value);setControlPlanPage(0)}}/></label>
       </div>
       {controlPlanComparison&&<>
@@ -3977,7 +3984,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
        <p className="minor">Исходная редакция №{controlPlanComparison.baseline.sourceRevision}.
         {" "}Отмеченное выполнение не заменяет подтверждение приёмки. Факт здесь вводится пользователем в карточке работы.</p>
        <p className="minor" role="status">{"Работ в сравнении: "+controlPlanRows.length+" из "+controlPlanComparison.rows.length+"."}</p>
-       <PlanFactTimeline key={controlPlanComparison.baseline.id} rows={controlPlanRows} onOpenWork={openWorkContext}/>
+       <PlanFactTimeline key={controlPlanComparison.baseline.id} rows={controlPlanRows} onOpenWork={openWorkContext} onFocusSearch={focusControlPlanSearch}/>
        <div className="table-scroll"><table aria-label="Сравнение работ с контрольным планом">
         <thead><tr><th>Работа</th><th>Исходный финиш</th><th>Прогноз</th><th>Сдвиг расчёта</th><th>Факт начала</th><th>Факт завершения</th><th>Сдвиг факта</th><th>Основание расхождения</th><th></th></tr></thead>
         <tbody>{visibleControlPlanRows.map((row:any)=><tr key={row.id}>
