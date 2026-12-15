@@ -3,9 +3,11 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 source = Path(__file__).resolve().parents[1] / 'desktop/tests/installed-atlas0131-upgrade.py'
 spec = importlib.util.spec_from_file_location('atlas_upgrade_witness', source)
@@ -70,13 +72,55 @@ class UpgradeEvidence(unittest.TestCase):
             both = {**env, 'ATLAS0131_WEEKLY_UPGRADE_IWXA': str(b)}
             with self.assertRaises(AssertionError):
                 u.audit_upgrade_fixtures(both)
-            from unittest.mock import patch
             with patch.dict(u.os.environ, both, clear=True), patch.object(u, 'download') as download:
                 with self.assertRaises(AssertionError):
                     u.qualify(root, 'source', 'request', 1, local_runner_temp=root)
                 download.assert_not_called()
             b.write_bytes(b'weekly fixture')
             self.assertEqual(u.audit_upgrade_fixtures(both), (a, b))
+
+    def test_standalone_checks_baseline_before_overwriting_any_file(self):
+        blob, exe = self.bundle(version='0.13.0')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / 'original.zip'
+            target = root / 'result'
+            target.mkdir()
+            archive.write_bytes(blob)
+            with self.assertRaises(AssertionError):
+                u.copy_pinned_baseline(archive, target)
+            self.assertEqual(list(target.iterdir()), [])
+            with patch.object(u, 'OLD_ZIP', u.sha(blob)), patch.object(u, 'OLD_EXE', u.sha(exe)):
+                self.assertEqual(u.copy_pinned_baseline(archive, target).read_bytes(), exe)
+                with self.assertRaises(FileExistsError):
+                    u.copy_pinned_baseline(archive, target)
+
+    def test_standalone_requires_exact_clean_checkout_and_unused_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                return subprocess.run(['git', '-C', str(root), *args], check=True,
+                                      text=True, capture_output=True).stdout.strip()
+            git('init')
+            (root / 'tracked').write_text('exact source', encoding='utf-8')
+            git('add', 'tracked')
+            git('-c', 'user.name=Example', '-c', 'user.email=example@example.com', 'commit', '-m', 'fixture')
+            head = git('rev-parse', 'HEAD')
+            (root / 'untracked-build-output').touch()
+            u.require_clean_checkout(root, head)
+            with self.assertRaises(ValueError):
+                u.require_clean_checkout(root, 'a' * 40)
+            (root / 'tracked').write_text('modified', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                u.require_clean_checkout(root, head)
+            u.require_disposable_profile(root)
+            profile = root / 'ru.iwxa.atlas'
+            profile.mkdir()
+            keep = profile / 'existing'
+            keep.write_text('keep', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                u.require_disposable_profile(root)
+            self.assertEqual(keep.read_text(encoding='utf-8'), 'keep')
 
     def test_extra_files_and_forged_sidecar_refused(self):
         for opts in [{'extra': True}, {'wrong_hash': True}]:

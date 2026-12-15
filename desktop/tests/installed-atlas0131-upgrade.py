@@ -99,6 +99,35 @@ def audit_upgrade_fixtures(environ):
     return tuple(files)
 
 
+def copy_pinned_baseline(archive, target):
+    """Use the original qualified 0.13.0 bytes even without Actions credentials."""
+    if not archive.is_file() or not 0 < archive.stat().st_size <= 128 * 1024 * 1024:
+        raise ValueError('Original 0.13.0 installer ZIP missing or invalid')
+    name, exe = verify_bundle(archive.read_bytes(), '0.13.0', OLD_ZIP, OLD_EXE)
+    copy_path = target / name
+    with copy_path.open('xb') as f:
+        f.write(exe)
+    return copy_path
+
+
+def require_clean_checkout(checkout, expected_sha):
+    if not re.fullmatch(r'[0-9a-f]{40}', expected_sha) or expected_sha == OLD_SOURCE:
+        raise ValueError('Expected an exact 0.13.1 source SHA')
+    def git(*args):
+        return subprocess.run(['git', '-C', str(checkout), *args], text=True,
+                              capture_output=True, check=True, timeout=30).stdout.strip()
+    if git('rev-parse', 'HEAD') != expected_sha:
+        raise ValueError('Standalone checkout does not match the expected SHA')
+    if git('status', '--porcelain', '--untracked-files=no'):
+        raise ValueError('Standalone checkout has modified tracked files')
+
+
+def require_disposable_profile(local_appdata):
+    data = local_appdata.resolve(strict=True) / 'ru.iwxa.atlas'
+    if os.path.lexists(data):
+        raise ValueError('Existing Atlas data directory: use a clean disposable Windows profile')
+
+
 def api(path):
     return subprocess.run(['gh', 'api', 'repos/' + REPO + '/' + path],
                           check=True, capture_output=True, timeout=120).stdout
@@ -151,10 +180,16 @@ def verify_receipt(result, action, status):
     return result
 
 
-def qualify(root, source, request, run, qualified=None, diagnostic_candidate=None, local_runner_temp=None):
+def qualify(root, source, request=None, run=None, qualified=None, diagnostic_candidate=None,
+            local_runner_temp=None, local_baseline_zip=None):
     assert sum(value is not None for value in (qualified, diagnostic_candidate, local_runner_temp)) <= 1
+    assert local_baseline_zip is None or local_runner_temp is not None
     audit_fixtures = audit_upgrade_fixtures(os.environ) if local_runner_temp is not None else None
-    old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
+    if local_baseline_zip is not None:
+        require_disposable_profile(Path(os.environ['LOCALAPPDATA']))
+        old = copy_pinned_baseline(local_baseline_zip, root)
+    else:
+        old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
     if local_runner_temp is not None:
         new = copy_local_audit_candidate(local_runner_temp, root)
     elif diagnostic_candidate is not None:
@@ -440,7 +475,27 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
         d.stop()
 
 
-if __name__ == '__main__':
+def standalone_audit(args):
+    if os.name != 'nt' or len(args) != 4 or args[:2] != ['--standalone-audit', '--isolated-test-machine']:
+        raise ValueError('Use --standalone-audit --isolated-test-machine <expected-sha> <original-0.13.0.zip> on a disposable Windows system')
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        raise ValueError('The standalone lane does not run on GitHub Actions')
+    source, baseline_zip = args[2], Path(args[3]).resolve(strict=True)
+    checkout = Path(__file__).resolve().parents[2]
+    require_clean_checkout(checkout, source)
+    require_disposable_profile(Path(os.environ['LOCALAPPDATA']))
+    audit_upgrade_fixtures(os.environ)
+    scratch = Path(os.environ['ATLAS_STANDALONE_TEMP']).resolve(strict=True)
+    if not scratch.is_dir():
+        raise ValueError('ATLAS_STANDALONE_TEMP must be an existing private scratch directory')
+    with tempfile.TemporaryDirectory(prefix='atlas0131-standalone-', dir=scratch) as work:
+        qualify(Path(work), source, local_runner_temp=scratch, local_baseline_zip=baseline_zip)
+
+
+def main():
+    if sys.argv[1:2] == ['--standalone-audit']:
+        standalone_audit(sys.argv[1:])
+        return
     assert os.environ['GITHUB_REPOSITORY'] == REPO and os.name == 'nt'
     source, request = os.environ['ATLAS_PREPARED_SHA'], os.environ['GITHUB_SHA']
     assert re.fullmatch(r'[0-9a-f]{40}', source) and re.fullmatch(r'[0-9a-f]{40}', request)
@@ -456,3 +511,7 @@ if __name__ == '__main__':
             qualify(Path(work), QUALIFIED['source'], QUALIFIED['request'], QUALIFIED['run'], qualified=QUALIFIED)
         else:
             qualify(Path(work), source, request, int(os.environ['GITHUB_RUN_ID']))
+
+
+if __name__ == '__main__':
+    main()
