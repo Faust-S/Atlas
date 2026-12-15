@@ -3883,17 +3883,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
           onClick={()=>removeDependency(graphSelectedPredecessor.id,graphFocusWork.id)}>
           Убрать связь: {graphSelectedPredecessor.title}</button>
          {graphRemovalPreview&&<p className="atlas-graph-link-preview"
-          role="status" aria-label={"Прогноз удаления связи с "+graphSelectedPredecessor.title+
+          role="status" aria-label={"Прогноз удаления связи с работой «"+graphSelectedPredecessor.title+"»"+
            ", продолжительность: "+graphRemovalPreview.beforeDays+" дн., станет "+
            graphRemovalPreview.afterDays+" дн., затронуто работ: "+graphRemovalPreview.affectedWorks}>
-          Если убрать связь с {graphSelectedPredecessor.title},
+          Если убрать связь с работой «{graphSelectedPredecessor.title}»,
           расчётная продолжительность проекта{" "}
           {graphRemovalPreview.deltaDays===0?
            "не изменится: "+graphRemovalPreview.beforeDays+" дн.":
            "изменится с "+graphRemovalPreview.beforeDays+" до "+
             graphRemovalPreview.afterDays+" дн."}
           {graphRemovalPreview.afterFinish?
-           ". Новый расчётный финиш: "+graphRemovalPreview.afterFinish:""}.
+           " Новый расчётный финиш: "+graphRemovalPreview.afterFinish+".":""}
           {" "}Изменений по работам: {graphRemovalPreview.affectedWorks};
           {" "}на критическом пути: {graphRemovalPreview.criticalChanges}.
           {" "}Это предварительный расчёт, ничего не сохранено.

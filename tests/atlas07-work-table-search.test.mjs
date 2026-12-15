@@ -309,8 +309,8 @@ test("focused graph shows a read-only forecast before any critical dependency re
  assert.match(main,/forecastDependencyRemoval\(project,plan,graphSelectedPredecessor\.id,graphFocusWork\.id,\{/);
  assert.match(main,/calendarLibrary:data.calendarLibrary\?\?\[\]/);
  assert.match(main,/setGraphPreviewFrom\(prior\.id\)/);
- assert.match(main,/Если убрать связь с \{graphSelectedPredecessor\.title\}/);
- assert.match(main,/aria-label=\{"Прогноз удаления связи с "\+graphSelectedPredecessor\.title/);
+ assert.match(main,/Если убрать связь с работой «\{graphSelectedPredecessor\.title\}»/);
+ assert.match(main,/aria-label=\{"Прогноз удаления связи с работой «"\+graphSelectedPredecessor\.title/);
  assert.match(main,/graphRemovalPreview\.afterDays\+" дн\., затронуто работ: "/);
  assert.match(main,/graphRemovalPreview\.deltaDays===0/);
  assert.match(main,/Изменений по работам: \{graphRemovalPreview\.affectedWorks\}/);
