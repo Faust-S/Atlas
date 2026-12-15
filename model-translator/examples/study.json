@@ -1,0 +1,29 @@
+{
+  "schema": "model-translator-study/1",
+  "cases": [
+    {
+      "id": "baseline",
+      "parameters": {
+        "delta": 3
+      },
+      "steps": 3,
+      "seed": 17
+    },
+    {
+      "id": "slower",
+      "parameters": {
+        "delta": 1
+      },
+      "steps": 5,
+      "seed": 17
+    },
+    {
+      "id": "repeat",
+      "parameters": {
+        "delta": 3
+      },
+      "steps": 3,
+      "seed": 17
+    }
+  ]
+}

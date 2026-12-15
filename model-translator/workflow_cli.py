@@ -8,6 +8,7 @@ from python_suite import SCHEMA as SUITE, inspect_python_suite
 from python_calendar import SCHEMA as CALENDAR, inspect_python_calendar
 from python_workflow import JOB, TRACE, PROFILES, canonical, prepare_python, verify_python_trace
 from model_experiment import native_model, run_experiment, replay_experiment
+from model_study import run_study, replay_study, read_archive, save_archive
 
 PACKAGE = 'capacity-ledger-python-package/1'
 
@@ -87,9 +88,22 @@ def main(argv=None):
     replay=commands.add_parser('replay',help='reproduce a saved experiment from the same exact source')
     replay.add_argument('source',type=Path)
     replay.add_argument('report',type=Path)
+    study=commands.add_parser('study',help='run a series and save full reports in a new directory')
+    for name in ('source','request','directory'):
+        study.add_argument(name,type=Path)
+    check=commands.add_parser('replay-study',help='reproduce every saved experiment')
+    check.add_argument('directory',type=Path)
     args=parser.parse_args(argv)
     try:
-        if args.command=='simulate':
+        if args.command=='study':
+            require(not args.directory.exists() and not args.directory.is_symlink(), '$.archive','study_directory_exists')
+            files=run_study(read_file(args.source),read_file(args.request))
+            save_archive(args.directory,files)
+            value=parse(files['manifest.json'])
+        elif args.command=='replay-study':
+            value=replay_study(read_archive(args.directory))
+            print(canonical(value));return 0 if value['matched'] else 1
+        elif args.command=='simulate':
             value=run_experiment(read_file(args.source),parse(args.parameters),args.steps,args.seed)
         elif args.command=='replay':
             value=replay_experiment(read_file(args.source),read_file(args.report))
