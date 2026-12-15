@@ -358,6 +358,7 @@ jobs:
           $lines = Get-Content -LiteralPath $log
           if (@($lines | Where-Object { $_ -ceq 'ATLAS_EXTERNAL_NATIVE_ADD_ONLY_PASS' }).Count -ne 1) { throw 'ATLAS_EXTERNAL_FINAL_WITNESS_MISSING' }
           if (@($lines | Where-Object { $_ -like 'ATLAS_EXTERNAL_NATIVE_CHECKPOINT *' }).Count -ne 11) { throw 'ATLAS_EXTERNAL_CHECKPOINTS_MISSING' }
+          if (@($lines | Where-Object { $_ -like 'ATLAS_EXTERNAL_NATIVE_ADDED_READBACK_PASS *' }).Count -ne 1) { throw 'ATLAS_EXTERNAL_ADDED_READBACK_MISSING' }
           if (@($lines | Where-Object { $_ -like 'ATLAS_EXTERNAL_NATIVE_READBACK_PASS *' }).Count -ne 1) { throw 'ATLAS_EXTERNAL_READBACK_MISSING' }
 
       - name: Prepare focused Windows UI driver

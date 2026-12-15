@@ -123,8 +123,10 @@ def open_work():
     d.wait_text("\u0413\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u044c \u0440\u0430\u0431\u043e\u0442 \u043f\u043e \u043f\u043b\u0430\u043d\u0443",35)
     d.activate()
     keyboard.send_keys("^1")
-    d.wait_text(WORK,35)
-    v.find_control(WORK,types={"Button"}).click_input()
+    d.window_title_contains(PROJECT+" \u2014 \u0422\u0430\u0431\u043b\u0438\u0446\u0430",35)
+    label="\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443 "+WORK
+    d.wait_text(label,35)
+    v.find_control(label,types={"Button"}).click_input()
     d.window_title_contains("\u0424\u043e\u0440\u043c\u0430: \u0420\u0430\u0431\u043e\u0442\u0430: "+WORK,25)
     assert v.editor_field("\u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0440\u0430\u0431\u043e\u0442\u044b",types=("Edit",)).get_value()==WORK
 
@@ -171,6 +173,10 @@ def qualify():
     assert not add_available()
     click("\u041e\u0442\u043c\u0435\u043d\u0438\u0442\u044c \u0438\u043c\u043f\u043e\u0440\u0442","Button")
     same("duplicate-cancel","added")
+    # Verify the completed add phase before any later UI action can fail.
+    assert sha(EXTERNAL.read_bytes())==original_sha and sha(INPUT.read_bytes())==input_sha
+    (OUT/"checkpoints.json").write_text(json.dumps({"records":records,"inputSha":input_sha,"externalSha":original_sha},ensure_ascii=False),encoding="utf-8")
+    subprocess.run(["node",str(Path(__file__).with_name("verify-external-add-native.mjs")),str(OUT),"--added-only"],cwd=ROOT,check=True)
     open_work()
     assert str(v.editor_field("\u041f\u043b\u0430\u043d\u043e\u0432\u0430\u044f \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c, \u0434\u043d\u0435\u0439").get_value())=="3"
     v.set_editor_text("\u041f\u043b\u0430\u043d\u043e\u0432\u0430\u044f \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c, \u0434\u043d\u0435\u0439","5")
