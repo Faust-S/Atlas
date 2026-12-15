@@ -537,6 +537,22 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [nativeHistoryLimit,setNativeHistoryLimit]=useState(40);
  const [selectedHistory,setSelectedHistory]=useState<HistoryEntry|null>(null);
  const [pendingImport,setPendingImport]=useState<ImportPreview|null>(null);
+ const importDialog=useRef<HTMLDialogElement>(null);
+ const importOpener=useRef<HTMLElement|null>(null);
+ const importPreviewOpen=pendingImport!==null;
+ useEffect(()=>{
+  if(!importPreviewOpen)return;
+  const dialog=importDialog.current;
+  const opener=importOpener.current;
+  if(!dialog)return;
+  // Use the browser's modal layer so the underlying portfolio is inert.
+  dialog.showModal();
+  dialog.querySelector<HTMLButtonElement>(".atlas-import-actions button")?.focus();
+  return ()=>{
+   dialog.close();
+   if(opener?.isConnected)opener.focus({preventScroll:true});
+  };
+ },[importPreviewOpen]);
  const [signedResultPreview,setSignedResultPreview]=useState<
   (AtlasT3SignedFilePreview&{archive:Uint8Array})|null>(null);
  // Never redispatch the same selected file after a possibly committed native CAS.
@@ -2034,9 +2050,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
+ const rememberImportOpener=()=>{
+  const active=rootRef.current?.getRootNode() as Document|ShadowRoot|undefined;
+  const control=active?.activeElement;
+  importOpener.current=control instanceof HTMLElement && rootRef.current?.contains(control)
+   ?control.closest("details:not([open])")?.querySelector<HTMLElement>("summary")??control:null;
+ };
  const importIwxa=async()=>{
   if(!requireClosedForm()||busyRef.current||!ready)return;
   if(dirty){issue(Error("Сначала сохраните изменения или отмените их перед импортом."));return}
+  rememberImportOpener();
   busyRef.current=true;setBusy(true);
   try{
    const startedWith=latestSnapshot.current,expectedGeneration=generation;
@@ -2061,6 +2084,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const importJson=async()=>{
   if(!requireClosedForm()||busyRef.current||!ready)return;
   if(dirty){issue(Error("Сначала сохраните изменения или отмените их перед импортом."));return}
+  rememberImportOpener();
   busyRef.current=true;setBusy(true);
   try{
    const startedWith=latestSnapshot.current;
@@ -4383,9 +4407,18 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      </div>
     </section>
    </div>}
-   {pendingImport!==null&&<div className="atlas-close-overlay">
-    <section className="atlas-close-dialog atlas-import-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-import-preview-title">
-     <div className="atlas-import-body">
+   {pendingImport!==null&&<dialog ref={importDialog}
+    className="atlas-close-dialog atlas-import-dialog" aria-labelledby="atlas-import-preview-title"
+    onCancel={event=>{event.preventDefault();if(!busyRef.current)setPendingImport(null);}}
+    onKeyDown={event=>{
+     if(event.key!=="Tab")return;
+     const stops=[...event.currentTarget.querySelectorAll<HTMLElement>('[tabindex="0"],button:not([disabled])')];
+     const boundary=event.shiftKey?stops[0]:stops.at(-1);
+     if(event.target!==boundary)return;
+     event.preventDefault();
+     (event.shiftKey?stops.at(-1):stops[0])?.focus();
+    }}>
+     <div className="atlas-import-body" tabIndex={0} aria-label="Содержимое и последствия импорта">
       <h2 id="atlas-import-preview-title">{pendingImport.format==="iwxa"?"Открыть архив .iwxa":"Открыть резервную копию JSON"}</h2>
      <p>Проверьте содержимое копии. При замене портфеля она заменит текущие проекты, но пока ничего не изменено.</p>
      {pendingImport.format==="iwxa"&&<p className="minor">Этот архив можно восстановить в Atlas. В совместимом Admin Center он доступен как копия для просмотра, без синхронизации и передачи прав.</p>}
@@ -4395,7 +4428,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
        <tr key={key}><td>{label}</td><td>{pendingImport.summary.current[key]}</td><td>{pendingImport.summary.incoming[key]}</td></tr>)}
      </tbody></table></div>
      <p><strong>При замене исключается:</strong> {pendingImport.summary.removed} проектов.
-      <strong> Добавлено:</strong> {pendingImport.summary.added}.
+      <strong> Новых проектов в архиве:</strong> {pendingImport.summary.added}.
       <strong> Найдены в обоих портфелях:</strong> {pendingImport.summary.matchingIds} (их данные будут заменены содержимым копии).</p>
      {pendingImport.summary.removed>0&&<p className="atlas-schedule-warning">При замене будут исключены:
       {pendingImport.summary.removedExamples.join(", ")}
@@ -4418,10 +4451,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      <div className="button-row atlas-import-actions">
       <Action autoFocus disabled={busy} onClick={()=>setPendingImport(null)}>Отменить импорт</Action>
       {pendingImport.addition&&<Action primary disabled={busy} onClick={()=>void applyPendingImport("add")}>Добавить проекты в черновик</Action>}
-      <Action primary={!pendingImport.addition} disabled={busy} onClick={()=>void applyPendingImport("replace")}>Заменить портфель в черновике</Action>
+      <Action primary={pendingImport.summary.current.projects===0} disabled={busy} onClick={()=>void applyPendingImport("replace")}>Заменить портфель в черновике</Action>
      </div>
-    </section>
-   </div>}
+   </dialog>}
    {savedVersions!==null&&<div className="atlas-close-overlay">
     <section className="atlas-close-dialog atlas-history-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-versions-title">
      <div className="atlas-history-body">

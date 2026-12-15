@@ -98,6 +98,15 @@ test("installed JSON import preview keeps confirmation visible while details scr
  assert.match(acceptance,/ATLAS_IMPORT_PRE_SAVE_NATIVE_UNCHANGED_PASS/);
 });
 
+test("import preview makes the workspace inert and does not promote replacement of an existing portfolio",()=>{
+ const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
+ assert.match(ui,/<dialog ref=\{importDialog\}/);
+ assert.match(ui,/dialog\.showModal\(\)/);
+ assert.match(ui,/opener\.focus\(\{preventScroll:true\}\)/);
+ assert.match(ui,/primary=\{pendingImport\.summary\.current\.projects===0\}[^>]*onClick=\{\(\)=>void applyPendingImport\("replace"\)\}/);
+ assert.match(ui,/primary disabled=\{busy\} onClick=\{\(\)=>void applyPendingImport\("add"\)\}/);
+});
+
 test("installed GUI qualifies R5 only after authentic legacy import restart",()=>{
  const script=readFileSync(new URL("../desktop/tests/installed-windows-import.py",import.meta.url),"utf8");
  assert.ok(script.indexOf("ATLAS_INSTALLED_LEGACY_01_IMPORT_RESTART_PASS")<

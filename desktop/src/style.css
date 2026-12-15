@@ -284,12 +284,16 @@ select,input,textarea{border:1px solid #c9d9ed;border-radius:8px;background:#fbf
 /* Import summaries can exceed the installed WebView2 window height.
    Scroll the details separately so explicit confirmation remains visible. */
 .atlas-import-dialog{display:flex;flex-direction:column;overflow:hidden;padding:0}
+dialog.atlas-import-dialog:not([open]){display:none}
+dialog.atlas-import-dialog{width:min(560px,calc(100% - 48px))}
+dialog.atlas-import-dialog::backdrop{background:#10243f99}
 .atlas-import-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:24px 26px 12px}
 .atlas-import-actions{flex:0 0 auto;margin:0!important;padding:14px 26px;justify-content:flex-end;
  border-top:1px solid #d5e2f1;background:#fff}
 @media(max-height:520px){
  .atlas-close-overlay{padding:10px}
  .atlas-import-dialog{max-height:calc(100vh - 20px)}
+ dialog.atlas-import-dialog{width:min(560px,calc(100% - 20px))}
  .atlas-import-body{padding:12px 18px 8px}
  .atlas-import-actions{padding:10px 18px}
 }
