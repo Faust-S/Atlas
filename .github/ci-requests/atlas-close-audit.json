@@ -1,0 +1,6 @@
+{
+  "workflow": "atlas-close-audit",
+  "profile": "installed-close-retry-no-distribution",
+  "prepared_sha": "6a55be8afbfaaef4fce3b18b3f07378c7fc104cd",
+  "reason": "Exercise real system close on a fresh Windows Atlas profile: failed save, one successful retry, cold reread, then discard. No distribution."
+}
