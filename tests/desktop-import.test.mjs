@@ -107,6 +107,15 @@ test("import preview makes the workspace inert and does not promote replacement 
  assert.match(ui,/primary disabled=\{busy\} onClick=\{\(\)=>void applyPendingImport\("add"\)\}/);
 });
 
+test("a stale preview cannot apply, and the File menu offers a read-only return to the latest saved portfolio",()=>{
+ const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
+ const chrome=readFileSync(new URL("../desktop/src/AtlasChrome.tsx",import.meta.url),"utf8");
+ assert.match(ui,/if\(!candidate\|\|candidate\.invalidated\)return/);
+ assert.match(ui,/head\.generation!==candidate\.expectedGeneration\)\{\s*setPendingImport\(\{\.\.\.candidate,invalidated:true\}\)/);
+ assert.match(ui,/onReread=\{\(\)=>void rereadAtlasFromNative\(\)\}/);
+ assert.match(chrome,/disabled=\{!props\.canReread\} onClick=\{e=>c\(e,props\.onReread\)\}>Перечитать портфель с диска/);
+});
+
 test("installed GUI qualifies R5 only after authentic legacy import restart",()=>{
  const script=readFileSync(new URL("../desktop/tests/installed-windows-import.py",import.meta.url),"utf8");
  assert.ok(script.indexOf("ATLAS_INSTALLED_LEGACY_01_IMPORT_RESTART_PASS")<

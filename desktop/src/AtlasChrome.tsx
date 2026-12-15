@@ -29,7 +29,7 @@ type ChromeProps={
  onNewProject:()=>void;onNewWork:()=>void;onEditProject:()=>void;
  onSave:()=>void;canSave:boolean;canEdit:boolean;
  onExportIwxa:()=>void;onImportIwxa:()=>void;onExportJson:()=>void;onImportJson:()=>void;
- onHistory:()=>void;canExport:boolean;canImport:boolean;
+ onHistory:()=>void;onReread:()=>void;canReread:boolean;canExport:boolean;canImport:boolean;
  onSignedFile:()=>void;signedFileAvailable:boolean;canSignedFile:boolean;
  onSettings:()=>void;
 };
@@ -61,6 +61,7 @@ export function AtlasChromeTopbar(props:ChromeProps){
      {props.signedFileAvailable&&<button disabled={!props.canSignedFile}
       onClick={e=>c(e,props.onSignedFile)}>Принять подписанный Result .iwxa</button>}
      <div className="atlas-v6-menu-rule"/>
+     <button disabled={!props.canReread} onClick={e=>c(e,props.onReread)}>Перечитать портфель с диска</button>
      <button disabled={!props.canExport} onClick={e=>c(e,props.onHistory)}>История сохранений</button>
     </div>
    </details>

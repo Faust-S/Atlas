@@ -89,7 +89,7 @@ const workDurationLabel=(work:{estimateDays?:number;durationUnit?:string})=>
 type Atlas = any;
 type HistoryEntry = {generation:string;revision:number;projects:number};
 type ImportPreview = {snapshot:Atlas;originalRevision:number;expectedGeneration:string;startedWith:Atlas;summary:any;format:"json"|"iwxa";
- addition?:ReturnType<typeof prepareAddedSnapshot>|null;additionError?:string};
+ addition?:ReturnType<typeof prepareAddedSnapshot>|null;additionError?:string;invalidated?:boolean};
 type OpenResult = {generation:string;snapshot:Atlas;restoredFromBackup:boolean;needsConfirmation:boolean};
 type Field = {name:string;label:string;value?:string;required?:boolean;type:string;searchable?:boolean;options?:{value:string;label:string}[]};
 type Editor = {action:string;spec:{title:string;hint?:string;fields:Field[]};
@@ -553,6 +553,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    if(opener?.isConnected)opener.focus({preventScroll:true});
   };
  },[importPreviewOpen]);
+ const importInvalidated=pendingImport?.invalidated===true;
+ useEffect(()=>{
+  if(importInvalidated)importDialog.current?.querySelector<HTMLButtonElement>(".atlas-import-actions button")?.focus();
+ },[importInvalidated]);
  const [signedResultPreview,setSignedResultPreview]=useState<
   (AtlasT3SignedFilePreview&{archive:Uint8Array})|null>(null);
  // Never redispatch the same selected file after a possibly committed native CAS.
@@ -1442,14 +1446,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const rereadAtlasFromNative=async()=>{
   if(!ready||busyRef.current||dirtyRef.current||editorOpenRef.current||
      pendingImportOpenRef.current||savedVersionsOpenRef.current||
-     savedRefOpenRef.current||!persisted){
+     savedRefOpenRef.current||signedResultOpenRef.current||weeklyPendingRef.current||
+     executionFactsPendingRef.current||!persisted){
    issue(Error("Сначала сохраните черновик и закройте формы, затем перечитайте проект."));return;
   }
   const started=latestSnapshot.current,expectedGeneration=generation;
   const unchanged=()=>{
    if(latestSnapshot.current!==started||dirtyRef.current||
       editorOpenRef.current||pendingImportOpenRef.current||
-      savedVersionsOpenRef.current||savedRefOpenRef.current)
+      savedVersionsOpenRef.current||savedRefOpenRef.current||signedResultOpenRef.current||
+      weeklyPendingRef.current||executionFactsPendingRef.current)
     throw Error("Черновик или форма изменились во время чтения. Данные Atlas не заменены.");
   };
   busyRef.current=true;setBusy(true);
@@ -1468,10 +1474,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     latestSnapshot.current=checked;
     saved.current=snapshotText(checked);
     setData(checked);setGeneration(result.generation);
+    setPortfolioPlanSelection(emptyPortfolioPlanSelection());
     if(active&&!checked.projects.some((p:any)=>p.id===active))setActive(null);
     setRecentWorkId(null);setRecentPlanBefore(null);
     workNavigationContext.current=null;
-    setMessage("Перечитана новая сохранённая редакция Atlas. Ссылки на Result показаны у работ; права проверяются отдельно через T3.");
+    setMessage("Открыта актуальная редакция портфеля с диска. Данные на диске не изменены.");
    }
    setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
@@ -2070,7 +2077,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     throw Error("Проекты изменились во время выбора архива. Текущие данные не затронуты.");
    const head=await invoke<OpenResult>("atlas_open");
    if(head.needsConfirmation||head.generation!==expectedGeneration)
-    throw Error("Сохранённый портфель изменился. Откройте актуальную редакцию.");
+    throw Error("Сохранённый портфель изменился. Выберите «Перечитать портфель с диска» и откройте архив заново.");
    const {snapshot:next,originalRevision,summary}=prepareImportedSnapshot(
     startedWith,imported.snapshot,undefined,"iwxa.atlas.portfolio/1.0.0");
    let addition:ReturnType<typeof prepareAddedSnapshot>|null=null,additionError="";
@@ -2095,7 +2102,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     throw Error("Портфель или открытая форма изменились во время выбора файла. Импорт отменён, текущие данные не заменены.");
    const head=await invoke<OpenResult>("atlas_open");
    if(head.needsConfirmation||head.generation!==generation)
-    throw Error("Нативный портфель изменился во время импорта. Сначала откройте актуальную редакцию.");
+    throw Error("Сохранённый портфель изменился. Выберите «Перечитать портфель с диска» и откройте копию заново.");
    const {snapshot:next,originalRevision,summary}=prepareImportedSnapshot(startedWith,imported);
    // A chosen file is not permission to replace the user's portfolio.
    // Keep the fully validated candidate separate until explicit approval.
@@ -2105,7 +2112,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  };
  const applyPendingImport=async(mode:"replace"|"add"="replace")=>{
   const candidate=pendingImport;
-  if(!candidate)return;
+  if(!candidate||candidate.invalidated)return;
   if(mode==="add"&&!candidate.addition)return;
   if(busyRef.current||dirtyRef.current||editorOpenRef.current){
    issue(Error("Импорт пока нельзя применить: завершите текущее действие или закройте открытую форму."));
@@ -2115,8 +2122,12 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   try{
    const head=await invoke<OpenResult>("atlas_open");
    // The chooser and preview may outlive a competing native write.
-   if(head.needsConfirmation||head.generation!==candidate.expectedGeneration)
-    throw Error("Портфель на диске изменился. Импорт отменён; закройте предпросмотр и откройте актуальные данные.");
+   if(head.needsConfirmation||head.generation!==candidate.expectedGeneration){
+    setPendingImport({...candidate,invalidated:true});
+    throw Error(head.needsConfirmation
+     ?"Хранилище требует восстановления. Этот предпросмотр больше нельзя применить."
+     :"На диске уже другая редакция. Закройте предпросмотр, выберите «Перечитать портфель с диска» и откройте архив заново.");
+   }
    if(latestSnapshot.current!==candidate.startedWith||dirtyRef.current||editorOpenRef.current)
     throw Error("Черновик изменился после предпросмотра. Импорт не применён.");
    setPendingImport(null);
@@ -2587,6 +2598,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    onExportIwxa={()=>void exportIwxa()} onImportIwxa={()=>void importIwxa()}
    onExportJson={()=>void exportJson()} onImportJson={()=>void importJson()}
    onHistory={()=>void showNativeHistory()}
+   onReread={()=>void rereadAtlasFromNative()}
+   canReread={!busy&&!dirty&&!editor&&!weeklyPending&&!executionFactsPending&&persisted&&
+    pendingImport===null&&savedVersions===null&&savedRefPreview===null&&signedResultPreview===null}
    canExport={!busy&&!dirty&&!editor&&persisted}
    canImport={!busy&&!editor&&pendingImport===null}
    onSignedFile={()=>signedResultFileInput.current?.click()}
@@ -2686,6 +2700,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
          Открыть работу по ссылке
         </button>
        </form>}
+       <Action onClick={()=>{fileMenuRef.current?.removeAttribute("open");void rereadAtlasFromNative()}}
+        disabled={busy||dirty||!!editor||weeklyPending||executionFactsPending||!persisted||
+         pendingImport!==null||savedVersions!==null||savedRefPreview!==null||signedResultPreview!==null}>
+        Перечитать портфель с диска
+       </Action>
        <Action onClick={()=>{fileMenuRef.current?.removeAttribute("open");void showNativeHistory()}}
         disabled={busy||dirty||!!editor||!persisted||savedVersions!==null}>История сохранений</Action>
        <p className="atlas-file-menu-note">{signedFileOwnerAvailable
@@ -4450,8 +4469,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
      </div>
      <div className="button-row atlas-import-actions">
       <Action autoFocus disabled={busy} onClick={()=>setPendingImport(null)}>Отменить импорт</Action>
-      {pendingImport.addition&&<Action primary disabled={busy} onClick={()=>void applyPendingImport("add")}>Добавить проекты в черновик</Action>}
-      <Action primary={pendingImport.summary.current.projects===0} disabled={busy} onClick={()=>void applyPendingImport("replace")}>Заменить портфель в черновике</Action>
+      {pendingImport.addition&&!pendingImport.invalidated&&<Action primary disabled={busy} onClick={()=>void applyPendingImport("add")}>Добавить проекты в черновик</Action>}
+      {!pendingImport.invalidated&&<Action primary={pendingImport.summary.current.projects===0} disabled={busy} onClick={()=>void applyPendingImport("replace")}>Заменить портфель в черновике</Action>}
      </div>
    </dialog>}
    {savedVersions!==null&&<div className="atlas-close-overlay">
