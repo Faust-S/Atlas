@@ -183,7 +183,25 @@ def fill(h,label,value):
     wait(lambda:e.get_value()==value,'Center typed value did not match: '+label,6)
 
 def choose_in_center(h,filename):
-    click(h,'Открыть портфель Atlas')
+    label='Открыть портфель Atlas'
+    # The workspace form sits higher on this scrollable page. Resolve the unique
+    # enabled button even when it is initially outside the WebView viewport.
+    e=locate(h,label,offscreen=True)
+    try:e.iface_scroll_item.ScrollIntoView()
+    except (COMError,AttributeError):pass
+    e.set_focus()
+    def focused_in_window():
+        if (win32gui.GetForegroundWindow()!=h or not e.is_visible() or
+                not e.element_info.element.CurrentHasKeyboardFocus):
+            return False
+        rect=e.rectangle()
+        if rect.width()<=0 or rect.height()<=0:
+            return False
+        hit=win32gui.WindowFromPoint(((rect.left+rect.right)//2,(rect.top+rect.bottom)//2))
+        return hit!=0 and win32gui.GetAncestor(hit,win32con.GA_ROOT)==h
+    wait(focused_in_window,'Center file button did not become visible and focused',8)
+    print('ATLAS_CENTER_NATIVE_FILE_BUTTON_FOCUSED',flush=True)
+    keyboard.send_keys('{ENTER}')
     choose_file(h,PROC.pid,ROOT/filename)
     text(h,'Открыта копия: '+filename)
 
