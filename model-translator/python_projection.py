@@ -251,19 +251,30 @@ class Extractor:
         return ledger,requests,expectations,checks
 
 
-def extract_python(text):
-    raw=parse(text)
-    fields(raw,'schema module source_name function planned_unit python','$')
-    require(raw['schema']==SCHEMA,'$.schema','unsupported_schema')
+def validate_source(raw, selected=False):
     require(type(raw['module']) is str and len(raw['module'])<=160 and re.fullmatch(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*',raw['module'],re.ASCII),'$.module','invalid_module_contract')
     require(type(raw['source_name']) is str and 1<=len(raw['source_name'])<=180 and raw['source_name'].strip() and raw['source_name'].isprintable(),'$.source_name','source_locator_required')
-    require(type(raw['function']) is str and len(raw['function'])<=160 and raw['function'].isidentifier(),'$.function','invalid_identifier')
+    if selected:
+        require(type(raw['function']) is str and len(raw['function'])<=160 and raw['function'].isidentifier(),'$.function','invalid_identifier')
     require(type(raw['python']) is str and len(raw['python'].encode('utf-8','surrogatepass'))<=LIMIT//2,'$.python','source_size')
     digest(raw['python'])
     planned=unit(raw['planned_unit'],'$.planned_unit')
-    ex=Extractor(raw['python'],raw['source_name'],raw['module'])
+    return planned
+
+
+def extract_selected(raw, text, ex, planned):
+    ex.budget = 12000
     ledger,requests,expectations,checks=ex.extract(raw['function'])
     model=dict(schema='interval-requests/2',id='imported_capacity',time=dict(decision_unit='request_index',planned_unit=planned),capacities={r.id:dict(units=r.units,unit=r.unit) for r in ledger.resources},requests=requests)
     lowered=json.dumps(model,ensure_ascii=True,separators=(',',':'))
     projection=project_intervals(lowered)
     return dict(schema=SCHEMA,source_sha256=digest(text),python_sha256=digest(raw['python']),function=raw['function'],function_source=ex.loc(ex.functions[raw['function']]),contract_module=raw['module'],structured_source=lowered,structured_source_sha256=digest(lowered),projection=projection,expectations=expectations,checks=checks,resource_context=[vars(r) for r in ledger.resources],scope='static_fixture_contract; declared_api_not_imported; request_order_not_event_clock; fixed_capacity; owner_site_metadata_not_authority; checks_not_executed',source_executed=False)
+
+
+def extract_python(text):
+    raw=parse(text)
+    fields(raw,'schema module source_name function planned_unit python','$')
+    require(raw['schema']==SCHEMA,'$.schema','unsupported_schema')
+    planned=validate_source(raw,selected=True)
+    ex=Extractor(raw['python'],raw['source_name'],raw['module'])
+    return extract_selected(raw,text,ex,planned)
