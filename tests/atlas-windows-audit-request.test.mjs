@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {assertAuditRequest,assertQualificationRequest,auditWorkflow,auditProfile,auditRequestPath,pins} from "../scripts/atlas-qualification-request.mjs";
+import {assertAuditRequest,assertQualificationRequest,auditWorkflow,auditProfile,auditRequestPath,pins,networkAuditProfile} from "../scripts/atlas-qualification-request.mjs";
 
 const prepared="1".repeat(40), head="2".repeat(40);
 const event={created:false,deleted:false,forced:false,ref:"refs/heads/ci/once/"+auditWorkflow+"/"+prepared,before:prepared,after:head};
@@ -40,4 +40,21 @@ test("full Windows upgrade audits require weekly fixtures before build and posit
  for(const evidence of ["ATLAS0131_NATIVE_FILE_PICKER_CANCEL_WITH_UNCHANGED_STORE_PASS","ATLAS0131_WEEKLY_UPGRADE_NATIVE_SAVE_PASS","ATLAS0131_WEEKLY_ROLLBACK_STABLE_NATIVE_COMMIT_PASS","ATLAS0131_WEEKLY_REUPGRADE_PRESERVED_ALL_FIELDS_PASS"])
   assert.ok(w.includes(evidence));
  assert.match(w,/ATLAS0131_AUDIT_MISSING_WITNESS/);
+});
+
+test("focused Windows request cannot enter release qualification or broaden scope",()=>{
+ const network={...request,profile:networkAuditProfile};
+ assert.equal(assertAuditRequest(event,network,details),prepared);
+ assert.throws(()=>assertQualificationRequest(event,network,details));
+ assert.throws(()=>assertAuditRequest(event,{...network,scope:"all"},details));
+ assert.throws(()=>assertAuditRequest(event,{...network,profile:"run-anything"},details));
+ const read=name=>readFileSync(new URL("../.github/workflows/"+name,import.meta.url),"utf8");
+ const audit=read("atlas-windows-audit.yml"),native=read("atlas-0-11-v6-windows.yml");
+ assert.equal(audit.match(/if: needs.gate.outputs.network_only == 'false'/g)?.length,2);
+ assert.match(audit,/audit_network_only:.*network_only == 'true'/);
+ assert.match(native,/if: inputs.audit_network_only && !inputs.audit_only/);
+ assert.match(native,/id: network_qualification\n\s+continue-on-error: .* !inputs.audit_network_only/);
+ for(const name of ["Prepare real 1212 Work user-path IWXA package","Prepare independent Atlas 0.12 resource alternative IWXA","Prepare independent multi-Work amendment IWXA"])
+   assert.ok(native.includes("- name: "+name+"\n        shell: pwsh"),name);
+ assert.ok(native.includes("Require all independent native qualifications\n        if: ${{ !inputs.audit_network_only }}"));
 });
