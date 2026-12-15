@@ -223,7 +223,38 @@ def choose_in_center(h,filename):
     mouse.click(button='left',coords=point)
     print('ATLAS_CENTER_NATIVE_FILE_BUTTON_PHYSICAL_CLICK',flush=True)
     choose_file(h,PROC.pid,ROOT/filename,diagnose=True)
-    text(h,'Открыта копия: '+filename)
+    print('ATLAS_CENTER_NATIVE_OWNED_DIALOG_ACCEPTED',flush=True)
+    # UIA can expose a React label and the adjacent filename as separate
+    # text nodes. Require both the product's success notice and the marked
+    # filename, without claiming success solely because the picker closed.
+    def accepted_copy():
+        nodes=root(h).wrapper_object().element_info.descendants()
+        names=[' '.join(str(n.name or '').split()) for n in nodes]
+        page=' '.join(n for n in names if n)
+        if 'Портфель Atlas прочитан:' in page and 'Открыта копия: '+filename in page:
+            return True
+        return False
+    try:
+        wait(accepted_copy,'Center did not confirm portfolio contents for '+filename)
+    except AssertionError:
+        nodes=root(h).wrapper_object().element_info.descendants()
+        page=' '.join(' '.join(str(n.name or '').split()) for n in nodes)
+        # Report only known product-status categories, never UI contents.
+        statuses={
+            'readNotice':'Портфель Atlas прочитан:',
+            'copyLabel':'Открыта копия:',
+            'filename':filename,
+            'invalidType':'Выберите архив проектов .iwxa',
+            'size':'Файл проекта пуст или превышает',
+            'invalidArchive':'Архив .iwxa не открыт',
+            'jsonFormat':'файл Atlas',
+            'readerError':'Не удалось прочитать выбранный файл Atlas',
+            'previousRetained':'Предыдущая копия осталась на экране',
+        }
+        print('ATLAS_CENTER_NATIVE_READ_CLASSIFICATION',json.dumps(
+            {key:marker in page for key,marker in statuses.items()}),flush=True)
+        raise
+    print('ATLAS_CENTER_NATIVE_COPY_READ_PASS '+filename,flush=True)
 
 def center_ref():
     current=json.loads(HANDOFF_DRAFT.read_bytes())
