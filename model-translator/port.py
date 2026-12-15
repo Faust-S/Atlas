@@ -1,6 +1,7 @@
 """Local stdin/stdout protocol, callable by a trusted host or a human."""
 import json
 import sys
+from interval_projection import project_intervals, SCHEMA
 from compiler import BACKENDS, compile_model, digest, fields, Invalid, LIMIT, parse, require, VERSION
 
 
@@ -9,8 +10,12 @@ def dispatch(text):
         r = parse(text)
         fields(r, 'protocol operation source source_sha256 target' if type(r) is dict and 'target' in r else 'protocol operation source source_sha256', '$request')
         require(r['protocol'] == 'model-translator-port/1', '$request.protocol', 'unsupported_protocol')
-        require(r['operation'] in ('validate', 'compile'), '$request.operation', 'unsupported_operation')
+        require(r['operation'] in ('validate', 'compile', 'compile_intervals'), '$request.operation', 'unsupported_operation')
         require(type(r['source']) is str and digest(r['source']) == r['source_sha256'], '$request.source', 'source_digest_mismatch')
+        if r['operation'] == 'compile_intervals':
+            projection = project_intervals(r['source'])
+            compiled = compile_model(projection['model_source'], r.get('target', 'mesa'))
+            return {'status': 'COMPILED', 'accepted': False, 'projection': projection, 'result': compiled}
         result = compile_model(r['source'], r.get('target', 'mesa'))
         if r['operation'] == 'validate':
             del result['code']
@@ -21,8 +26,8 @@ def dispatch(text):
 
 def main():
     if sys.argv[1:] == ['capabilities']:
-        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile'], 'schemas': ['model-translator/1', 'model-translator/2', 'model-translator/3', 'model-translator/4', 'model-translator/5', 'model-translator/6'], 'execution': False, 'max_request_bytes': LIMIT}
-    elif not sys.argv[1:] or sys.argv[1:] in (['validate'], ['compile']):
+        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile', 'compile_intervals'], 'projection_schemas': [SCHEMA], 'schemas': ['model-translator/1', 'model-translator/2', 'model-translator/3', 'model-translator/4', 'model-translator/5', 'model-translator/6'], 'execution': False, 'max_request_bytes': LIMIT}
+    elif not sys.argv[1:] or sys.argv[1:] in (['validate'], ['compile'], ['compile_intervals']):
         raw = sys.stdin.buffer.read(LIMIT+1)
         try:
             text = raw.decode('utf-8')
@@ -33,7 +38,7 @@ def main():
         except UnicodeDecodeError:
             result = {'status': 'REJECTED', 'accepted': False, 'diagnostics': [{'path': '$request', 'code': 'invalid_utf8'}]}
     else:
-        raise SystemExit('Usage: python port.py [capabilities|validate|compile] < input.json')
+        raise SystemExit('Usage: python port.py [capabilities|validate|compile|compile_intervals] < input.json')
     print(json.dumps(result, ensure_ascii=True, sort_keys=True, separators=(',', ':')))
     return 2 if result.get('status') == 'REJECTED' else 0
 
