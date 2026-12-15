@@ -10,7 +10,7 @@ import time
 import zipfile
 from pathlib import Path
 import win32gui
-from pywinauto import keyboard
+from pywinauto import keyboard, mouse
 
 sys.stdout.reconfigure(encoding='utf-8',errors='replace')
 source=Path(__file__).with_name('installed-atlas12-plan-alternatives.py')
@@ -25,7 +25,21 @@ def enter_search(name,value):
     # navigation layer. Require a real hit and read back the native value
     # before checking the product's actual filtered result.
     field=find(name,role='Edit',require_hit=True)
-    field.set_focus()
+    point=native.physical_button_point(field)
+    if point is None or win32gui.GetForegroundWindow()!=d.handle:
+        raise AssertionError('Native search is not uncovered in the foreground Atlas window: '+name)
+    mouse.click(coords=point)
+    until=time.monotonic()+3
+    while time.monotonic()<until:
+        fields=[e for e in d.window().descendants(control_type='Edit')
+                if str(e.window_text() or '')==name and e.is_visible() and e.is_enabled()]
+        if len(fields)==1 and fields[0].element_info.element.CurrentHasKeyboardFocus:
+            break
+        time.sleep(.1)
+    else:
+        raise AssertionError('Native search did not acquire keyboard focus after its physical click: '+name)
+    if win32gui.GetForegroundWindow()!=d.handle:
+        raise AssertionError('Atlas was no longer foreground before native search input: '+name)
     keyboard.send_keys('^a')
     if value:keyboard.send_keys(value,with_spaces=True)
     else:keyboard.send_keys('{BACKSPACE}')
