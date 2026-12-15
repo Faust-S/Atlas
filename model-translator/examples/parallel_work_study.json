@@ -1,0 +1,154 @@
+{
+  "schema": "model-translator/6",
+  "id": "parallel_work_study",
+  "parameters": {
+    "durationA": 3,
+    "durationB": 4,
+    "durationC": 2
+  },
+  "resources": {},
+  "time": {
+    "unit": "hour"
+  },
+  "capacities": {
+    "equipment": {
+      "units": 1,
+      "unit": "slot"
+    }
+  },
+  "groups": {
+    "operator": {
+      "count": 3,
+      "initial": {
+        "enabled": 1
+      }
+    }
+  },
+  "phases": [
+    {
+      "kind": "reserve",
+      "source": "synthetic-study#leaseA",
+      "key": "leaseA",
+      "holder": {
+        "group": "operator",
+        "index": 0
+      },
+      "pool": "equipment",
+      "when": {
+        "op": "eq",
+        "args": [
+          1,
+          1
+        ]
+      },
+      "amount": 1,
+      "duration": {
+        "param": "durationA"
+      }
+    },
+    {
+      "kind": "start_work",
+      "source": "synthetic-study#workA",
+      "work": "workA",
+      "reservation": "leaseA",
+      "when": {
+        "op": "eq",
+        "args": [
+          1,
+          1
+        ]
+      },
+      "duration": {
+        "param": "durationA"
+      },
+      "requires": []
+    },
+    {
+      "kind": "reserve",
+      "source": "synthetic-study#leaseB",
+      "key": "leaseB",
+      "holder": {
+        "group": "operator",
+        "index": 1
+      },
+      "pool": "equipment",
+      "when": {
+        "op": "eq",
+        "args": [
+          1,
+          1
+        ]
+      },
+      "amount": 1,
+      "duration": {
+        "param": "durationB"
+      }
+    },
+    {
+      "kind": "start_work",
+      "source": "synthetic-study#workB",
+      "work": "workB",
+      "reservation": "leaseB",
+      "when": {
+        "op": "eq",
+        "args": [
+          1,
+          1
+        ]
+      },
+      "duration": {
+        "param": "durationB"
+      },
+      "requires": []
+    },
+    {
+      "kind": "reserve",
+      "source": "synthetic-study#leaseC",
+      "key": "leaseC",
+      "holder": {
+        "group": "operator",
+        "index": 2
+      },
+      "pool": "equipment",
+      "when": {
+        "op": "eq",
+        "args": [
+          1,
+          1
+        ]
+      },
+      "amount": 1,
+      "duration": {
+        "param": "durationC"
+      }
+    },
+    {
+      "kind": "start_work",
+      "source": "synthetic-study#workC",
+      "work": "workC",
+      "reservation": "leaseC",
+      "when": {
+        "op": "eq",
+        "args": [
+          1,
+          1
+        ]
+      },
+      "duration": {
+        "param": "durationC"
+      },
+      "requires": [
+        {
+          "work": "workA",
+          "milestone": "completed",
+          "source": "synthetic-study#ABeforeC"
+        },
+        {
+          "work": "workB",
+          "milestone": "completed",
+          "source": "synthetic-study#BBeforeC"
+        }
+      ]
+    }
+  ]
+}
