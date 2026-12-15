@@ -188,7 +188,12 @@ export function editorSpec(project,action,snapshot=null){
  if(action.startsWith("amend-review:")){
   if(!snapshot||!project)throw Error("Для пересмотра требуется снимок проекта");
   const row=planAmendmentReviewContext(snapshot,project.id,parsePlanAmendmentReviewAction(action));
-  const summary=row.fields.map(f=>f.label+": было "+f.beforeLabel+"; сейчас "+f.currentLabel+"; предлагалось "+f.proposedLabel+".").join(" ");
+  const summary=row.fields.map(f=>{
+   const details=f.state==="CURRENT_ONLY"?
+    "было "+f.beforeLabel+"; сохранится текущее значение: "+f.currentLabel:
+    "было "+f.beforeLabel+"; сейчас "+f.currentLabel+"; предлагалось "+f.proposedLabel;
+   return f.label+": "+details.replace(/\.$/,"")+".";
+  }).join(" ");
   const hint=summary+" Изменения текущего плана, которых заявка не касалась, сохранятся. "+
    (row.alreadySatisfied?"Связь уже соответствует предложению; подтверждение исключит лишнюю корректировку. ":"")+
    "Если выбранные значения уже совпадают с текущим планом, корректировка будет исключена. Сам план не изменится.";

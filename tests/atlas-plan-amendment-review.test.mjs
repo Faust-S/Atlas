@@ -46,7 +46,8 @@ test('Independent current assignment and dates survive a duration proposal revie
  assert.equal(serialize(changed),saved);
  const spec=editorSpec(changed.projects[0],reviewAction(changed,f),changed);
  assert.deepEqual(spec.fields.map(x=>[x.name,x.value]),[['review_estimateDays','proposed'],['confirmReview','']]);
- assert.match(spec.hint,/Бригада B/);
+ assert.match(spec.hint,/сохранится текущее значение: Бригада B/);
+ assert.doesNotMatch(spec.hint,/предлагалось Бригада A/);
  assert.throws(()=>applyEditor(changed,f.pid,reviewAction(changed,f),values({review_estimateDays:'proposed'})),/Подтвердите/);
  assert.throws(()=>setPlanWork(changed,f.pid,f.cid,{itemId:f.wid,estimateDays:5,assignee:'Бригада A'}),/изменилась/);
  const result=applyReview(changed,f);assert.equal(result.removed,false);
