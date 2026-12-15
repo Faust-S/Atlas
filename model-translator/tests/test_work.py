@@ -34,6 +34,12 @@ def reference(source, p, steps):
         trace.append(copy.deepcopy((t, jobs, intervals, balances, events, capacity)))
     def endpoint(v): return v['group'],v['index']
     def closed(k): return k in owners and jobs[owners[k]]['status'] in ('COMPLETED','SETTLED','ABORTED')
+    requirements = {r['work']:r.get('requires',[]) for r in phases if r['kind']=='start_work'}
+    def blocked(key):
+        missing = [(row['milestone'],jobs[row['work']]['status']) for row in requirements[key]]
+        if any(status=='ABORTED' for _,status in missing): return 'PREDECESSOR_ABORTED'
+        if not all(status=='SETTLED' or (milestone=='completed' and status=='COMPLETED') for milestone,status in missing): return 'DEPENDENCY_WAIT'
+        return None
     snap(0, [], [])
     for t in range(1, steps+1):
         events, capacity = [], []
@@ -58,6 +64,7 @@ def reference(source, p, steps):
             if kind in ('reserve','release'):
                 k=r['key']; holder=endpoint(r['holder']); ev=lambda x:evaluate(x,balances[holder],p,t)
                 if kind=='reserve' and closed(k): cap(i,k,'WORK_CLOSED')
+                elif kind=='reserve' and k in owners and blocked(owners[k]): cap(i,k,blocked(owners[k]))
                 elif not ev(r['when']): cap(i,k,'GUARD_FALSE')
                 elif kind=='release':
                     if k not in intervals: cap(i,k,'NOT_ACTIVE')
@@ -77,6 +84,7 @@ def reference(source, p, steps):
                 k=r['work'];w=jobs[k];lease=intervals.get(r['reservation'])
                 if w['status']=='RUNNING': report(i,k,'ALREADY_RUNNING')
                 elif w['status']!='PENDING': report(i,k,'WORK_CLOSED')
+                elif blocked(k): report(i,k,blocked(k))
                 elif lease is None: report(i,k,'NO_RESERVATION')
                 else:
                     ev=lambda x:evaluate(x,balances[endpoint(declarations[r['reservation']]['holder'])],p,t)
