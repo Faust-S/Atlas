@@ -8,6 +8,9 @@ on:
         type: string
         required: false
         default: ''
+      audit_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,6 +85,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS11_NATIVE_SETUP_FAILED' }
 
       - name: Preserve built candidate for diagnosis (not accepted)
+        if: success() && !inputs.audit_only
         uses: actions/upload-artifact@v4
         with:
           name: Atlas-0.13.1-unqualified-candidate-${{ inputs.prepared_sha || github.sha }}
@@ -341,7 +345,7 @@ jobs:
 
       - name: Preserve qualified development candidate installer and SHA-256
         id: qualified_installer_artifact
-        if: success()
+        if: success() && !inputs.audit_only
         uses: actions/upload-artifact@v4
         with:
           name: Atlas-0.13.1-qualified-development-${{ inputs.prepared_sha || github.sha }}
