@@ -84,6 +84,21 @@ def copy_local_audit_candidate(runner_temp, target):
     return copy_path
 
 
+def audit_upgrade_fixtures(environ):
+    """Require both distinct fixture archives before any installer is acquired or run."""
+    files = []
+    for key in ('ATLAS06_VISUAL_IWXA', 'ATLAS0131_WEEKLY_UPGRADE_IWXA'):
+        raw = environ.get(key)
+        assert raw and raw.strip(), f'Missing audit fixture: {key}'
+        path = Path(raw).resolve(strict=True)
+        assert path.is_file() and path.suffix.lower() == '.iwxa' and path.stat().st_size > 0, (
+            f'Invalid audit fixture: {key}'
+        )
+        files.append(path)
+    assert not files[0].samefile(files[1]), 'Audit requires two distinct fixture files'
+    return tuple(files)
+
+
 def api(path):
     return subprocess.run(['gh', 'api', 'repos/' + REPO + '/' + path],
                           check=True, capture_output=True, timeout=120).stdout
@@ -138,6 +153,7 @@ def verify_receipt(result, action, status):
 
 def qualify(root, source, request, run, qualified=None, diagnostic_candidate=None, local_runner_temp=None):
     assert sum(value is not None for value in (qualified, diagnostic_candidate, local_runner_temp)) <= 1
+    audit_fixtures = audit_upgrade_fixtures(os.environ) if local_runner_temp is not None else None
     old = download(OLD_RUN, OLD_REQUEST, OLD_SOURCE, 'IWXA-Atlas-0.13.0-Setup', '0.13.0', root, old=True)
     if local_runner_temp is not None:
         new = copy_local_audit_candidate(local_runner_temp, root)
@@ -173,9 +189,12 @@ def qualify(root, source, request, run, qualified=None, diagnostic_candidate=Non
     app = program / 'iwxa-atlas-desktop.exe'
     original_app = sha(app.read_bytes())
     os.environ['ATLAS_INSTALLED_EXE'] = str(app)
-    archive = Path(os.environ['ATLAS06_VISUAL_IWXA'])
-    extended_path = os.environ.get('ATLAS0131_WEEKLY_UPGRADE_IWXA')
-    extended = Path(extended_path) if extended_path else None
+    if audit_fixtures is not None:
+        archive, extended = audit_fixtures
+    else:
+        archive = Path(os.environ['ATLAS06_VISUAL_IWXA'])
+        extended_path = os.environ.get('ATLAS0131_WEEKLY_UPGRADE_IWXA')
+        extended = Path(extended_path) if extended_path else None
     assert extended is None or qualified is None, 'Earlier qualified installer predates the weekly data witness'
     with zipfile.ZipFile(archive) as z:
         assert json.loads(z.read('manifest.json'))['format'] == 'iwxa.package'

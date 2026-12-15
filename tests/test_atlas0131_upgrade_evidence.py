@@ -54,6 +54,30 @@ class UpgradeEvidence(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 u.copy_local_audit_candidate(root, run)
 
+    def test_full_audit_cannot_skip_weekly_fixture_before_downloading_an_installer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            a = root / 'Портфель до обновления.iwxa'
+            b = root / 'Недельный план.iwxa'
+            a.write_bytes(b'first fixture')
+            env = {'ATLAS06_VISUAL_IWXA': str(a)}
+            for invalid in ('', '  ', str(a)):
+                with self.assertRaises(AssertionError):
+                    u.audit_upgrade_fixtures({**env, 'ATLAS0131_WEEKLY_UPGRADE_IWXA': invalid})
+            with self.assertRaises(FileNotFoundError):
+                u.audit_upgrade_fixtures({**env, 'ATLAS0131_WEEKLY_UPGRADE_IWXA': str(b)})
+            b.touch()
+            both = {**env, 'ATLAS0131_WEEKLY_UPGRADE_IWXA': str(b)}
+            with self.assertRaises(AssertionError):
+                u.audit_upgrade_fixtures(both)
+            from unittest.mock import patch
+            with patch.dict(u.os.environ, both, clear=True), patch.object(u, 'download') as download:
+                with self.assertRaises(AssertionError):
+                    u.qualify(root, 'source', 'request', 1, local_runner_temp=root)
+                download.assert_not_called()
+            b.write_bytes(b'weekly fixture')
+            self.assertEqual(u.audit_upgrade_fixtures(both), (a, b))
+
     def test_extra_files_and_forged_sidecar_refused(self):
         for opts in [{'extra': True}, {'wrong_hash': True}]:
             blob, _ = self.bundle(**opts)
