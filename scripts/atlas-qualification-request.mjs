@@ -12,12 +12,13 @@ export const pins=Object.freeze({
 export const auditWorkflow="atlas-windows-audit";
 export const auditRequestPath=".github/ci-requests/"+auditWorkflow+".json";
 export const auditProfile="source-and-installed-windows-no-distribution";
+export const networkAuditProfile="installed-windows-network-no-distribution";
 const sha=value=>typeof value==="string"&&/^[0-9a-f]{40}$/.test(value);
 export function assertQualificationRequest(event,request,details){
  return assertRequest(event,request,details,{workflow,profile,requestPath});
 }
 export function assertAuditRequest(event,request,details){
- return assertRequest(event,request,details,{workflow:auditWorkflow,profile:auditProfile,requestPath:auditRequestPath});
+ return assertRequest(event,request,details,{workflow:auditWorkflow,profile:request?.profile===networkAuditProfile?networkAuditProfile:auditProfile,requestPath:auditRequestPath});
 }
 function assertRequest(event,request,{head,parents,changes},{workflow,profile,requestPath}){
  const exactKeys=(value,keys)=>value&&typeof value==="object"&&!Array.isArray(value)&&
