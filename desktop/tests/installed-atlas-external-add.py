@@ -13,6 +13,7 @@ import time
 import win32gui
 import win32process
 from pywinauto import keyboard
+from pywinauto.controls.uiawrapper import NoPatternInterfaceError
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 assert os.environ.get("GITHUB_ACTIONS") == "true", "Only the disposable qualification runner"
@@ -130,6 +131,14 @@ def open_work():
     d.window_title_contains("\u0424\u043e\u0440\u043c\u0430: \u0420\u0430\u0431\u043e\u0442\u0430: "+WORK,25)
     assert v.editor_field("\u041d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0440\u0430\u0431\u043e\u0442\u044b",types=("Edit",)).get_value()==WORK
 
+def duration_value():
+    control=v.editor_field("\u041f\u043b\u0430\u043d\u043e\u0432\u0430\u044f \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c, \u0434\u043d\u0435\u0439")
+    # Native WebView2 exposes HTML number inputs as spin buttons, not EditWrapper.
+    try:
+        return float(control.iface_range_value.CurrentValue)
+    except NoPatternInterfaceError:
+        return float(control.iface_value.CurrentValue)
+
 def qualify():
     assert v.saved_head_or_none() is None, "Native profile is not empty"
     original_sha = sha(EXTERNAL.read_bytes())
@@ -179,7 +188,7 @@ def qualify():
     (OUT/"checkpoints.json").write_text(json.dumps({"records":records,"inputSha":input_sha,"externalSha":original_sha},ensure_ascii=False),encoding="utf-8")
     subprocess.run(["node",str(Path(__file__).with_name("verify-external-add-native.mjs")),str(OUT),"--added-only"],cwd=ROOT,check=True)
     open_work()
-    assert str(v.editor_field("\u041f\u043b\u0430\u043d\u043e\u0432\u0430\u044f \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c, \u0434\u043d\u0435\u0439").get_value())=="3"
+    assert duration_value()==3
     v.set_editor_text("\u041f\u043b\u0430\u043d\u043e\u0432\u0430\u044f \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c, \u0434\u043d\u0435\u0439","5")
     v.find_control("\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c \u043a \u0447\u0435\u0440\u043d\u043e\u0432\u0438\u043a\u0443",types={"Button"}).click_input()
     v.await_no_form()
@@ -205,7 +214,7 @@ def qualify():
     launch()
     assert d.process.pid!=pid, "Cold process restart not witnessed"
     open_work()
-    assert str(v.editor_field("\u041f\u043b\u0430\u043d\u043e\u0432\u0430\u044f \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u044c, \u0434\u043d\u0435\u0439").get_value())=="5"
+    assert duration_value()==5
     click("\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u0440\u0435\u0434\u0430\u043a\u0442\u043e\u0440","Button")
     v.await_no_form()
     same("reopened","edited")
