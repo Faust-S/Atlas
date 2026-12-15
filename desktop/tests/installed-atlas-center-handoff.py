@@ -142,13 +142,20 @@ def center_stop(h):
 def root(h):
     return Desktop(backend='uia').window(handle=h)
 
-def locate(h,label,role='Button',enabled=True):
+def locate(h,label,role='Button',enabled=True,offscreen=False):
     def read():
         matches=[e for e in root(h).descendants(control_type=role) if
-                 str(e.window_text() or '').strip()==label and e.is_visible() and
+                 str(e.window_text() or '').strip()==label and (offscreen or e.is_visible()) and
                  (not enabled or e.is_enabled())]
         return matches[0] if len(matches)==1 else None
-    return wait(read,'No unique Center '+role+': '+label)
+    try:
+        return wait(read,'No unique Center '+role+': '+label)
+    except AssertionError:
+        nodes=root(h).wrapper_object().element_info.descendants()
+        names=[(n.control_type,n.name[:84]) for n in nodes if n.name and n.control_type in
+               ('Window','Document','Button','Edit','ComboBox')]
+        print('ATLAS_CENTER_UI_LABELS',repr(names[:36]),flush=True)
+        raise
 
 def physical(h,e):
     try:e.iface_scroll_item.ScrollIntoView()
@@ -164,11 +171,16 @@ def text(h,fragment):
          'Center did not display: '+fragment)
 
 def fill(h,label,value):
-    e=locate(h,label,'Edit')
-    physical(h,e)
+    e=locate(h,label,'Edit',offscreen=True)
+    # The start form can be below the dashboard; use the editable
+    # control's real accessibility focus to bring it into view.
+    e.set_focus()
+    wait(lambda:win32gui.GetForegroundWindow()==h and
+         e.element_info.element.CurrentHasKeyboardFocus,
+         'Center field did not receive foreground keyboard focus: '+label,6)
     keyboard.send_keys('^a')
     keyboard.send_keys(value,with_spaces=True)
-    wait(lambda:locate(h,label,'Edit').get_value()==value,'Center typed value did not match',6)
+    wait(lambda:e.get_value()==value,'Center typed value did not match: '+label,6)
 
 def choose_in_center(h,filename):
     click(h,'Открыть портфель Atlas')
@@ -195,8 +207,11 @@ def verify():
     d.stop()
     initial_hash=store_witness()
     h=center_start()
+    click(h,'Создать организацию')
     fill(h,'Название','Atlas audit organization')
     click(h,'Создать черновик организации')
+    text(h,'Atlas audit organization')
+    print('ATLAS_CENTER_NATIVE_ORG_FORM_PASS',flush=True)
     click(h,'Планы Atlas')
     fill(h,'Название рабочей области','Audit work workspace')
     click(h,'Добавить')
