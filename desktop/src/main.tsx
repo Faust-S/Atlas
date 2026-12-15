@@ -2084,7 +2084,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     expectedGeneration,archiveBase64:toBase64(archive)});
    if(message===null){setError("");return}
    setSavedRefPreview(null);
-   setMessage(message+" В Admin Center откройте «Планы Atlas» → «Открыть портфель Atlas» и выберите этот файл. Это просмотр копии для подготовки поручений, без синхронизации и передачи прав.");
+   setMessage(message+" В Admin Center откройте «Планы Atlas» → «Открыть портфель Atlas». "+
+    "Если окно принимает .iwxa, выберите архив; если принимает только JSON, в Atlas выберите «Файл → Сохранить копию JSON». "+
+    "Это просмотр копии, без синхронизации и передачи прав.");
    setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
@@ -4409,14 +4411,15 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    {savedRefPreview!==null&&savedRefPreview.generation===generation&&savedRefPreview.revision===String(data.revision)&&!dirty&&<div className="atlas-close-overlay">
     <section className="atlas-close-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-saved-ref-title">
      <h2 id="atlas-saved-ref-title">{savedRefPreview.label}</h2>
-     <p>Сохраните архив .iwxa, затем откройте его в Admin Center через «Планы Atlas» → «Открыть портфель Atlas».</p>
+     <p>В Admin Center откройте «Планы Atlas» → «Открыть портфель Atlas».
+      Если окно принимает .iwxa, выберите архив. Если принимает только JSON, в Atlas выберите «Файл → Сохранить копию JSON».</p>
      <p className="minor">В архив попадут все проекты портфеля, а не только выбранная работа. Center сможет читать копию и готовить поручения; синхронизация и права не передаются.</p>
      <details className="atlas-technical-details"><summary>Данные для ручного подключения и старых версий</summary>
       <label className="atlas-ref-label">Сведения о выбранном проекте или работе
        <textarea className="atlas-ref-text" aria-label="Сохранённая ссылка Atlas" readOnly
         rows={5} value={savedRefPreview.json} onFocus={event=>event.currentTarget.select()}/>
       </label>
-      <p className="minor">Для старых версий Admin Center можно отдельно сохранить копию JSON.</p>
+
      </details>
      {error&&<p className="error" role="alert">{error}</p>}
      <div className="button-row">

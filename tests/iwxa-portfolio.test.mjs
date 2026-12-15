@@ -161,7 +161,7 @@ test("native IWXA exchange remains disabled inside a host without file-picker co
  assert.match(ui,/История сохранений в него не входит/);
  assert.match(ui,/В совместимом Admin Center/);
  assert.match(ui,/Сохранить портфель \.iwxa/);
- assert.match(ui,/Для старых версий Admin Center можно отдельно сохранить копию JSON/);
+ assert.match(ui,/Если принимает только JSON, в Atlas выберите «Файл → Сохранить копию JSON»/);
  assert.doesNotMatch(ui,/Обмен с другими программами IWXA пока не подключён/);
  assert.doesNotMatch(ui,/Передача в другие программы IWXA пока не подключена/);
 });

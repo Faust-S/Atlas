@@ -38,7 +38,7 @@ test("desktop exposes saved references only after persistence and without false 
  assert.match(ui,/disabled=\{busy\|\|dirty\|\|!persisted\|\|!!editor\}/);
  assert.match(ui,/onClick=\{\(\)=>showSavedReference\(project\.id,w\.id\)\}/);
  assert.match(ui,/savedRefPreview\.generation===generation&&savedRefPreview\.revision===String\(data\.revision\)&&!dirty/);
- assert.match(ui,/Сохраните архив \.iwxa, затем откройте его в Admin Center/);
+ assert.match(ui,/Если окно принимает \.iwxa, выберите архив\. Если принимает только JSON, в Atlas выберите «Файл → Сохранить копию JSON»/);
  assert.match(ui,/В архив попадут все проекты портфеля/);
  assert.match(ui,/синхронизация и права не передаются/);
 });
