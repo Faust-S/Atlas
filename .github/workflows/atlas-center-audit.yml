@@ -1,0 +1,150 @@
+name: Atlas and Admin Center Windows file handoff audit (no distribution)
+
+on:
+  push:
+    branches: ['ci/once/atlas-center-audit/**']
+    paths: ['.github/ci-requests/atlas-center-audit.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-center-installed-file-handoff
+  cancel-in-progress: false
+
+env:
+  CENTER_SHA: 1f919c224d5e7668e8507da447b7bb66bdc5abbf
+  CENTER_ATLAS_READER_SHA: ec2a48aecb2efe1ca3a97739977be6992d4b8a60
+  BRTEST_SHA: 7cfb17870042cac824644140b7f0a587e244a20e
+  ATLAS_SETUP_SHA: 0ef7544e2a6fd5fab5994f7f25abbb960063908c
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      prepared_sha: ${{ steps.guard.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact single-purpose push
+        id: guard
+        run: node scripts/verify-atlas-center-audit-request.mjs
+  installed_file_handoff:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 70
+    env:
+      PREPARED_SHA: ${{ needs.gate.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.prepared_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Faust-S/Center
+          ref: ${{ env.CENTER_SHA }}
+          path: audit-center
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Faust-S/Atlas
+          ref: ${{ env.CENTER_ATLAS_READER_SHA }}
+          path: audit-center/vendor/atlas
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Faust-S/Br-test
+          ref: ${{ env.BRTEST_SHA }}
+          path: audit-center/vendor/brtest
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Faust-S/Center
+          ref: ${{ env.ATLAS_SETUP_SHA }}
+          path: setup-core-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify exact sources and disposable profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($check in @(@{p='.';s=$env:PREPARED_SHA},@{p='audit-center';s=$env:CENTER_SHA},@{p='audit-center/vendor/atlas';s=$env:CENTER_ATLAS_READER_SHA},@{p='audit-center/vendor/brtest';s=$env:BRTEST_SHA},@{p='setup-core-source';s=$env:ATLAS_SETUP_SHA})){
+            if ((git -C $check.p rev-parse HEAD) -cne $check.s) { throw 'ATLAS_CENTER_SOURCE_PIN_MISMATCH' }
+          }
+          $official=Get-Content 'audit-center/.github/workflows/center.yml' -Raw
+          if (!$official.Contains($env:CENTER_ATLAS_READER_SHA) -or !$official.Contains($env:BRTEST_SHA)) { throw 'ATLAS_CENTER_OFFICIAL_PINS_CHANGED' }
+          foreach($dir in @('ru.iwxa.atlas','ru.iwxa.admin-center','Programs/IWXA Atlas','Programs/IWXA Admin Center')){
+            if (Test-Path (Join-Path $env:LOCALAPPDATA $dir)) { throw 'ATLAS_CENTER_PROFILE_NOT_CLEAN' }
+          }
+      - name: Build and install clean Atlas using original Setup Core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_ATLAS_INSTALL_DEPS' }
+          npm run desktop:build --prefix desktop -- --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_ATLAS_BUILD' }
+          ./desktop/installer/build-setup-core.ps1 -InstallForQualification
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_ATLAS_INSTALL' }
+      - name: Build Center exact public source with its original Setup Core installer
+        shell: pwsh
+        working-directory: audit-center
+        run: |
+          $ErrorActionPreference='Stop'
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_CENTER_INSTALL_DEPS' }
+          npx tauri build --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_CENTER_BUILD' }
+          $tmp=Join-Path $env:RUNNER_TEMP 'atlas-center-local-installer'
+          $payload=Join-Path $tmp 'payload'
+          New-Item -ItemType Directory -Path $payload -Force | Out-Null
+          $stub=Join-Path $tmp 'setup-stub.exe'
+          $bundle=Join-Path $tmp 'setup-center.exe'
+          $receipt=Join-Path $tmp 'install.json'
+          ./installer/windows/build-stub.ps1 -Output $stub
+          if (!(Test-Path -LiteralPath $stub -PathType Leaf)) { throw 'ATLAS_CENTER_SETUP_STUB' }
+          Copy-Item 'src-tauri/target/release/iwxa-admin-center.exe' (Join-Path $payload 'iwxa-admin-center.exe')
+          $tree=(git rev-parse 'HEAD^{tree}').Trim()
+          $report=python -m installer.build_bundle build --product 'installer/products/center.json' --payload $payload --stub $stub --output $bundle --source-commit $env:CENTER_SHA --source-tree $tree
+          if ($LASTEXITCODE -ne 0 -or (($report | ConvertFrom-Json).status -cne 'VERIFIED')) { throw 'ATLAS_CENTER_SETUP_PACKAGE' }
+          $proc=Start-Process -FilePath $bundle -ArgumentList ('--install-file "{0}"' -f $receipt) -PassThru
+          if (!$proc.WaitForExit(120000)) { Stop-Process -Id $proc.Id -Force; throw 'ATLAS_CENTER_SETUP_TIMEOUT' }
+          if ($proc.ExitCode -ne 0) { throw 'ATLAS_CENTER_SETUP_EXIT' }
+          $r=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+          $root=Join-Path $env:LOCALAPPDATA 'Programs/IWXA Admin Center'
+          if ($r.status -cne 'INSTALLED_NOT_LAUNCHED' -or $r.product -cne 'iwxa.admin-center' -or $r.version -cne '0.6.0-dev.1' -or ([IO.Path]::GetFullPath($r.installRoot) -cne [IO.Path]::GetFullPath($root))) { throw 'ATLAS_CENTER_SETUP_RECEIPT' }
+          $exe=Join-Path $root 'iwxa-admin-center.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'ATLAS_CENTER_EXECUTABLE_MISSING' }
+          "ATLAS_AUDIT_CENTER_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run genuine Windows file dialogs and verify persisted WorkRef
+        shell: pwsh
+        timeout-minutes: 14
+        run: |
+          $ErrorActionPreference='Stop'
+          $p=Join-Path $env:RUNNER_TEMP 'atlas-center-handoff'
+          New-Item -ItemType Directory -Path $p | Out-Null
+          $env:ATLAS_CENTER_HANDOFF_DIR=$p
+          $env:ATLAS06_VISUAL_IWXA=Join-Path $p 'source-a.iwxa'
+          node tests/fixtures/atlas-center-handoff.mjs $env:ATLAS06_VISUAL_IWXA (Join-Path $p 'source-b.iwxa')
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_SYNTHETIC_FIXTURE_FAILED' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_UI_DEPENDENCIES' }
+          $log=Join-Path $p 'audit-result.log'
+          python desktop/tests/installed-atlas-center-handoff.py | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CENTER_NATIVE_HANDOFF_FAILED' }
+          foreach($w in @('ATLAS_CENTER_NATIVE_OWNER_EXPORTS_PASS','ATLAS_CENTER_NATIVE_PAIR_EXACT_WORKREF_PASS','ATLAS_CENTER_NATIVE_PAIR_COLD_STALE_REF_PASS')){
+            if (@(Get-Content $log | Where-Object {$_ -ceq $w}).Count -ne 1) { throw "ATLAS_CENTER_NATIVE_WITNESS_MISSING $w" }
+          }
