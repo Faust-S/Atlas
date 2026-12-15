@@ -526,6 +526,9 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [message,setMessage]=useState(""),[error,setError]=useState("");
  const [inspector,setInspector]=useState(()=>!host&&window.innerWidth>1220),[recovery,setRecovery]=useState(false);
  const [closeGuard,setCloseGuard]=useState(false);
+ const closeGuardDialog=useRef<HTMLDialogElement>(null);
+ const closeGuardOpener=useRef<HTMLElement|null>(null);
+ usePortfolioDialog(closeGuard,closeGuardDialog,closeGuardOpener,".button-row button");
  const [executionFactsPending,setExecutionFactsPending]=useState(false),executionFactsPendingRef=useRef(false);
  const updateExecutionFactsPending=useCallback((pending:boolean)=>{executionFactsPendingRef.current=pending;setExecutionFactsPending(pending)},[]);
  const allowCloseRef=useRef(false);
@@ -1512,6 +1515,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(embedded)return;
   getCurrentWindow().onCloseRequested(event=>{
    if(allowCloseRef.current)return;
+   if(closeGuardDialog.current?.open){event.preventDefault();return;}
    if(savedRefOpenRef.current){
     // Alt+F4 dismisses a reference preview before closing the app.
     event.preventDefault();
@@ -1537,6 +1541,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    }
    if(dirtyRef.current||busyRef.current||editorDirtyRef.current||executionFactsPendingRef.current||weeklyPendingRef.current){
     event.preventDefault();
+    rememberPortfolioDialogOpener(closeGuardOpener);
     setCloseGuard(true);
    }
   }).then(fn=>{unlisten=fn}).catch(issue);
@@ -2535,6 +2540,13 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    // composedPath sees Shadow DOM descendants even after event retargeting.
    if(embedded && (!rootRef.current || !event.composedPath().includes(rootRef.current)))return;
    const ctrl=event.ctrlKey||event.metaKey,code=event.code;
+   // Do not let Escape cancel a dirty editor behind the exit confirmation
+   // or let the global Save shortcut bypass the decision in that dialog.
+   if(closeGuardDialog.current?.open){
+    if(event.key==="Escape"){event.preventDefault();setCloseGuard(false);}
+    else if(ctrl)event.preventDefault();
+    return;
+   }
    // All signed-file decisions and project imports are modal.
    if(signedResultPreview!==null){
     if(event.key==="Escape"&&!busyRef.current){
@@ -4529,8 +4541,10 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       </div>
      </div>
    </dialog>}
-   {closeGuard&&<div className="atlas-close-overlay">
-    <section className="atlas-close-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-close-title">
+   {closeGuard&&<dialog ref={closeGuardDialog} className="atlas-close-dialog atlas-exit-dialog"
+    aria-labelledby="atlas-close-title"
+    onCancel={event=>{event.preventDefault();setCloseGuard(false);}}
+    onKeyDown={keepPortfolioDialogTab}>
      <h2 id="atlas-close-title">Закрыть IWXA Atlas?</h2>
      <p>{busy?"Завершается запись или чтение. Закрытие пока недоступно.":
       weeklyPending?"Недельные обязательства ещё не зафиксированы. Вернитесь к рабочему дню, зафиксируйте или отмените подготовку.":
@@ -4543,8 +4557,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       {dirty&&!editor&&!executionFactsPending&&!weeklyPending&&<Action onClick={()=>void saveAndClose()} disabled={busy}>Сохранить и закрыть</Action>}
       <Action onClick={()=>void closeWindow()} disabled={busy} title="Несохранённые изменения и открытая форма будут потеряны">Закрыть без сохранения</Action>
      </div>
-    </section>
-   </div>}
+   </dialog>}
    <footer className="workspace-footer"><span>Проекты хранятся на этом компьютере</span>
     <span>Вы сами решаете, какие изменения сохранить и принять.</span></footer>
   </main>

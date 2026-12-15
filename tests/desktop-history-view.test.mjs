@@ -43,3 +43,11 @@ test('desktop presents complete history and progressive resource list',()=>{
  assert.match(ui,/await getCurrentWindow\(\)\.close\(\)/);
  assert.match(ui,/allowCloseRef\.current=true/);
 });
+
+test('exit confirmation isolates dirty forms from Atlas keyboard shortcuts',()=>{
+ const ui=readFileSync(new URL('../desktop/src/main.tsx',import.meta.url),'utf8');
+ assert.match(ui,/usePortfolioDialog\(closeGuard,closeGuardDialog,closeGuardOpener/);
+ assert.match(ui,/rememberPortfolioDialogOpener\(closeGuardOpener\)/);
+ assert.match(ui,/if\(closeGuardDialog.current\?\.open\)\{\s*if\(event.key==="Escape"\)\{event.preventDefault\(\);setCloseGuard\(false\);\}\s*else if\(ctrl\)event.preventDefault\(\);\s*return;/);
+ assert.match(ui,/<dialog ref=\{closeGuardDialog\} className="atlas-close-dialog atlas-exit-dialog"[\s\S]*?onKeyDown=\{keepPortfolioDialogTab\}/);
+});
