@@ -20,6 +20,21 @@ function Lane({value,label,variant,unknownLabel,deadline}:{value:any;label:strin
   <small className="atlas-portfolio-timeline-exact">{detail}{value.kind==="milestone"?" (веха)":""}</small>
  </div>;
 }
+function BlockingProjects({origins,onOpenProject}:{origins:{id:string;name:string;status:string}[];onOpenProject:(id:string)=>void}){
+ if(!origins.length)return null;
+ const limit=4;
+ const link=(origin:{id:string;name:string;status:string})=><span key={origin.id}>
+  <button type="button" className="text-link" aria-label={"Открыть блокирующий проект "+origin.name}
+   onClick={()=>onOpenProject(origin.id)}>{origin.name}</button>
+  {" ("+(origin.status==="cancelled"?"отменён":"приостановлен")+")"}
+ </span>;
+ return <div className="atlas-portfolio-timeline-title">
+  <small>Блокирующие проекты:</small>{origins.slice(0,limit).map(link)}
+  {origins.length>limit&&<details><summary>Ещё ({origins.length-limit})</summary>
+   <div className="atlas-portfolio-timeline-title">{origins.slice(limit).map(link)}</div>
+  </details>}
+ </div>;
+}
 /** Existing project plans on a common scale; all records are reachable. */
 export function PortfolioTimeline({schedule,onOpenProject}:{schedule:any;onOpenProject:(id:string)=>void}){
  const [query,setQuery]=useState(""),[filter,setFilter]=useState<Filter>("all"),[sort,setSort]=useState<Sort>("finish");
@@ -61,13 +76,14 @@ export function PortfolioTimeline({schedule,onOpenProject}:{schedule:any;onOpenP
     <div className="atlas-portfolio-timeline-title"><button type="button" className="text-link" aria-label={"Открыть график проекта "+source.name}
      onClick={()=>onOpenProject(source.id)}>{source.name}</button>
      {source.deadlineSlipDays>0&&<strong className="atlas-dash-warn">+{source.deadlineSlipDays} дн. к сроку</strong>}
-     {source.deadlineSlipDays===null&&<small>Отклонение неизвестно</small>}
+     {source.deadlineSlipDays===null&&deadline.date&&<small>Отклонение неизвестно</small>}
     </div>
     <Lane label="План" value={plan} variant="plan" unknownLabel="Даты плана неизвестны" deadline={deadline}/>
     <Lane label="Расчёт" value={forecast} variant="forecast" unknownLabel={projectedFinishLabel(source)} deadline={deadline}/>
     <div className="atlas-portfolio-timeline-title"><small>{"Контрольная дата: "+(deadline.date??"не задана")}</small>
      {source.shiftDays>0&&<small>{"Сдвиг начала: +"+source.shiftDays+" дн."}</small>}
     </div>
+    <BlockingProjects origins={(source.unavailableOrigins??[]).filter((origin:any)=>origin.id!==source.id)} onOpenProject={onOpenProject}/>
     {source.needsReview&&source.notes?.length>0&&<small className="minor">{source.notes[0]}</small>}
    </article>)}
    {view.matching>limit&&<div className="button-row">
