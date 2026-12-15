@@ -21,7 +21,7 @@ def dispatch(text):
 
 def main():
     if sys.argv[1:] == ['capabilities']:
-        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile'], 'schemas': ['model-translator/1', 'model-translator/2'], 'execution': False, 'max_request_bytes': LIMIT}
+        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile'], 'schemas': ['model-translator/1', 'model-translator/2', 'model-translator/3'], 'execution': False, 'max_request_bytes': LIMIT}
     elif not sys.argv[1:] or sys.argv[1:] in (['validate'], ['compile']):
         raw = sys.stdin.buffer.read(LIMIT+1)
         try:

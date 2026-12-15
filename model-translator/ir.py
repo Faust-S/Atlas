@@ -123,8 +123,8 @@ def expression(x, state, params, path, depth=0, receiver=None):
 
 def load_ir(text):
     m = parse(text)
-    require(type(m) is dict and m.get('schema') in ('model-translator/1', 'model-translator/2'), '$.schema', 'unsupported_schema')
-    extended = m['schema'] == 'model-translator/2'
+    require(type(m) is dict and m.get('schema') in ('model-translator/1', 'model-translator/2', 'model-translator/3'), '$.schema', 'unsupported_schema')
+    extended = m['schema'] != 'model-translator/1'
     fields(m, 'schema id parameters groups phases resources' if extended else 'schema id parameters groups phases', '$')
     require(type(m['id']) is str and IDENT.fullmatch(m['id']), '$.id', 'invalid_identifier')
     p = names(m['parameters'], '$.parameters')
@@ -150,6 +150,10 @@ def load_ir(text):
             if rule.get('kind') == 'transfer':
                 from resource_ir import load_transfer
                 rules.append(load_transfer(rule, groups, p, resources, path))
+                continue
+            if m['schema'] == 'model-translator/3' and rule.get('kind') == 'transaction':
+                from transaction_ir import load_transaction
+                rules.append(load_transaction(rule, groups, p, resources, path))
                 continue
             require(rule.get('kind') == 'local', path+'.kind', 'unsupported_phase')
             fields(rule, 'kind group source when set', path)
