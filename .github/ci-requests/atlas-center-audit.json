@@ -1,0 +1,6 @@
+{
+  "workflow": "atlas-center-audit",
+  "profile": "installed-file-handoff-no-distribution",
+  "prepared_sha": "f889fdb1ad451e5cfba4a1eaf4c7b997261008ea",
+  "reason": "Use the visible first-use organization route before qualifying native JSON and IWXA import, persisted work reference and stale-ref safety without distribution."
+}
