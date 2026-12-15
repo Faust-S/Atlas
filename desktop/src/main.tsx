@@ -2087,7 +2087,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     throw Error("Проекты изменились во время подготовки архива. Сохранение отменено.");
    const message=await invoke<string|null>("atlas_export_iwxa",{
     expectedGeneration,archiveBase64:toBase64(archive)});
-   if(message===null){setError("");return}
+   if(message===null){setError("");setMessage("Сохранение архива .iwxa отменено.");return}
    setSavedRefPreview(null);
    setMessage(message+" В Admin Center откройте «Планы Atlas» → «Открыть портфель Atlas». "+
     "Если окно принимает .iwxa, выберите архив; если принимает только JSON, в Atlas выберите «Файл → Сохранить копию JSON». "+
@@ -2109,7 +2109,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   try{
    const startedWith=latestSnapshot.current,expectedGeneration=generation;
    const selected=await invoke<string|null>("atlas_select_iwxa");
-   if(selected===null)return;
+   if(selected===null){setError("");setMessage("Открытие архива .iwxa отменено.");return;}
    const imported=await readIwxaPortfolio(fromBase64(selected));
    if(latestSnapshot.current!==startedWith||dirtyRef.current||editorOpenRef.current)
     throw Error("Проекты изменились во время выбора архива. Текущие данные не затронуты.");
@@ -2134,7 +2134,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   try{
    const startedWith=latestSnapshot.current;
    const imported=await invoke<Atlas|null>("atlas_select_import");
-   if(!imported)return;
+   if(imported===null){setError("");setMessage("Открытие копии JSON отменено.");return;}
    // The file chooser can outlive the local draft from which it was opened.
    if(latestSnapshot.current!==startedWith||dirtyRef.current||editorOpenRef.current)
     throw Error("Портфель или открытая форма изменились во время выбора файла. Импорт отменён, текущие данные не заменены.");
@@ -2164,7 +2164,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     setPendingImport({...candidate,invalidated:true});
     throw Error(head.needsConfirmation
      ?"Хранилище требует восстановления. Этот предпросмотр больше нельзя применить."
-     :"На диске уже другая редакция. Закройте предпросмотр, выберите «Перечитать портфель с диска» и откройте архив заново.");
+     :"На диске уже другая редакция. Закройте предпросмотр, выберите «Перечитать портфель с диска» и откройте "+
+      (candidate.format==="json"?"копию JSON":"архив .iwxa")+" заново.");
    }
    if(latestSnapshot.current!==candidate.startedWith||dirtyRef.current||editorOpenRef.current)
     throw Error("Черновик изменился после предпросмотра. Импорт не применён.");

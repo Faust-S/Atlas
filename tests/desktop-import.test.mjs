@@ -225,3 +225,20 @@ test("canceling a JSON backup returns no destination and does not report an expo
  assert.ok(command.indexOf("return Ok(None)")<command.indexOf("export_root("));
  assert.match(ui,/invoke<string\|null>\("atlas_export_json"[\s\S]*?if\(result===null\)\{\s*setError\(""\);\s*setMessage\("Сохранение копии JSON отменено\."\);\s*return;/);
 });
+
+test("cancelled copy and archive pickers report cancellation without leaving an earlier success",()=>{
+ const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
+ for(const [command,variable,message] of [
+  ["atlas_export_iwxa","message","Сохранение архива .iwxa отменено."],
+  ["atlas_select_iwxa","selected","Открытие архива .iwxa отменено."],
+  ["atlas_select_import","imported","Открытие копии JSON отменено."]
+ ]){
+  const path=ui.slice(ui.indexOf('"'+command+'"'));
+  const start=path.indexOf('if('+variable+'===null)');
+  assert.ok(start>=0&&start<180);
+  const block=path.slice(start,path.indexOf('}',start)+1);
+  assert.ok(block.includes('setError("")'));
+  assert.ok(block.includes('setMessage("'+message+'")'));
+  assert.match(block,/return/);
+ }
+});
