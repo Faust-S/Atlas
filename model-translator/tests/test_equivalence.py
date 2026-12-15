@@ -1,5 +1,5 @@
 """Independent finite semantic witness; test facade is NOT native Mesa."""
-from dataclasses import FrozenInstanceError
+from dataclasses import asdict, FrozenInstanceError
 import importlib.metadata
 import json
 import operator
@@ -133,6 +133,12 @@ class EquivalenceTests(unittest.TestCase):
         self.assertEqual(dispatch(json.dumps(r))['result'], original)
         r['target'] = 'simpy'
         self.assertEqual(dispatch(json.dumps(r))['diagnostics'][0]['code'], 'unsupported_target')
+
+    def test_ir_fingerprint_matches_canonical_structure(self):
+        for source, _ in cases():
+            ir = load_ir(source)
+            canonical = json.dumps(asdict(ir), ensure_ascii=True, sort_keys=True, separators=(',', ':'))
+            self.assertEqual(ir.fingerprint(), digest(canonical))
 
     def test_240_synthetic_cases_without_mesa(self):
         for i, (source, parameters) in enumerate(cases()):

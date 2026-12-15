@@ -1,5 +1,5 @@
 """Immutable target-independent IR for the explicitly supported subset."""
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import hashlib
 import json
 import re
@@ -98,7 +98,7 @@ class ModelIR:
 
     def fingerprint(self):
         # Ordered arrays preserve declaration/activation order; provenance is included.
-        return digest(json.dumps(asdict(self), ensure_ascii=True, sort_keys=True, separators=(',', ':')))
+        return digest(json.dumps(self, default=vars, ensure_ascii=True, sort_keys=True, separators=(',', ':')))
 
 
 def expression(x, state, params, path, depth=0):
