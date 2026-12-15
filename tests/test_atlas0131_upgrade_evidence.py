@@ -122,6 +122,23 @@ class UpgradeEvidence(unittest.TestCase):
                 u.require_disposable_profile(root)
             self.assertEqual(keep.read_text(encoding='utf-8'), 'keep')
 
+    def test_native_picker_identity_ignores_other_process_hidden_and_non_dialog_windows(self):
+        from types import SimpleNamespace
+        # hwnd -> (visible, class, title, pid)
+        rows = {1:(True, '#32770', 'picker', 20), 2:(False, '#32770', 'picker', 10),
+                3:(True, 'Other', 'picker', 10), 4:(True, '#32770', 'other', 10),
+                5:(True, '#32770', 'picker', 10)}
+        gui = SimpleNamespace(EnumWindows=lambda f, ctx: [f(h,ctx) for h in rows],
+                              IsWindowVisible=lambda h: rows[h][0],
+                              GetClassName=lambda h: rows[h][1],
+                              GetWindowText=lambda h: rows[h][2])
+        procs = SimpleNamespace(GetWindowThreadProcessId=lambda h: (100,rows[h][3]))
+        self.assertEqual(u.owned_visible_picker('picker',10,gui,procs),5)
+        self.assertIsNone(u.owned_visible_picker('picker',30,gui,procs))
+        rows[6] = rows[5]
+        with self.assertRaises(AssertionError):
+            u.owned_visible_picker('picker',10,gui,procs)
+
     def test_extra_files_and_forged_sidecar_refused(self):
         for opts in [{'extra': True}, {'wrong_hash': True}]:
             blob, _ = self.bundle(**opts)

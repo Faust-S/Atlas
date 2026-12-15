@@ -128,6 +128,21 @@ def require_disposable_profile(local_appdata):
         raise ValueError('Existing Atlas data directory: use a clean disposable Windows profile')
 
 
+def owned_visible_picker(title, pid, win32gui, win32process):
+    """Find the real native dialog for this Atlas process, not another window."""
+    matches = []
+    def visit(hwnd, _):
+        if (win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == '#32770'
+                and win32gui.GetWindowText(hwnd) == title
+                and win32process.GetWindowThreadProcessId(hwnd)[1] == pid):
+            matches.append(hwnd)
+        return True
+    win32gui.EnumWindows(visit, None)
+    if len(matches) > 1:
+        raise AssertionError('More than one native Atlas file picker: ' + title)
+    return matches[0] if matches else None
+
+
 def api(path):
     return subprocess.run(['gh', 'api', 'repos/' + REPO + '/' + path],
                           check=True, capture_output=True, timeout=120).stdout
@@ -238,6 +253,7 @@ def qualify(root, source, request=None, run=None, qualified=None, diagnostic_can
     assert any(p['changes'] and p['planBaselines'] for p in expected['projects'])
 
     import win32gui
+    import win32process
     from pywinauto import keyboard
     spec = importlib.util.spec_from_file_location('atlas_upgrade_ui', Path(__file__).with_name('installed-atlas11-v6-design.py'))
     native = importlib.util.module_from_spec(spec)
@@ -289,6 +305,33 @@ def qualify(root, source, request=None, run=None, qualified=None, diagnostic_can
         loc = invoke(bundle, '--locations-file', 'LOCATIONS_VERIFIED')
         assert Path(loc['programRoot']).resolve() == program and Path(loc['dataRoot']).resolve() == data
 
+    def verify_cancelled_file_pickers():
+        assert d.process is not None
+        for command, title, status in (
+            ('Открыть копию JSON', 'Открыть архив Atlas JSON', 'Открытие копии JSON отменено.'),
+            ('Открыть архив .iwxa', 'Открыть архив проектов IWXA', 'Открытие архива .iwxa отменено.'),
+            ('Сохранить архив .iwxa', 'Сохранить архив проектов IWXA', 'Сохранение архива .iwxa отменено.'),
+        ):
+            assert owned_visible_picker(title, d.process.pid, win32gui, win32process) is None
+            click('Файл', 'Button')
+            click(command, 'Button')
+            deadline = time.monotonic() + 35
+            while time.monotonic() < deadline:
+                picker = owned_visible_picker(title, d.process.pid, win32gui, win32process)
+                if picker:
+                    break
+                time.sleep(.2)
+            else:
+                raise AssertionError('Native Atlas file picker did not open: ' + title)
+            win32gui.SetForegroundWindow(picker)
+            if win32gui.GetForegroundWindow() != picker:
+                raise AssertionError('Will not send Escape to a different window')
+            keyboard.send_keys('{ESC}')
+            d.wait_text(status, 30)
+            assert owned_visible_picker(title, d.process.pid, win32gui, win32process) is None
+            assert verify_store(d.STORE, saved, expected) == head_sha
+        print('ATLAS0131_NATIVE_FILE_PICKER_CANCEL_WITH_UNCHANGED_STORE_PASS', flush=True)
+
     try:
         assert v.saved_head_or_none() is None
         launch()
@@ -338,6 +381,11 @@ def qualify(root, source, request=None, run=None, qualified=None, diagnostic_can
 
         upgrade()
         print('ATLAS0131_UPGRADE_COLD_READBACK_PASS', flush=True)
+        if audit_fixtures is not None:
+            launch()
+            open_portfolio()
+            verify_cancelled_file_pickers()
+            close()
 
         if extended is not None:
             with zipfile.ZipFile(extended) as z:
