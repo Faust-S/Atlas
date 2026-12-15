@@ -13,7 +13,7 @@ import time
 import win32gui
 import win32process
 from pywinauto import keyboard
-from pywinauto.controls.uiawrapper import NoPatternInterfaceError
+from pywinauto.uia_defines import NoPatternInterfaceError
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 assert os.environ.get("GITHUB_ACTIONS") == "true", "Only the disposable qualification runner"
