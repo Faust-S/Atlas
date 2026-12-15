@@ -345,12 +345,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS_EXTERNAL_READBACK_SYNTAX' }
           $dir = Join-Path $env:RUNNER_TEMP 'atlas-external-add-native'
           New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
-          $inputFile = 'tests/fixtures/external-portfolio/plan-input.json'
-          $producer = 'tests/fixtures/external-portfolio/independent-planner.py'
+          # Checkout can convert LF to CRLF on Windows. Read the exact Git blobs
+          # in binary mode, not PowerShell text output or the working-tree fixture.
+          $inputFile = Join-Path $dir 'plan-input.json'
+          $producer = Join-Path $dir 'independent-planner.py'
+          python -c "import hashlib,pathlib,subprocess,sys; d=pathlib.Path(sys.argv[1]); pins={'plan-input.json':'2d2d1ff2d667e26daf4f2679d450ceef485e7365','independent-planner.py':'01c55bdd17d160349ae095381191831162d16dfe'}; data={n:subprocess.check_output(['git','cat-file','blob',h]) for n,h in pins.items()}; assert all(hashlib.sha1(('blob '+str(len(b))).encode()+bytes([0])+b).hexdigest()==pins[n] for n,b in data.items()); assert hashlib.sha256(data['plan-input.json']).hexdigest()=='20272a80a6aea5f5cafaca09374d1efef3af5c191b6b444faae5fdee9ae057c8'; [(d/n).write_bytes(b) for n,b in data.items()]" $dir
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_EXTERNAL_EXACT_SOURCE_FAILED' }
           python $producer $inputFile (Join-Path $dir 'external.iwxa') --mode valid
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS_EXTERNAL_PRODUCER_FAILED' }
           python $producer $inputFile (Join-Path $dir 'tampered.iwxa') --mode tampered
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS_EXTERNAL_NEGATIVE_PRODUCER_FAILED' }
+          python -c "import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); m=json.loads(z.read('manifest.json')); o=json.loads(z.read('content/objects.ndjson')); assert m['semantic_digest']=='041963131b8cf341a704c67adf378b8748ce06ca4acd9ee532f1c68019110e0a'; assert o['data']['snapshot']['projects'][0]['sources'][0]['locator']=='urn:sha256:20272a80a6aea5f5cafaca09374d1efef3af5c191b6b444faae5fdee9ae057c8'; print('ATLAS_EXTERNAL_EXACT_SOURCE_PASS')" (Join-Path $dir 'external.iwxa')
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_EXTERNAL_EXACT_PACKAGE_FAILED' }
           $env:ATLAS_EXTERNAL_NATIVE_DIR = $dir
           $log = Join-Path $dir 'native.log'
           python desktop/tests/installed-atlas-external-add.py | Tee-Object -FilePath $log

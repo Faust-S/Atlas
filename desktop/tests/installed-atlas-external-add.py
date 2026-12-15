@@ -21,7 +21,7 @@ OUT = Path(os.environ["ATLAS_EXTERNAL_NATIVE_DIR"]).resolve()
 EXTERNAL = OUT / "external.iwxa"
 INVALID = OUT / "tampered.iwxa"
 REEXPORT = OUT / "reexport.iwxa"
-INPUT = ROOT / "tests/fixtures/external-portfolio/plan-input.json"
+INPUT = OUT / "plan-input.json"
 assert EXTERNAL.is_file() and INVALID.is_file() and not REEXPORT.exists()
 # The original visual driver reads this variable at import time.
 os.environ["ATLAS06_VISUAL_IWXA"] = str(EXTERNAL)
@@ -134,6 +134,7 @@ def qualify():
     assert v.saved_head_or_none() is None, "Native profile is not empty"
     original_sha = sha(EXTERNAL.read_bytes())
     input_sha = sha(INPUT.read_bytes())
+    assert input_sha == "20272a80a6aea5f5cafaca09374d1efef3af5c191b6b444faae5fdee9ae057c8", "Exact source fixture not preserved"
     launch()
     d.activate()
     keyboard.send_keys("^n")

@@ -15,9 +15,11 @@ const firstStages=["baseline","picker-cancel","preview-cancel","invalid-refused"
 const finalStages=[...firstStages,"edit-draft","edited","exported","reopened"];
 assert.deepEqual(Object.keys(s),addedOnly?firstStages:finalStages);
 assert.equal(inputSha,"20272a80a6aea5f5cafaca09374d1efef3af5c191b6b444faae5fdee9ae057c8");
+assert.equal(inputSha,sha(read("plan-input.json")));
 assert.equal(externalSha,sha(read("external.iwxa")));
 const original=await readIwxaPortfolio(read("external.iwxa"));
 assert.equal(original.manifest.semantic_digest,"041963131b8cf341a704c67adf378b8748ce06ca4acd9ee532f1c68019110e0a");
+assert.equal(original.snapshot.projects[0].sources[0].locator,"urn:sha256:"+inputSha);
 await assert.rejects(readIwxaPortfolio(read("tampered.iwxa")));
 const base=s.baseline.snapshot,added=s.added.snapshot;
 assert.equal(base.projects.length,1);
