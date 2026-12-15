@@ -1,6 +1,6 @@
 import {readFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
-import {assertAuditRequest,assertQualificationRequest,auditRequestPath,requestPath,pins,networkAuditProfile} from "./atlas-qualification-request.mjs";
+import {assertAuditRequest,assertQualificationRequest,auditRequestPath,requestPath,pins,networkAuditProfile,externalAuditProfile} from "./atlas-qualification-request.mjs";
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8"}).trim();
 const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
 const mode=process.argv[2];
@@ -21,5 +21,8 @@ for(const [value,source] of [[pins.originalT3,integration],[pins.publicCenter,in
  if(!source.includes("ref: "+value+"\n"))throw Error("ATLAS_CI_PIN_MISMATCH");
 }
 appendFileSync(process.env.GITHUB_OUTPUT,"prepared_sha="+prepared+"\n");
-if(audit)appendFileSync(process.env.GITHUB_OUTPUT,"network_only="+String(request.profile===networkAuditProfile)+"\n");
+if(audit){
+ appendFileSync(process.env.GITHUB_OUTPUT,"network_only="+String(request.profile===networkAuditProfile)+"\n");
+ appendFileSync(process.env.GITHUB_OUTPUT,"external_only="+String(request.profile===externalAuditProfile)+"\n");
+}
 console.log("ATLAS_UNIFIED_SINGLE_REQUEST_PASS prepared="+prepared+" request="+head);

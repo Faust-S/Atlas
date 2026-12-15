@@ -21,6 +21,7 @@ jobs:
     outputs:
       prepared_sha: ${{ steps.request.outputs.prepared_sha }}
       network_only: ${{ steps.request.outputs.network_only }}
+      external_only: ${{ steps.request.outputs.external_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +35,7 @@ jobs:
         run: node scripts/verify-atlas-qualification-request.mjs audit
   source_and_original_integration:
     needs: gate
-    if: needs.gate.outputs.network_only == 'false'
+    if: needs.gate.outputs.network_only == 'false' && needs.gate.outputs.external_only == 'false'
     uses: ./.github/workflows/manual-check.yml
     with:
       prepared_sha: ${{ needs.gate.outputs.prepared_sha }}
@@ -45,9 +46,10 @@ jobs:
       prepared_sha: ${{ needs.gate.outputs.prepared_sha }}
       audit_only: true
       audit_network_only: ${{ needs.gate.outputs.network_only == 'true' }}
+      audit_external_only: ${{ needs.gate.outputs.external_only == 'true' }}
   installed_upgrade_windows:
     needs: gate
-    if: needs.gate.outputs.network_only == 'false'
+    if: needs.gate.outputs.network_only == 'false' && needs.gate.outputs.external_only == 'false'
     runs-on: windows-latest
     timeout-minutes: 50
     permissions:

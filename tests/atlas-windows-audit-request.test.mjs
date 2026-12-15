@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {assertAuditRequest,assertQualificationRequest,auditWorkflow,auditProfile,auditRequestPath,pins,networkAuditProfile} from "../scripts/atlas-qualification-request.mjs";
+import {assertAuditRequest,assertQualificationRequest,auditWorkflow,auditProfile,auditRequestPath,pins,networkAuditProfile,externalAuditProfile} from "../scripts/atlas-qualification-request.mjs";
 
 const prepared="1".repeat(40), head="2".repeat(40);
 const event={created:false,deleted:false,forced:false,ref:"refs/heads/ci/once/"+auditWorkflow+"/"+prepared,before:prepared,after:head};
@@ -50,11 +50,27 @@ test("focused Windows request cannot enter release qualification or broaden scop
  assert.throws(()=>assertAuditRequest(event,{...network,profile:"run-anything"},details));
  const read=name=>readFileSync(new URL("../.github/workflows/"+name,import.meta.url),"utf8");
  const audit=read("atlas-windows-audit.yml"),native=read("atlas-0-11-v6-windows.yml");
- assert.equal(audit.match(/if: needs.gate.outputs.network_only == 'false'/g)?.length,2);
+ assert.equal(audit.match(/if: needs.gate.outputs.network_only == 'false' && needs.gate.outputs.external_only == 'false'/g)?.length,2);
  assert.match(audit,/audit_network_only:.*network_only == 'true'/);
  assert.match(native,/if: inputs.audit_network_only && !inputs.audit_only/);
  assert.match(native,/id: network_qualification\n\s+continue-on-error: .* !inputs.audit_network_only/);
  for(const name of ["Prepare real 1212 Work user-path IWXA package","Prepare independent Atlas 0.12 resource alternative IWXA","Prepare independent multi-Work amendment IWXA"])
-   assert.ok(native.includes("- name: "+name+"\n        shell: pwsh"),name);
- assert.ok(native.includes("Require all independent native qualifications\n        if: ${{ !inputs.audit_network_only }}"));
+   assert.ok(native.includes("- name: "+name+"\n        if: ${{ !inputs.audit_external_only }}\n        shell: pwsh"),name);
+ assert.ok(native.includes("Require all independent native qualifications\n        if: ${{ !inputs.audit_network_only && !inputs.audit_external_only }}"));
+});
+
+test("external add-only request is a separate no-distribution focused audit",()=>{
+ const external={...request,profile:externalAuditProfile};
+ assert.equal(assertAuditRequest(event,external,details),prepared);
+ assert.throws(()=>assertQualificationRequest(event,external,details));
+ assert.throws(()=>assertAuditRequest(event,{...external,commands:["anything"]},details));
+ assert.throws(()=>assertAuditRequest(event,external,{...details,parents:[prepared,head]}));
+ const read=name=>readFileSync(new URL("../.github/workflows/"+name,import.meta.url),"utf8");
+ const audit=read("atlas-windows-audit.yml"),native=read("atlas-0-11-v6-windows.yml");
+ assert.match(audit,/audit_external_only:.*external_only == 'true'/);
+ assert.match(native,/if: inputs.audit_external_only && \(!inputs.audit_only \|\| inputs.audit_network_only\)/);
+ assert.match(native,/Qualify installed independent external add-only portfolio\n        if: inputs.audit_external_only/);
+ assert.match(native,/Qualify exact large-portfolio dependency navigation\n        if: .* !inputs.audit_external_only/);
+ assert.match(native,/ATLAS_EXTERNAL_CHECKPOINTS_MISSING/);
+ assert.match(native,/ATLAS_EXTERNAL_READBACK_MISSING/);
 });
