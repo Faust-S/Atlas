@@ -1,0 +1,6 @@
+{
+  "workflow": "atlas-center-audit",
+  "profile": "installed-file-handoff-no-distribution",
+  "prepared_sha": "33592f07983a2ea4e6b8c44bd223e0bb3bcdb63e",
+  "reason": "Windows run confirmed native exports and normal organization setup, but located the Center file button only in UIA inventory. Verify focused keyboard activation of the exact button; retain real system dialogs and exact cold WorkRef/owner Store checks."
+}
