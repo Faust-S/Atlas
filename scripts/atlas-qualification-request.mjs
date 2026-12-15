@@ -9,8 +9,17 @@ export const pins=Object.freeze({
  centerAtlas:"e5cc6ff593aa12eec3da8e8940ad5af5819b66fd",
  setupCore:"0ef7544e2a6fd5fab5994f7f25abbb960063908c"
 });
+export const auditWorkflow="atlas-windows-audit";
+export const auditRequestPath=".github/ci-requests/"+auditWorkflow+".json";
+export const auditProfile="source-and-installed-windows-no-distribution";
 const sha=value=>typeof value==="string"&&/^[0-9a-f]{40}$/.test(value);
-export function assertQualificationRequest(event,request,{head,parents,changes}){
+export function assertQualificationRequest(event,request,details){
+ return assertRequest(event,request,details,{workflow,profile,requestPath});
+}
+export function assertAuditRequest(event,request,details){
+ return assertRequest(event,request,details,{workflow:auditWorkflow,profile:auditProfile,requestPath:auditRequestPath});
+}
+function assertRequest(event,request,{head,parents,changes},{workflow,profile,requestPath}){
  const exactKeys=(value,keys)=>value&&typeof value==="object"&&!Array.isArray(value)&&
   JSON.stringify(Object.keys(value).sort())===JSON.stringify([...keys].sort());
  if(!exactKeys(request,["workflow","prepared_sha","profile","pins","reason"])||

@@ -20,7 +20,7 @@ export function assertQualifiedDevelopmentArtifact(workflow){
  }
  assert.match(gate.step,/throw "ATLAS12_NATIVE_HOLD /);
  assert.doesNotMatch(gate.step,/^        continue-on-error: true$/m);
- assert.match(upload.step,/^        if: success\(\)$/m);
+ assert.match(upload.step,/^        if: success\(\) && !inputs\.audit_only$/m);
  assert.match(upload.step,/^        uses: actions\/upload-artifact@v4$/m);
  assert.ok(upload.step.includes("          name: Atlas-0.13.1-qualified-development-"+'$'+"{{ inputs.prepared_sha || github.sha }}\n"));
  assert.match(upload.step,/^          path: \|\n            artifacts\/IWXA-Atlas-0\.13\.1-Setup\.exe\n            artifacts\/IWXA-Atlas-0\.13\.1-Setup\.exe\.sha256$/m);

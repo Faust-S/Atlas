@@ -1,13 +1,16 @@
 import {readFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
-import {assertQualificationRequest,requestPath,pins} from "./atlas-qualification-request.mjs";
+import {assertAuditRequest,assertQualificationRequest,auditRequestPath,requestPath,pins} from "./atlas-qualification-request.mjs";
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8"}).trim();
 const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
-const request=JSON.parse(readFileSync(requestPath,"utf8"));
+const mode=process.argv[2];
+if(mode!==undefined&&mode!=="audit")throw Error("ATLAS_CI_UNSUPPORTED_MODE");
+const audit=mode==="audit";
+const request=JSON.parse(readFileSync(audit?auditRequestPath:requestPath,"utf8"));
 const head=git("rev-parse","HEAD");
 if(process.env.GITHUB_EVENT_NAME!=="push"||head!==process.env.GITHUB_SHA)
  throw Error("ATLAS_CI_WRONG_EVENT_OR_HEAD");
-const prepared=assertQualificationRequest(event,request,{
+const prepared=(audit?assertAuditRequest:assertQualificationRequest)(event,request,{
  head,parents:git("show","-s","--format=%P",head).split(/\s+/),
  changes:git("diff-tree","--no-commit-id","--name-status","-r",head)
 });
