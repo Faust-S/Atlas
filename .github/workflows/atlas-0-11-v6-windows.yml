@@ -11,6 +11,9 @@ on:
       audit_only:
         type: boolean
         default: false
+      audit_network_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +37,11 @@ jobs:
         shell: pwsh
         run: |
           if ((git rev-parse HEAD) -ne '${{ inputs.prepared_sha || github.sha }}') { throw 'ATLAS_PREPARED_SHA_MISMATCH' }
+
+      - name: Require audit mode for a focused run
+        if: inputs.audit_network_only && !inputs.audit_only
+        shell: pwsh
+        run: throw 'ATLAS_NETWORK_REQUIRES_NO_DISTRIBUTION_AUDIT'
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -107,6 +115,7 @@ jobs:
           "ATLAS06_VISUAL_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Prepare existing two-project calendar IWXA package
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -140,6 +149,7 @@ jobs:
           "ATLAS12_PLAN_ALTERNATIVES_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Prepare independently imported stale proposal IWXA
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -151,6 +161,7 @@ jobs:
           "ATLAS_PLAN_REVIEW_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Prepare independent coordinated four-project IWXA
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -162,6 +173,7 @@ jobs:
           "ATLAS12_PORTFOLIO_PLAN_SETS_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Prepare independent resource-leveling IWXA
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -173,6 +185,7 @@ jobs:
           "ATLAS12_RESOURCE_LEVELING_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Prepare independent Work resource-leveling IWXA
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -184,6 +197,7 @@ jobs:
           "ATLAS12_WORK_LEVELING_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Prepare independent resource-conflict decision IWXA
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -201,6 +215,7 @@ jobs:
           "ATLAS12_CONFLICT_FOUR_IWXA=$four" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Qualify installed native UI with Windows accessibility API
+        if: ${{ !inputs.audit_network_only }}
         shell: pwsh
         timeout-minutes: 25
         run: |
@@ -218,6 +233,7 @@ jobs:
       # A failing resource scenario must not hide a separate compound scenario.
       # The final gate below still rejects either failed qualification.
       - name: Qualify resource choices and dependency routes
+        if: ${{ !inputs.audit_network_only }}
         id: resource_qualification
         continue-on-error: true
         shell: pwsh
@@ -228,6 +244,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_RESOURCE_ALTERNATIVES_FAIL' }
 
       - name: Qualify multi-Work scenarios, approved plan application and cold restore
+        if: ${{ !inputs.audit_network_only }}
         id: compound_qualification
         continue-on-error: true
         shell: pwsh
@@ -238,6 +255,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_PLAN_ALTERNATIVES_FAIL' }
 
       - name: Qualify stale proposal review and explicit application
+        if: ${{ !inputs.audit_network_only }}
         id: review_qualification
         continue-on-error: true
         shell: pwsh
@@ -248,6 +266,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS_NATIVE_PLAN_REVIEW_FAIL' }
 
       - name: Qualify recovery alternatives and ordinary proposal application
+        if: ${{ !inputs.audit_network_only }}
         id: recovery_qualification
         continue-on-error: true
         shell: pwsh
@@ -258,6 +277,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_PLAN_RECOVERY_FAIL' }
 
       - name: Qualify coordinated portfolio comparison, separate approval and atomic application
+        if: ${{ !inputs.audit_network_only }}
         id: coordinated_qualification
         continue-on-error: true
         shell: pwsh
@@ -268,6 +288,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_PORTFOLIO_PLAN_SET_FAIL' }
 
       - name: Qualify bounded resource leveling and ordinary proposal application
+        if: ${{ !inputs.audit_network_only }}
         id: leveling_qualification
         continue-on-error: true
         shell: pwsh
@@ -278,6 +299,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_LEVELING_FAIL' }
 
       - name: Qualify Work reserve leveling and ordinary proposal application
+        if: ${{ !inputs.audit_network_only }}
         id: work_leveling_qualification
         continue-on-error: true
         shell: pwsh
@@ -288,6 +310,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_WORK_LEVELING_FAIL' }
 
       - name: Qualify the unified resource conflict decision route
+        if: ${{ !inputs.audit_network_only }}
         id: conflict_resolution_qualification
         continue-on-error: true
         shell: pwsh
@@ -297,11 +320,18 @@ jobs:
           python desktop/tests/installed-atlas12-resource-conflict-resolution.py
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS12_NATIVE_CONFLICT_RESOLUTION_FAIL' }
 
+      - name: Prepare focused Windows UI driver
+        if: inputs.audit_network_only
+        shell: pwsh
+        run: |
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS11_NATIVE_UIA_MISSING' }
+
       - name: Qualify exact large-portfolio dependency navigation
         id: network_qualification
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.audit_network_only }}
         shell: pwsh
-        timeout-minutes: 16
+        timeout-minutes: ${{ inputs.audit_network_only && 35 || 16 }}
         run: |
           $ErrorActionPreference = 'Stop'
           $archive = Join-Path $env:RUNNER_TEMP 'atlas-unified-network.iwxa'
@@ -314,6 +344,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ATLAS_UNIFIED_NATIVE_NETWORK_FAIL' }
 
       - name: Require all independent native qualifications
+        if: ${{ !inputs.audit_network_only }}
         id: native_qualification_gate
         shell: pwsh
         env:
