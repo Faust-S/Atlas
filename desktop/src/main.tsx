@@ -160,6 +160,29 @@ function Badge({children,tone="neutral"}:{children:React.ReactNode;tone?:string}
 function Action({children,onClick,primary=false,disabled=false,title,autoFocus=false,ariaLabel}:{children:React.ReactNode;onClick:()=>void;primary?:boolean;disabled?:boolean;title?:string;autoFocus?:boolean;ariaLabel?:string}){
  return <button type="button" disabled={disabled} title={title} aria-label={ariaLabel} autoFocus={autoFocus} className={"action-button"+(primary?" primary":"")} onClick={onClick}>{children}</button>;
 }
+function keepPortfolioDialogTab(event:React.KeyboardEvent<HTMLDialogElement>){
+ if(event.key!=="Tab")return;
+ const stops=[...event.currentTarget.querySelectorAll<HTMLElement>('[tabindex="0"],button:not([disabled])')];
+ const boundary=event.shiftKey?stops[0]:stops.at(-1);
+ if(event.target!==boundary)return;
+ event.preventDefault();
+ (event.shiftKey?stops.at(-1):stops[0])?.focus();
+}
+function usePortfolioDialog(open:boolean,dialogRef:React.RefObject<HTMLDialogElement|null>,
+ openerRef:React.RefObject<HTMLElement|null>,initialFocus:string){
+ useEffect(()=>{
+  if(!open)return;
+  const dialog=dialogRef.current,opener=openerRef.current;
+  if(!dialog)return;
+  // Native modality keeps the underlying portfolio inert.
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>(initialFocus)?.focus();
+  return ()=>{
+   dialog.close();
+   if(opener?.isConnected)opener.focus({preventScroll:true});
+  };
+ },[open,dialogRef,openerRef,initialFocus]);
+}
 function Metric({value,label,note}:{value:number|string;label:string;note?:string}){
  return <div className="metric"><small>{label}</small><strong>{value}</strong>{note&&<small>{note}</small>}</div>;
 }
@@ -539,20 +562,14 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [pendingImport,setPendingImport]=useState<ImportPreview|null>(null);
  const importDialog=useRef<HTMLDialogElement>(null);
  const importOpener=useRef<HTMLElement|null>(null);
- const importPreviewOpen=pendingImport!==null;
+ usePortfolioDialog(pendingImport!==null,importDialog,importOpener,".atlas-import-actions button");
+ const historyDialog=useRef<HTMLDialogElement>(null);
+ const historyOpener=useRef<HTMLElement|null>(null);
+ const [historyBlocked,setHistoryBlocked]=useState(false);
+ usePortfolioDialog(savedVersions!==null,historyDialog,historyOpener,".atlas-history-actions button");
  useEffect(()=>{
-  if(!importPreviewOpen)return;
-  const dialog=importDialog.current;
-  const opener=importOpener.current;
-  if(!dialog)return;
-  // Use the browser's modal layer so the underlying portfolio is inert.
-  dialog.showModal();
-  dialog.querySelector<HTMLButtonElement>(".atlas-import-actions button")?.focus();
-  return ()=>{
-   dialog.close();
-   if(opener?.isConnected)opener.focus({preventScroll:true});
-  };
- },[importPreviewOpen]);
+  if(historyBlocked)historyDialog.current?.querySelector<HTMLButtonElement>(".atlas-history-actions button")?.focus();
+ },[historyBlocked]);
  const importInvalidated=pendingImport?.invalidated===true;
  useEffect(()=>{
   if(importInvalidated)importDialog.current?.querySelector<HTMLButtonElement>(".atlas-import-actions button")?.focus();
@@ -2057,16 +2074,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
- const rememberImportOpener=()=>{
+ const rememberPortfolioDialogOpener=(opener:React.RefObject<HTMLElement|null>)=>{
   const active=rootRef.current?.getRootNode() as Document|ShadowRoot|undefined;
   const control=active?.activeElement;
-  importOpener.current=control instanceof HTMLElement && rootRef.current?.contains(control)
+  opener.current=control instanceof HTMLElement && rootRef.current?.contains(control)
    ?control.closest("details:not([open])")?.querySelector<HTMLElement>("summary")??control:null;
  };
  const importIwxa=async()=>{
   if(!requireClosedForm()||busyRef.current||!ready)return;
   if(dirty){issue(Error("Сначала сохраните изменения или отмените их перед импортом."));return}
-  rememberImportOpener();
+  rememberPortfolioDialogOpener(importOpener);
   busyRef.current=true;setBusy(true);
   try{
    const startedWith=latestSnapshot.current,expectedGeneration=generation;
@@ -2091,7 +2108,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const importJson=async()=>{
   if(!requireClosedForm()||busyRef.current||!ready)return;
   if(dirty){issue(Error("Сначала сохраните изменения или отмените их перед импортом."));return}
-  rememberImportOpener();
+  rememberPortfolioDialogOpener(importOpener);
   busyRef.current=true;setBusy(true);
   try{
    const startedWith=latestSnapshot.current;
@@ -2145,15 +2162,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  };
  const showNativeHistory=async()=>{
   if(!requireClosedForm()||busyRef.current||!ready||dirty||!persisted)return;
+  rememberPortfolioDialogOpener(historyOpener);
   busyRef.current=true;setBusy(true);
   try{
    const entries=await invoke<HistoryEntry[]>("atlas_list_history",{expectedGeneration:generation});
-   setSelectedHistory(null);setNativeHistoryLimit(40);setSavedVersions(entries);setMessage("");setError("");
+   setHistoryBlocked(false);setSelectedHistory(null);setNativeHistoryLimit(40);setSavedVersions(entries);setMessage("");setError("");
   }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
  };
  const restoreHistoricalVersion=async(item:HistoryEntry)=>{
   if(savedVersions===null||!savedVersions.some(row=>row.generation===item.generation)||
-   selectedHistory?.generation!==item.generation||
+   selectedHistory?.generation!==item.generation||historyBlocked||
    busyRef.current||dirtyRef.current||editorOpenRef.current)return;
   // The selected revision is reviewed and explicitly confirmed inside the
   // version dialog; no blocking WebView2 JavaScript confirm is required.
@@ -2174,7 +2192,12 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    selectProject(null,true);setSelectedHistory(null);
    setMessage("Архивная редакция "+item.revision+" восстановлена, сохранена новым поколением и перечитана.");
    setError("");
-  }catch(e){issue(e)}finally{busyRef.current=false;setBusy(false)}
+  }catch(e){
+   // A write may have completed even if its native reply was lost.
+   // Require a fresh read; do not replay a request from this history view.
+   setHistoryBlocked(true);
+   issue(Error("Не повторяйте восстановление. Закройте историю и выберите «Перечитать портфель с диска». "+deepFreezeError(e)));
+  }finally{busyRef.current=false;setBusy(false)}
  };
  const restore=async()=>{
   if(!confirmAction("Восстановить предыдущую исправную редакцию? Повреждённый индекс будет сохранён в карантине."))return;
@@ -4429,14 +4452,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    {pendingImport!==null&&<dialog ref={importDialog}
     className="atlas-close-dialog atlas-import-dialog" aria-labelledby="atlas-import-preview-title"
     onCancel={event=>{event.preventDefault();if(!busyRef.current)setPendingImport(null);}}
-    onKeyDown={event=>{
-     if(event.key!=="Tab")return;
-     const stops=[...event.currentTarget.querySelectorAll<HTMLElement>('[tabindex="0"],button:not([disabled])')];
-     const boundary=event.shiftKey?stops[0]:stops.at(-1);
-     if(event.target!==boundary)return;
-     event.preventDefault();
-     (event.shiftKey?stops.at(-1):stops[0])?.focus();
-    }}>
+    onKeyDown={keepPortfolioDialogTab}>
      <div className="atlas-import-body" tabIndex={0} aria-label="Содержимое и последствия импорта">
       <h2 id="atlas-import-preview-title">{pendingImport.format==="iwxa"?"Открыть архив .iwxa":"Открыть резервную копию JSON"}</h2>
      <p>Проверьте содержимое копии. При замене портфеля она заменит текущие проекты, но пока ничего не изменено.</p>
@@ -4473,14 +4489,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       {!pendingImport.invalidated&&<Action primary={pendingImport.summary.current.projects===0} disabled={busy} onClick={()=>void applyPendingImport("replace")}>Заменить портфель в черновике</Action>}
      </div>
    </dialog>}
-   {savedVersions!==null&&<div className="atlas-close-overlay">
-    <section className="atlas-close-dialog atlas-history-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-versions-title">
-     <div className="atlas-history-body">
+   {savedVersions!==null&&<dialog ref={historyDialog}
+    className="atlas-close-dialog atlas-history-dialog" aria-labelledby="atlas-versions-title"
+    onCancel={event=>{event.preventDefault();if(!busyRef.current){setSavedVersions(null);setSelectedHistory(null);}}}
+    onKeyDown={keepPortfolioDialogTab}>
+     <div className="atlas-history-body" tabIndex={0} aria-label="Список сохранённых редакций">
       <h2 id="atlas-versions-title">История сохранений</h2>
       <p>Вы можете вернуть более раннюю версию. Текущий портфель сохранится в истории, если понадобится вернуться к нему.</p>
       {savedVersions.length?<div className="table-scroll"><table><thead><tr><th>Редакция</th><th>Проекты</th><th>Действие</th></tr></thead><tbody>
        {savedVersions.slice(0,nativeHistoryLimit).map(item=><tr key={item.generation}><td>{item.revision}</td><td>{item.projects}</td><td>
-        <Action disabled={busy} onClick={()=>{setSelectedHistory(item);setError("")}}>
+        <Action disabled={busy||historyBlocked} onClick={()=>{setSelectedHistory(item);setError("")}}>
          {selectedHistory?.generation===item.generation?"Выбрано":"Выбрать редакцию"}</Action>
        </td></tr>)}
       </tbody></table></div>:<p className="minor">Предыдущих редакций ещё нет. Они появляются после повторных сохранений.</p>}
@@ -4490,17 +4508,16 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       {error&&<p className="alert error" role="alert">Не удалось восстановить: {error}</p>}
      </div>
      <div className="atlas-history-actions">
-      {selectedHistory&&<p role="status">Выбрана редакция <strong>{selectedHistory.revision}</strong>
+      {selectedHistory&&!historyBlocked&&<p role="status">Выбрана редакция <strong>{selectedHistory.revision}</strong>
        ({selectedHistory.projects} проектов). Текущая редакция {data.revision}
        ({data.projects.length} проектов) останется в истории. Это замена портфеля, не объединение.</p>}
       <div className="button-row">
        <Action autoFocus disabled={busy} onClick={()=>{setSavedVersions(null);setSelectedHistory(null)}}>Закрыть</Action>
-       {selectedHistory&&<Action primary disabled={busy} onClick={()=>void restoreHistoricalVersion(selectedHistory)}>
+       {selectedHistory&&!historyBlocked&&<Action primary disabled={busy} onClick={()=>void restoreHistoricalVersion(selectedHistory)}>
         Восстановить выбранную редакцию</Action>}
       </div>
      </div>
-    </section>
-   </div>}
+   </dialog>}
    {closeGuard&&<div className="atlas-close-overlay">
     <section className="atlas-close-dialog" role="dialog" aria-modal="true" aria-labelledby="atlas-close-title">
      <h2 id="atlas-close-title">Закрыть IWXA Atlas?</h2>

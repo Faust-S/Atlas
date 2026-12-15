@@ -81,3 +81,12 @@ test("installed file chooser rejects unrelated System Properties dialogs",()=>{
  assert.match(driver,/choose_json_file\(exported,save=True\)/);
  assert.doesNotMatch(driver,/if kind=="#32770" or name\.strip\(\)\.lower\(\)/);
 });
+
+test("saved history confines keyboard focus and requires a new read after an uncertain restore",()=>{
+ assert.match(ui,/usePortfolioDialog\(savedVersions!==null,historyDialog,historyOpener/);
+ assert.match(ui,/<dialog ref=\{historyDialog\}/);
+ assert.match(ui,/onKeyDown=\{keepPortfolioDialogTab\}/);
+ assert.match(ui,/selectedHistory\?\.generation!==item\.generation\|\|historyBlocked/);
+ assert.match(ui,/setHistoryBlocked\(true\);\s*issue\(Error\("Не повторяйте восстановление/);
+ assert.match(ui,/selectedHistory&&!historyBlocked&&<Action primary/);
+});
