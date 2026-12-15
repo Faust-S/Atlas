@@ -20,7 +20,7 @@ spec.loader.exec_module(base)
 native,v,d,click,find=base.native,base.v,base.d,base.click,base.find
 ARCHIVE=Path(os.environ['ATLAS_UNIFIED_NETWORK_IWXA'])
 
-def enter_search(name,value):
+def enter_search(name,value,*,focused_by_route=False):
     # An Edit can be geometrically inside the window yet under a sticky
     # navigation layer. Require a real hit and read back the native value
     # before checking the product's actual filtered result.
@@ -28,7 +28,8 @@ def enter_search(name,value):
     point=native.physical_button_point(field)
     if point is None or win32gui.GetForegroundWindow()!=d.handle:
         raise AssertionError('Native search is not uncovered in the foreground Atlas window: '+name)
-    mouse.click(coords=point)
+    if not focused_by_route:
+        mouse.click(coords=point)
     until=time.monotonic()+3
     while time.monotonic()<until:
         fields=[e for e in d.window().descendants(control_type='Edit')
@@ -37,7 +38,8 @@ def enter_search(name,value):
             break
         time.sleep(.1)
     else:
-        raise AssertionError('Native search did not acquire keyboard focus after its physical click: '+name)
+        raise AssertionError('Native search did not acquire keyboard focus after '+
+                             ('the visible search shortcut: ' if focused_by_route else 'its physical click: ')+name)
     if win32gui.GetForegroundWindow()!=d.handle:
         raise AssertionError('Atlas was no longer foreground before native search input: '+name)
     keyboard.send_keys('^a')
@@ -184,7 +186,8 @@ def qualify():
     d.wait_text('Начало не указано; завершение: 2026-11-12',35)
     assert d.head()==saved
     v.capture('atlas-unified-plan-fact-820')
-    enter_search('Поиск работ план-факт','Work 119-1')
+    click('К поиску работ')
+    enter_search('Поиск работ план-факт','Work 119-1',focused_by_route=True)
     d.wait_text('Работ в сравнении: 1 из 10.',35)
     click('Открыть работу план-факт Work 119-1')
     d.wait_text('Изменить работу',35)
@@ -528,6 +531,8 @@ def qualify():
     d.wait_text('Проектов в графике: 1 из 120.',35)
     click('Открыть график проекта Project 118')
     d.window_title_contains('Project 118',25)
+    assert d.head()==assessed_head
+    print('ATLAS_PORTFOLIO_COLD_SEARCH_EXACT_PROJECT_PASS',flush=True)
     native.click_named('План / факт (раздел Atlas)','Button')
     click('Открыть прогноз исполнения')
     find('История оценок исполнения (1)')
