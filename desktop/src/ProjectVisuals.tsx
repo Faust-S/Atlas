@@ -19,6 +19,47 @@ const trim=(value:string,max=110)=>value.length>max?value.slice(0,max-1)+'…':v
 const ganttDurationLabel=(row:{durationDays:number;durationUnit?:string})=>
  row.durationDays+(row.durationUnit==='working_days'?' раб. дн.':' кал. дн.');
 
+// Expanded charts keep their live view and scroll state, but must behave like
+// the modal they advertise: background controls are inert and focus stays in it.
+function useExpandedChart(expanded:boolean,setExpanded:(value:boolean)=>void){
+ const panel=useRef<HTMLElement|null>(null);
+ const opener=useRef<HTMLButtonElement|null>(null);
+ useEffect(()=>{
+  if(!expanded||!panel.current)return;
+  const chart=panel.current;
+  const root=chart.closest('.app-shell,.atlas-host-root');
+  const changed:HTMLElement[]=[];
+  if(root)for(let child:Element|null=chart;child&&child!==root;child=child.parentElement){
+   for(const sibling of Array.from(child.parentElement?.children??[])){
+    if(sibling!==child&&sibling instanceof HTMLElement&&!sibling.inert){
+     sibling.inert=true;changed.push(sibling);
+    }
+   }
+  }
+  opener.current?.focus({preventScroll:true});
+  return ()=>{for(const node of changed)node.inert=false};
+ },[expanded]);
+ const close=()=>{
+  opener.current?.focus({preventScroll:true});
+  setExpanded(false);
+ };
+ const keyDown=(event:React.KeyboardEvent<HTMLElement>)=>{
+  if(!expanded||event.defaultPrevented)return;
+  if(event.key==='Escape'){
+   event.preventDefault();event.stopPropagation();close();return;
+  }
+  if(event.key!=='Tab')return;
+  const stops=Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+   'button,input,select,textarea,a[href],summary,[tabindex]')).filter(el=>
+    el.tabIndex>=0&&!el.matches(':disabled')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+  const first=stops[0],last=stops.at(-1);
+  if(event.shiftKey?event.target!==first:event.target!==last)return;
+  event.preventDefault();
+  (event.shiftKey?last:first)?.focus();
+ };
+ return {panel,opener,keyDown,close};
+}
+
 export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,portfolioStart,shiftDays,projectStatus,unavailableOrigins,calendarDrafts,calendarLibrary,onRecordWorkCalendar,onSaveCalendarDraft,onRemoveCalendarDraft,onRepairCalendarDraft,onOpenWork,onOpenProject,onEditDates}:{
  schedule:CPM;projectStart:string|null;recordedStart:string|null;projectDue:string|null;portfolioStart:string|null;
  shiftDays:number|null;projectStatus:string;
@@ -44,6 +85,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
  const ganttScroller=useRef<HTMLDivElement|null>(null);
  const resetRowPage=()=>{setRowPage(0);setGanttFocusId(null)};
  const [expanded,setExpanded]=useState(false);
+ const expandedChart=useExpandedChart(expanded,setExpanded);
  const [workingScenarioOpen,setWorkingScenarioOpen]=useState(false);
  const [weekPreset,setWeekPreset]=useState<'five'|'six'|'custom'>('five');
  const [customWeekdays,setCustomWeekdays]=useState<number[]>([1,2,3,4,5]);
@@ -229,12 +271,6 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
    a.title.localeCompare(b.title,'ru'));
   return {shifted:affected.length,matching,visible:matching.slice(0,workingLimit)};
  },[workingScenario,workingShowAll,workingQuery,workingLimit,workingLastToggledId]);
- useEffect(()=>{
-  if(!expanded)return;
-  const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();setExpanded(false)}};
-  window.addEventListener('keydown',close);
-  return ()=>window.removeEventListener('keydown',close);
- },[expanded]);
  const view=useMemo(()=>ganttViewport(schedule,{scale,offset,startDate:projectStart,dueDate:projectDue} as any),
   [schedule,scale,offset,projectStart,projectDue]);
  const missedDeadlineTotal=useMemo(()=>view.rows.filter((row:any)=>row.missedDeadline).length,[view]);
@@ -269,14 +305,14 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
   {view.ticks.map((tick:any)=><span className="atlas-gantt-guide" aria-hidden="true" key={key+'-tick-'+tick.day} style={{left:tick.positionPct+'%'}}/>)}
   {view.deadline&&<span className="atlas-gantt-deadline" aria-hidden="true" title={'Контрольный срок: '+view.deadline.label} style={{left:view.deadline.positionPct+'%'}}/>}
  </>;
- return <section className={'surface atlas-gantt-panel'+(expanded?' is-expanded':'')} role={expanded?'dialog':undefined}
+ return <section ref={expandedChart.panel} onKeyDown={expandedChart.keyDown} className={'surface atlas-gantt-panel'+(expanded?' is-expanded':'')} role={expanded?'dialog':undefined}
   aria-label={expanded?'Развёрнутый график работ':undefined} aria-modal={expanded?'true':undefined}>
   <div className="section-heading"><div><h2>График работ</h2>
    <p>Даты рассчитаны по связям работ. Выполнение не означает приёмку результата.</p></div>
    <div className="button-row"><span className="status-chip">{schedule.rows.length} работ · {schedule.durationDays} дн.</span>
     <button type="button" className="action-button" onClick={()=>{setExpanded(false);onEditDates()}}>Плановые даты</button>
-    <button type="button" className="action-button" aria-expanded={expanded}
-     onClick={()=>setExpanded(v=>!v)}>{expanded?'Свернуть график':'Развернуть график'}</button></div></div>
+    <button type="button" ref={expandedChart.opener} className="action-button" aria-expanded={expanded}
+     onClick={()=>expanded?expandedChart.close():setExpanded(true)}>{expanded?'Свернуть график':'Развернуть график'}</button></div></div>
   <div className="atlas-gantt-tools">
    <label>Масштаб <select value={scale} onChange={e=>{setScale(e.target.value as Mode);setOffset(0);resetRowPage()}}>
     <option value="fit">Весь проект</option><option value="30">30 дней</option><option value="90">90 дней</option>
@@ -579,13 +615,8 @@ export function ProjectDependencyDiagram({schedule,onOpenWork,focusWorkId=null}:
  const [query,setQuery]=useState('');
  const [matchIndex,setMatchIndex]=useState(0);
  const [expanded,setExpanded]=useState(false);
+ const expandedChart=useExpandedChart(expanded,setExpanded);
  const graphViewportRef=useRef<HTMLDivElement|null>(null);
- useEffect(()=>{
-  if(!expanded)return;
-  const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();setExpanded(false)}};
-  window.addEventListener('keydown',close);
-  return ()=>window.removeEventListener('keydown',close);
- },[expanded]);
  const matches=useMemo(()=>query.trim()?schedule.rows.filter(row=>row.title.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU'))):[],[schedule,query]);
  const activeMatch=matches[Math.min(matchIndex,Math.max(0,matches.length-1))];
  const focusedId=activeMatch?.id||(!query.trim()?focusWorkId:null);
@@ -598,11 +629,11 @@ export function ProjectDependencyDiagram({schedule,onOpenWork,focusWorkId=null}:
   scroller.scrollLeft=Math.max(0,node.x+node.width/2-scroller.clientWidth/2);
   scroller.scrollTop=Math.max(0,node.y+node.height/2-scroller.clientHeight/2);
  },[focusWorkId,focusedId,display]);
- return <div className={'atlas-dag-panel'+(expanded?' is-expanded':'')} role={expanded?'dialog':undefined}
+ return <div ref={node=>{expandedChart.panel.current=node}} onKeyDown={expandedChart.keyDown} className={'atlas-dag-panel'+(expanded?' is-expanded':'')} role={expanded?'dialog':undefined}
   aria-label={expanded?'Развёрнутый граф зависимостей':undefined} aria-modal={expanded?'true':undefined}>
   <div className="atlas-graph-tools">
-   <button type="button" className="action-button" aria-expanded={expanded}
-    onClick={()=>setExpanded(v=>!v)}>{expanded?'Свернуть граф':'Развернуть граф'}</button><label>Найти работу <input type="search" value={query} placeholder="Название или фрагмент" onChange={e=>{setQuery(e.target.value);setMatchIndex(0)}}/></label>
+   <button type="button" ref={expandedChart.opener} className="action-button" aria-expanded={expanded}
+    onClick={()=>expanded?expandedChart.close():setExpanded(true)}>{expanded?'Свернуть граф':'Развернуть граф'}</button><label>Найти работу <input type="search" value={query} placeholder="Название или фрагмент" onChange={e=>{setQuery(e.target.value);setMatchIndex(0)}}/></label>
    {!!query.trim()&&<><span className="atlas-range">{matches.length?String(Math.min(matchIndex+1,matches.length))+' из '+matches.length+' совпадений':'Нет совпадений'}</span>
     <button type="button" className="action-button" disabled={matchIndex<=0} onClick={()=>setMatchIndex(i=>Math.max(0,i-1))}>←</button>
     <button type="button" className="action-button" disabled={matchIndex>=matches.length-1} onClick={()=>setMatchIndex(i=>Math.min(matches.length-1,i+1))}>→</button>
