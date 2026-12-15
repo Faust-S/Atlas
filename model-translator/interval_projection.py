@@ -11,6 +11,9 @@ SCHEMA = 'interval-requests/1'
 
 def project_intervals(text):
     source = parse(text)
+    if type(source) is dict and source.get('schema') == 'interval-requests/2':
+        from planned_ir import project_planned
+        return project_planned(source, text)
     fields(source, 'schema id time capacities requests', '$')
     require(source['schema'] == SCHEMA, '$.schema', 'unsupported_schema')
     require(type(source['id']) is str and IDENT.fullmatch(source['id']), '$.id', 'invalid_identifier')

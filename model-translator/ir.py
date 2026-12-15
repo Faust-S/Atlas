@@ -126,6 +126,9 @@ def expression(x, state, params, path, depth=0, receiver=None, clock=False):
 
 def load_ir(text):
     m = parse(text)
+    if type(m) is dict and m.get('schema') == 'model-translator/7':
+        from planned_ir import load_planned
+        return load_planned(m)
     require(type(m) is dict and m.get('schema') in ('model-translator/1', 'model-translator/2', 'model-translator/3', 'model-translator/4', 'model-translator/5', 'model-translator/6'), '$.schema', 'unsupported_schema')
     extended = m['schema'] != 'model-translator/1'
     dependencies_enabled = m['schema'] == 'model-translator/6'
