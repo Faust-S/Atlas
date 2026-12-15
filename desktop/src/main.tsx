@@ -1982,7 +1982,11 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    inspectorEditorReturnRef.current=false;
    editorDirtyRef.current=false;setEditor(null);
    if(!returnToPreview&&(embedded||window.innerWidth<=1220))setInspector(false);
-  }catch(e){issue(e)}
+  }catch(e){
+   if(deepFreezeError(e)==="Dependency cycle")
+    issue(Error("Эта связь создаёт цикл: работы будут зависеть друг от друга по замкнутой цепочке. Связь не добавлена. Выберите другую пару работ или отмените правку."));
+   else issue(e);
+  }
  };
  const save=async():Promise<boolean>=>{
   if(executionFactsPendingRef.current){
