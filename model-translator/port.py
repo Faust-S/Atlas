@@ -3,6 +3,7 @@ import json
 import sys
 from python_projection import extract_python, SCHEMA as PYTHON_SCHEMA
 from python_catalog import inspect_python, SCHEMA as CATALOG_SCHEMA
+from python_inputs import check_python_inputs, SCHEMA as INPUT_CHECK_SCHEMA
 from interval_projection import project_intervals, SCHEMA
 from compiler import BACKENDS, compile_model, digest, fields, Invalid, LIMIT, parse, require, VERSION
 
@@ -12,8 +13,11 @@ def dispatch(text):
         r = parse(text)
         fields(r, 'protocol operation source source_sha256 target' if type(r) is dict and 'target' in r else 'protocol operation source source_sha256', '$request')
         require(r['protocol'] == 'model-translator-port/1', '$request.protocol', 'unsupported_protocol')
-        require(r['operation'] in ('validate', 'compile', 'compile_intervals', 'compile_python', 'inspect_python'), '$request.operation', 'unsupported_operation')
+        require(r['operation'] in ('validate', 'compile', 'compile_intervals', 'compile_python', 'inspect_python', 'check_python_inputs'), '$request.operation', 'unsupported_operation')
         require(type(r['source']) is str and digest(r['source']) == r['source_sha256'], '$request.source', 'source_digest_mismatch')
+        if r['operation'] == 'check_python_inputs':
+            require('target' not in r, '$request.target', 'input_check_target_not_applicable')
+            return {'status': 'CHECKED', 'accepted': False, 'report': check_python_inputs(r['source'])}
         if r['operation'] == 'inspect_python':
             require('target' not in r, '$request.target', 'inspection_target_not_applicable')
             return {'status': 'INSPECTED', 'accepted': False, 'catalog': inspect_python(r['source'])}
@@ -35,8 +39,8 @@ def dispatch(text):
 
 def main():
     if sys.argv[1:] == ['capabilities']:
-        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile', 'compile_intervals', 'compile_python', 'inspect_python'], 'source_schemas': [PYTHON_SCHEMA, CATALOG_SCHEMA], 'projection_schemas': [SCHEMA, 'interval-requests/2', 'interval-requests/3'], 'schemas': ['model-translator/1', 'model-translator/2', 'model-translator/3', 'model-translator/4', 'model-translator/5', 'model-translator/6', 'model-translator/7', 'model-translator/8'], 'execution': False, 'max_request_bytes': LIMIT}
-    elif not sys.argv[1:] or sys.argv[1:] in (['validate'], ['compile'], ['compile_intervals'], ['compile_python'], ['inspect_python']):
+        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile', 'compile_intervals', 'compile_python', 'inspect_python', 'check_python_inputs'], 'source_schemas': [PYTHON_SCHEMA, CATALOG_SCHEMA, INPUT_CHECK_SCHEMA], 'projection_schemas': [SCHEMA, 'interval-requests/2', 'interval-requests/3'], 'schemas': ['model-translator/1', 'model-translator/2', 'model-translator/3', 'model-translator/4', 'model-translator/5', 'model-translator/6', 'model-translator/7', 'model-translator/8'], 'execution': False, 'max_request_bytes': LIMIT}
+    elif not sys.argv[1:] or sys.argv[1:] in (['validate'], ['compile'], ['compile_intervals'], ['compile_python'], ['inspect_python'], ['check_python_inputs']):
         raw = sys.stdin.buffer.read(LIMIT+1)
         try:
             text = raw.decode('utf-8')
@@ -47,7 +51,7 @@ def main():
         except UnicodeDecodeError:
             result = {'status': 'REJECTED', 'accepted': False, 'diagnostics': [{'path': '$request', 'code': 'invalid_utf8'}]}
     else:
-        raise SystemExit('Usage: python port.py [capabilities|validate|compile|compile_intervals|compile_python|inspect_python] < input.json')
+        raise SystemExit('Usage: python port.py [capabilities|validate|compile|compile_intervals|compile_python|inspect_python|check_python_inputs] < input.json')
     print(json.dumps(result, ensure_ascii=True, sort_keys=True, separators=(',', ':')))
     return 2 if result.get('status') == 'REJECTED' else 0
 
