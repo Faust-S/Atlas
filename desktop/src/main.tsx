@@ -2338,7 +2338,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   if(!confirmAction("Удалить «"+subject.name+"» с "+subject.items.length+" работами, "+
    subject.stages.length+" этапами, "+subject.risks.length+" рисками и историей? "+
    "Связей с другими проектами: "+linked+". Они будут удалены. "+
-   "В прежнюю сохранённую редакцию можно вернуться через историю."))return;
+   "Удаление останется в черновике до сохранения."+
+   (native&&!embedded?" История содержит только сохранённые редакции; незаписанные правки из неё не восстановить.":"")))return;
   try{mutate(dropProject(data,id),"Проект удалён из черновика. Сохраните изменение.");
    if(active===id)selectProject(null,true);
   }catch(e){issue(e)}
