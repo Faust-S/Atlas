@@ -1,0 +1,6 @@
+{
+  "workflow": "atlas-center-audit",
+  "profile": "installed-file-handoff-no-distribution",
+  "prepared_sha": "78873b23014f268c7d1bdc49281dca7d676af32d",
+  "reason": "Installed run confirmed exact button focus but no owned picker was detected after keyboard input. Use the existing native exact UIA hit-test and a physical click; classify any foreground picker without loosening ownership or sending file paths to other windows."
+}
