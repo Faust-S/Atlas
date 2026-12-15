@@ -1,0 +1,84 @@
+name: Atlas installed Windows close and save audit (no distribution)
+
+on:
+  push:
+    branches: ['ci/once/atlas-close-audit/**']
+    paths: ['.github/ci-requests/atlas-close-audit.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-native-close-audit
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      prepared_sha: ${{ steps.guard.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify exact single-purpose push
+        id: guard
+        run: node scripts/verify-atlas-close-audit-request.mjs
+  installed_close:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PREPARED_SHA: ${{ needs.gate.outputs.prepared_sha }}
+      ATLAS_SETUP_SHA: 0ef7544e2a6fd5fab5994f7f25abbb960063908c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.prepared_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Faust-S/Center
+          ref: ${{ env.ATLAS_SETUP_SHA }}
+          path: setup-core-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build exact Atlas and install only on the disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -cne $env:PREPARED_SHA -or (git -C setup-core-source rev-parse HEAD) -cne $env:ATLAS_SETUP_SHA) { throw 'ATLAS_CLOSE_SOURCE_PIN_MISMATCH' }
+          foreach($dir in @('ru.iwxa.atlas','Programs/IWXA Atlas')) {
+            if (Test-Path (Join-Path $env:LOCALAPPDATA $dir)) { throw 'ATLAS_CLOSE_PROFILE_NOT_CLEAN' }
+          }
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CLOSE_DEPS' }
+          npm run desktop:build --prefix desktop -- --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CLOSE_BUILD' }
+          ./desktop/installer/build-setup-core.ps1 -InstallForQualification
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CLOSE_INSTALL' }
+      - name: Verify system close before and after a real Windows write refusal
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:ATLAS06_VISUAL_IWXA=Join-Path $env:RUNNER_TEMP 'unused-no-archive-in-close-audit.iwxa'
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CLOSE_UI_DEPENDENCIES' }
+          $log=Join-Path $env:RUNNER_TEMP 'atlas-native-close.log'
+          python desktop/tests/installed-atlas-close-save.py | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS_CLOSE_NATIVE_FAILED' }
+          foreach($w in @('ATLAS_NATIVE_CLOSE_WRITE_REFUSAL_RETAINS_SAVED_HEAD_PASS','ATLAS_NATIVE_CLOSE_RETRY_AND_COLD_READBACK_PASS','ATLAS_NATIVE_CLOSE_DISCARD_UNCHANGED_PASS')) {
+            if (@(Get-Content $log | Where-Object {$_ -ceq $w}).Count -ne 1) { throw "ATLAS_CLOSE_WITNESS_MISSING $w" }
+          }
