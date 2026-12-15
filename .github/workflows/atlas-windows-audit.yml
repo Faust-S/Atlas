@@ -1,0 +1,120 @@
+name: Atlas Windows product audit (no installer distribution)
+
+on:
+  push:
+    branches:
+      - 'ci/once/atlas-windows-audit/**'
+    paths:
+      - '.github/ci-requests/atlas-windows-audit.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-windows-product-audit
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      prepared_sha: ${{ steps.request.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact audit request parent, diff and integration pins
+        id: request
+        run: node scripts/verify-atlas-qualification-request.mjs audit
+  source_and_original_integration:
+    needs: gate
+    uses: ./.github/workflows/manual-check.yml
+    with:
+      prepared_sha: ${{ needs.gate.outputs.prepared_sha }}
+  installed_windows:
+    needs: gate
+    uses: ./.github/workflows/atlas-0-11-v6-windows.yml
+    with:
+      prepared_sha: ${{ needs.gate.outputs.prepared_sha }}
+      audit_only: true
+  installed_upgrade_windows:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ATLAS_PREPARED_SHA: ${{ needs.gate.outputs.prepared_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.prepared_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Checkout original qualified IWXA Setup Core
+        uses: actions/checkout@v4
+        with:
+          repository: Faust-S/Center
+          ref: 0ef7544e2a6fd5fab5994f7f25abbb960063908c
+          path: setup-core-source
+          persist-credentials: false
+      - name: Prepare synthetic portfolios and the native UI driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:ATLAS_PREPARED_SHA) { throw 'ATLAS_PREPARED_SHA_MISMATCH' }
+          npm ci --prefix desktop --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_AUDIT_UI_DEPENDENCIES' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_UIA_DEPENDENCIES' }
+          $folder = Join-Path $env:RUNNER_TEMP 'Учебные копии'
+          New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
+          $archive = Join-Path $folder 'Портфель до обновления.iwxa'
+          $extended = Join-Path $folder 'Недельный план после обновления.iwxa'
+          node tests/fixtures/atlas0131-weekly-upgrade.mjs $archive $extended
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $archive) -or !(Test-Path -LiteralPath $extended)) { throw 'ATLAS0131_FIXTURE_FAIL' }
+          if ((Get-Item -LiteralPath $archive).Length -eq 0 -or (Get-Item -LiteralPath $extended).Length -eq 0) { throw 'ATLAS0131_AUDIT_EMPTY_FIXTURE' }
+          "ATLAS06_VISUAL_IWXA=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ATLAS0131_WEEKLY_UPGRADE_IWXA=$extended" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build exact candidate without installing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:ATLAS_PREPARED_SHA) { throw 'ATLAS_PREPARED_SHA_MISMATCH' }
+          npm run desktop:build --prefix desktop -- --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_AUDIT_BUILD' }
+          $installer = Join-Path $env:RUNNER_TEMP 'atlas-private-upgrade-candidate/IWXA-Atlas-0.13.1-Setup.exe'
+          ./desktop/installer/build-setup-core.ps1 -Output $installer
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'ATLAS0131_AUDIT_PACKAGING' }
+      - name: Verify upgrade, rollback and reread on the same Windows runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'atlas-upgrade-audit.log'
+          python desktop/tests/installed-atlas0131-upgrade.py --audit-local | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw 'ATLAS0131_AUDIT_NATIVE_UPGRADE_FAILED' }
+          $lines = Get-Content -LiteralPath $log
+          foreach ($marker in @('ATLAS0131_NATIVE_FILE_PICKER_CANCEL_WITH_UNCHANGED_STORE_PASS', 'ATLAS0131_WEEKLY_UPGRADE_NATIVE_SAVE_PASS', 'ATLAS0131_WEEKLY_ROLLBACK_STABLE_NATIVE_COMMIT_PASS', 'ATLAS0131_WEEKLY_REUPGRADE_PRESERVED_ALL_FIELDS_PASS')) {
+            if (@($lines | Where-Object { $_ -ceq $marker }).Count -ne 1) { throw "ATLAS0131_AUDIT_MISSING_WITNESS $marker" }
+          }
+      - name: Preserve only synthetic upgrade UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-audit-upgrade-evidence-${{ github.run_id }}
+          path: desktop/tests/visual-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 14
