@@ -592,12 +592,13 @@ fn export_root(root: &Path, expected_generation: &str, destination: &Path) -> Re
     write_export_atomic(destination,&bytes)
 }
 #[tauri::command]
-fn atlas_export_json(app:AppHandle, expected_generation:String)->Result<String,String>{
+fn atlas_export_json(app:AppHandle, expected_generation:String)->Result<Option<String>,String>{
     let path=app.dialog().file()
         .set_title("Сохранить резервную копию Atlas JSON")
         .set_file_name("atlas-backup.json")
         .add_filter("Atlas JSON",&["json"])
-        .blocking_save_file().ok_or("Выбор файла отменён")?;
+        .blocking_save_file();
+    let Some(path)=path else{return Ok(None)};
     let selected=match path {FilePath::Path(p)=>p,_=>return Err("Требуется локальный путь к файлу".into())};
     if selected.extension().and_then(|x|x.to_str()).map(|x|x.to_ascii_lowercase())!=Some("json".into()){
         return Err("Разрешён только файл .json".into());
@@ -605,7 +606,7 @@ fn atlas_export_json(app:AppHandle, expected_generation:String)->Result<String,S
     export_root(&path_for(&app)?,&expected_generation,&selected)?;
     // A real destination is more useful to the user than the opaque store
     // generation. Report success only after an atomic exported file exists.
-    Ok(format!("Резервная копия Atlas сохранена: {}",selected.display()))
+    Ok(Some(format!("Резервная копия Atlas сохранена: {}",selected.display())))
 }
 // Keep the existing native Save As / open dialogs and atomic publisher.
 // The verified IWXA carrier is assembled by the Atlas consumer adapter.

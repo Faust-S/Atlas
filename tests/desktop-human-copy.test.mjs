@@ -30,7 +30,7 @@ test("portable IWXA archives are primary, legacy JSON remains visibly separate",
  assert.doesNotMatch(ui,/Обмен с другими программами IWXA пока не подключён/);
  assert.match(ui,/>История сохранений<\/Action>/);
  assert.match(css,/\.atlas-file-menu-note\{/);
- assert.match(ui,/invoke<string>\("atlas_export_json"/);
+ assert.match(ui,/invoke<string\|null>\("atlas_export_json"/);
  assert.match(ui,/invoke<Atlas\|null>\("atlas_select_import"\)/);
 });
 

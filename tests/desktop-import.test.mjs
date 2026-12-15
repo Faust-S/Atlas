@@ -214,3 +214,14 @@ test("Domain validation and scheduling share the same Work-count boundary",async
  project.items=Array.from({length:MAX_WORK_ITEMS+1},(_,i)=>({...sample,id:"work-"+i}));
  assert.throws(()=>validate(snapshot),/Project scheduling limit/);
 });
+
+test("canceling a JSON backup returns no destination and does not report an export failure or success",()=>{
+ const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
+ const native=readFileSync(new URL("../desktop/src-tauri/src/lib.rs",import.meta.url),"utf8");
+ const start=native.indexOf("fn atlas_export_json("),end=native.indexOf("fn atlas_export_iwxa(",start);
+ const command=native.slice(start,end);
+ assert.match(command,/->Result<Option<String>,String>/);
+ assert.match(command,/let Some\(path\)=path else\{return Ok\(None\)\};/);
+ assert.ok(command.indexOf("return Ok(None)")<command.indexOf("export_root("));
+ assert.match(ui,/invoke<string\|null>\("atlas_export_json"[\s\S]*?if\(result===null\)\{\s*setError\(""\);\s*setMessage\("Сохранение копии JSON отменено\."\);\s*return;/);
+});

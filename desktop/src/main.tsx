@@ -2044,7 +2044,12 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
   try{
    // Use the same native atomic Atlas JSON export already accepted in 0.2.
    // Center imports a user-selected snapshot, not a live connection or grant.
-   const result=await invoke<string>("atlas_export_json",{expectedGeneration:generation});
+   const result=await invoke<string|null>("atlas_export_json",{expectedGeneration:generation});
+   if(result===null){
+    setError("");
+    setMessage("Сохранение копии JSON отменено.");
+    return;
+   }
    if(mode==="center"){
     setSavedRefPreview(null);
     setMessage(result+" В Admin Center откройте раздел «Планы Atlas» → «Открыть портфель Atlas» и выберите этот JSON. Это снимок, а не синхронизация.");
