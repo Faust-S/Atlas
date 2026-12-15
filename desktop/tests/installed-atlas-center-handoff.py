@@ -14,7 +14,7 @@ import win32con
 import win32gui
 import win32process
 from comtypes import COMError
-from pywinauto import Desktop, keyboard
+from pywinauto import Desktop, keyboard, mouse
 
 sys.stdout.reconfigure(encoding='utf-8',errors='replace')
 
@@ -54,14 +54,31 @@ def owner_chain(h,app,p):
         h=win32gui.GetWindow(h,win32con.GW_OWNER)
     return False
 
-def choose_file(app,p,path,expected_title=None):
+def choose_file(app,p,path,expected_title=None,diagnose=False):
     assert not any(c in str(path) for c in '~%^+{}()')
     def own_dialog():
         h=win32gui.GetForegroundWindow()
         if not h or h==app or win32gui.GetClassName(h)!='#32770' or not owner_chain(h,app,p):return None
         if expected_title is not None and win32gui.GetWindowText(h)!=expected_title:return None
         return h
-    h=wait(own_dialog,'Expected owned Windows file dialog: '+str(expected_title))
+    try:
+        h=wait(own_dialog,'Expected owned Windows file dialog: '+str(expected_title))
+    except AssertionError:
+        if diagnose:
+            foreground=win32gui.GetForegroundWindow()
+            def classify(candidate):
+                return {
+                    'foreground':candidate==foreground,
+                    'centerWindow':candidate==app,
+                    'standardDialog':win32gui.GetClassName(candidate)=='#32770',
+                    'matchesOwner':owner_chain(candidate,app,p),
+                }
+            dialogs=[]
+            win32gui.EnumWindows(lambda item,_:dialogs.append(classify(item))
+                if win32gui.IsWindowVisible(item) and
+                   (item==foreground or win32gui.GetClassName(item)=='#32770') else None,None)
+            print('ATLAS_CENTER_NATIVE_DIALOG_CLASSIFICATION',json.dumps(dialogs[:12]),flush=True)
+        raise
     keyboard.send_keys('%n')
     keyboard.send_keys('^a')
     keyboard.send_keys(str(path),with_spaces=True)
@@ -201,8 +218,11 @@ def choose_in_center(h,filename):
         return hit!=0 and win32gui.GetAncestor(hit,win32con.GA_ROOT)==h
     wait(focused_in_window,'Center file button did not become visible and focused',8)
     print('ATLAS_CENTER_NATIVE_FILE_BUTTON_FOCUSED',flush=True)
-    keyboard.send_keys('{ENTER}')
-    choose_file(h,PROC.pid,ROOT/filename)
+    point=wait(lambda:native.physical_button_point(e) if focused_in_window() else None,
+               'No unobstructed physical hit on Center file button',8)
+    mouse.click(button='left',coords=point)
+    print('ATLAS_CENTER_NATIVE_FILE_BUTTON_PHYSICAL_CLICK',flush=True)
+    choose_file(h,PROC.pid,ROOT/filename,diagnose=True)
     text(h,'Открыта копия: '+filename)
 
 def center_ref():
