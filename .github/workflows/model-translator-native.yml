@@ -1,0 +1,44 @@
+name: Native qualification of study archive
+on:
+  push:
+    branches: [ci/model-translator-native-0713]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r model-translator/requirements.txt
+      - name: Verify all native tests
+        working-directory: model-translator
+        run: |
+          python - <<'PY'
+          import importlib.metadata, sys, unittest
+          assert importlib.metadata.version('mesa') == '3.5.2'
+          s=unittest.defaultTestLoader.discover('tests')
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          print('NATIVE_SUMMARY',r.testsRun,len(r.failures),len(r.errors),len(r.skipped))
+          sys.exit(0 if r.wasSuccessful() and r.testsRun == 118 and not r.skipped else 1)
+          PY
+      - name: Independent CLI study and complete synthetic artifact transport
+        working-directory: model-translator
+        run: |
+          python workflow_cli.py study examples/counter.json examples/study.json "$RUNNER_TEMP/public-synthetic"
+          python workflow_cli.py replay-study "$RUNNER_TEMP/public-synthetic"
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          directory=Path(os.environ['RUNNER_TEMP'])/'public-synthetic'
+          for file in sorted(directory.iterdir()):
+              text=file.read_bytes().decode('utf-8')
+              # Only public synthetic qualification fixtures, never research inputs.
+              # ASCII-escaped JSON records allow exact private archival via readback.
+              print('SYNTHETIC_TRANSPORT '+json.dumps(dict(name=file.name,sha256=hashlib.sha256(text.encode()).hexdigest(),content=text),ensure_ascii=True,separators=(',',':')),flush=True)
+          PY
