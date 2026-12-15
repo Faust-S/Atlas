@@ -40,6 +40,8 @@ class Ledger:
 
 
 class Extractor:
+    contract_names = API
+
     def __init__(self, source, source_name, module):
         self.source, self.source_name, self.module = source, source_name, module
         self.functions, self.imports = {}, {}
@@ -62,7 +64,10 @@ class Extractor:
                 for a in n.names:
                     self.bind(a.asname or a.name.split('.')[0], ('import', a.name), n)
             elif not self.docstring(n):
-                self.fail(n, 'unsupported_module_statement')
+                self.module_statement(n)
+
+    def module_statement(self, n):
+        self.fail(n, 'unsupported_module_statement')
 
     @staticmethod
     def docstring(n):
@@ -137,7 +142,7 @@ class Extractor:
             self.check(all(k.arg is not None for k in n.keywords) and len({k.arg for k in n.keywords})==len(n.keywords),n,'unsupported_arguments')
             args=[ev(a) for a in n.args];kw={k.arg:ev(k.value) for k in n.keywords}
             binding=self.imports.get(key)
-            if binding and binding[0]==self.module and binding[1] in API:
+            if binding and binding[0]==self.module and binding[1] in self.contract_names:
                 self.check(not kw,n,'contract_positional_arguments_required')
                 return self.contract(binding[1],args,n)
             if key in self.functions:

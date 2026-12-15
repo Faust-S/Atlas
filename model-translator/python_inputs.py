@@ -110,7 +110,7 @@ def pytest_name(ex,node):
     return isinstance(node,ast.Name) and ex.imports.get(node.id)==('import','pytest')
 
 
-def parameterized(ex,fn):
+def parameterized(ex,fn,*,apis=APIS,value=literal,reason=None):
     """Exactly one literal parametrize decorator and one raises block."""
     a = fn.args
     ex.check(len(fn.decorator_list)==1 and fn.returns is None and not fn.type_params
@@ -122,7 +122,7 @@ def parameterized(ex,fn):
              and pytest_name(ex,d.func.value.value) and len(d.args)==2 and not d.keywords,d,'input_test_parametrize')
     names = [p.arg for p in a.args]
     ex.check(2 <= len(names) <= 8 and len(set(names))==len(names) and not set(names)&ex.imports.keys(),fn,'input_test_signature')
-    declared = literal(ex,d.args[0],{})
+    declared = value(ex,d.args[0],{})
     ex.check(type(declared) is str and [k.strip() for k in declared.split(',')]==names,d,'input_test_parameters')
     rows = d.args[1]
     ex.check(isinstance(rows,ast.List) and 1 <= len(rows.elts) <= 64,rows,'input_test_rows')
@@ -137,23 +137,23 @@ def parameterized(ex,fn):
     call = w.body[0].value
     ex.check(isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and not call.keywords,call,'input_test_call')
     binding = ex.imports.get(call.func.id)
-    ex.check(binding is not None and binding[0]==ex.module and binding[1] in APIS and len(call.args)==APIS[binding[1]],call,'input_test_call')
+    ex.check(binding is not None and binding[0]==ex.module and binding[1] in apis and len(call.args)==apis[binding[1]],call,'input_test_call')
     api = binding[1]
     result = []
     argument_bytes = 0
     for i,row in enumerate(rows.elts):
         ex.check(isinstance(row,(ast.Tuple,ast.List)) and len(row.elts)==len(names),row,'input_test_row_shape')
-        env = dict(zip(names,[literal(ex,n,{}) for n in row.elts]))
-        expected = literal(ex,c.keywords[0].value,env)
+        env = dict(zip(names,[value(ex,n,{}) for n in row.elts]))
+        expected = value(ex,c.keywords[0].value,env)
         ex.check(type(expected) is str and re.fullmatch('[A-Z_]{1,96}',expected),row,'input_test_reason_literal')
-        args = [literal(ex,n,env) for n in call.args]
+        args = [value(ex,n,env) for n in call.args]
         # Bound expanded arguments before storing them, including repeated references.
         case_bytes = 0
         for chunk in json.JSONEncoder(ensure_ascii=True,separators=(',',':')).iterencode(args):
             case_bytes += len(chunk)
             ex.check(case_bytes<=16384 and argument_bytes+case_bytes<=65536,row,'input_test_argument_size')
         argument_bytes += case_bytes
-        actual = capacity_reason(*args) if api=='parse_resource_capacity' else needs_reason(*args)
+        actual = reason(api,args) if reason is not None else (capacity_reason(*args) if api=='parse_resource_capacity' else needs_reason(*args))
         result.append(dict(case=i,api=api,arguments=args,expected_reason=expected,actual_reason=actual,
                            matched=actual==expected,source_locator=ex.loc(row),call_source=ex.loc(call)))
     return result
