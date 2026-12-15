@@ -1,4 +1,4 @@
-// Qualification only. Exercise existing Atlas 0.13.1 source unchanged.
+// Exercise Atlas 0.13.1 at its external archive import boundary.
 // The independent Python producer is not allowed to call any Atlas module.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -115,29 +115,52 @@ function archiveJson(path,entry){
   return JSON.parse(r.stdout);
 }
 
-test("Known compatibility limitation: reordered JSON counts rejected without changing any value",async t=>{
-  const {dir,owner}=fixture(t);
-  const {bytes}=runProducer(dir,"valid");
-  const before=serialize(owner);
-  await readIwxaPortfolio(bytes);
-  const src=join(dir,"valid.iwxa"),dest=join(dir,"reordered.iwxa");
-  const reorder=spawnSync("python3",["-c",[
+function rewriteCounts(src,dest,mode){
+  const update=spawnSync("python3",["-c",[
     "import sys,zipfile,json",
     "with zipfile.ZipFile(sys.argv[1]) as z, zipfile.ZipFile(sys.argv[2],'x',compression=zipfile.ZIP_STORED) as out:",
     " for name in z.namelist():",
     "  data=z.read(name)",
     "  if name=='manifest.json':",
-    "   m=json.loads(data); m['counts']=dict(reversed(list(m['counts'].items()))); data=json.dumps(m).encode('utf-8')",
+    "   m=json.loads(data); c=m['counts']; mode=sys.argv[3]",
+    "   if mode=='reordered': m['counts']=dict(reversed(list(c.items())))",
+    "   if mode=='missing': del c['schemas']",
+    "   if mode=='extra': c['unknown']=0",
+    "   if mode=='wrong': c['objects']=2",
+    "   if mode=='string': c['objects']='1'",
+    "   if mode=='null': m['counts']=None",
+    "   data=json.dumps(m).encode('utf-8')",
     "  out.writestr(name,data)"
-  ].join("\n"),src,dest],{encoding:"utf8"});
-  assert.equal(reorder.status,0,reorder.stderr);
+  ].join("\n"),src,dest,mode],{encoding:"utf8"});
+  assert.equal(update.status,0,update.stderr);
+  return new Uint8Array(readFileSync(dest));
+}
+
+test("External archive counts may be reordered without changing the imported portfolio",async t=>{
+  const {dir,owner}=fixture(t);
+  const {bytes}=runProducer(dir,"valid");
+  const before=serialize(owner),standard=await readIwxaPortfolio(bytes);
+  const src=join(dir,"valid.iwxa"),dest=join(dir,"reordered.iwxa");
+  const reordered=rewriteCounts(src,dest,"reordered");
   const a=archiveJson(src,"manifest.json"),b=archiveJson(dest,"manifest.json");
   assert.deepEqual(a,b,"JSON meaning must be unchanged");
   assert.notDeepEqual(Object.keys(a.counts),Object.keys(b.counts));
-  await assert.rejects(readIwxaPortfolio(new Uint8Array(readFileSync(dest))),/состав портфеля не подтверждён/);
+  const opened=await readIwxaPortfolio(reordered);
+  assert.deepEqual(opened.snapshot,standard.snapshot);
+  const added=prepareAddedSnapshot(owner,opened.snapshot,now);
+  assert.equal(added.addedProjects,1);
+  assert.deepEqual(added.snapshot.projects[0],owner.projects[0]);
   assert.equal(serialize(owner),before);
-  console.log("KNOWN_LIMITATION_COUNTS_MEMBER_ORDER reproduced=true semanticValuesEqual=true");
 });
+
+for(const mode of ["missing","extra","wrong","string","null"]){
+  test("External archive rejects "+mode+" manifest counts",async t=>{
+    const {dir}=fixture(t);
+    runProducer(dir,"valid");
+    const bytes=rewriteCounts(join(dir,"valid.iwxa"),join(dir,mode+".iwxa"),mode);
+    await assert.rejects(readIwxaPortfolio(bytes),/состав портфеля не подтверждён/);
+  });
+}
 
 test("Provenance scope: source reference survives but carrier producer is regenerated",async t=>{
   const {dir,owner}=fixture(t);

@@ -8,6 +8,11 @@ export const IWXA_PROFILE_VERSION="1.0.0";
 export const IWXA_ADOPTION="CONSUMER_LOCAL_PENDING_OWNER";
 export const IWXA_MAX_BYTES=32*1024*1024;
 const PACKAGE="iwxa.package", VERSION="1.0";
+const PORTFOLIO_COUNTS=Object.freeze({workspaces:1,objects:1,events:0,relations:0,assets:0,schemas:1});
+const countKeys=Object.keys(PORTFOLIO_COUNTS);
+const validPortfolioCounts=counts=>counts!==null&&typeof counts==="object"&&!Array.isArray(counts)&&
+ Object.keys(counts).length===countKeys.length&&
+ countKeys.every(key=>Object.hasOwn(counts,key)&&counts[key]===PORTFOLIO_COUNTS[key]);
 const CONTENT="content/objects.ndjson",WORKSPACES="content/workspaces.ndjson";
 const SCHEMA="schemas/"+IWXA_PROFILE+"@"+IWXA_PROFILE_VERSION+".json";
 const PATHS=[CONTENT,WORKSPACES,SCHEMA].sort(),NAMES=["manifest.json",...PATHS];
@@ -105,7 +110,7 @@ export async function buildIwxaPortfolio(raw,{now=new Date().toISOString()}={}){
  const manifest={format:PACKAGE,format_version:VERSION,encryption:"none",created_at:now,
   workspaces:[workspaceId],workspace_states:[{workspace_id:workspaceId,updated_at:now}],
   options:{include_history:false,include_assets:false,include_relations:false,include_schemas:true},
-  counts:{workspaces:1,objects:1,events:0,relations:0,assets:0,schemas:1},
+  counts:{...PORTFOLIO_COUNTS},
   files,package_digest:packageDigest,semantic_digest:await digestObject(model)};
  const archive=zipSync({"manifest.json":strToU8(JSON.stringify(manifest,null,2)+"\n"),...contents},{level:0});
  expect(archive.length<=IWXA_MAX_BYTES,"архив превышает 32 МБ");
@@ -155,7 +160,7 @@ export async function readIwxaPortfolio(bytes){
   "недопустимая редакция или дата объекта");
  expect(manifest.workspace_states?.length===1&&
   manifest.workspace_states[0]?.workspace_id===ws.workspace_id&&
-  JSON.stringify(manifest.counts)===JSON.stringify({workspaces:1,objects:1,events:0,relations:0,assets:0,schemas:1})&&
+  validPortfolioCounts(manifest.counts)&&
   manifest.options?.include_schemas===true&&manifest.options?.include_assets===false&&
   manifest.options?.include_relations===false&&manifest.options?.include_history===false,
   "состав портфеля не подтверждён");
