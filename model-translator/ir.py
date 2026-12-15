@@ -101,30 +101,31 @@ class ModelIR:
         return digest(json.dumps(self, default=vars, ensure_ascii=True, sort_keys=True, separators=(',', ':')))
 
 
-def expression(x, state, params, path, depth=0):
+def expression(x, state, params, path, depth=0, receiver=None):
     require(depth <= 12, path, 'expression_depth')
     if type(x) is int:
         return Expr('literal', integer(x, path), (), 'int')
     require(type(x) is dict, path, 'expression_required')
-    if set(x) in ({'state'}, {'param'}):
+    if set(x) in ({'state'}, {'param'}, {'receiver'}):
         kind, key = next(iter(x.items()))
-        table = state if kind == 'state' else params
+        table = {'state': state, 'param': params, 'receiver': receiver or {}}[kind]
         require(type(key) is str and key in table, path, 'unknown_reference')
         return Expr(kind, key, (), 'int')
     fields(x, 'op args', path)
     op, args = x['op'], x['args']
     require(type(op) is str and op in ('add', 'sub', 'lt', 'le', 'eq', 'ge', 'gt'), path, 'unsupported_operator')
     require(type(args) is list and len(args) == 2, path, 'binary_arguments')
-    a = expression(args[0], state, params, path+'.args[0]', depth+1)
-    b = expression(args[1], state, params, path+'.args[1]', depth+1)
+    a = expression(args[0], state, params, path+'.args[0]', depth+1, receiver)
+    b = expression(args[1], state, params, path+'.args[1]', depth+1, receiver)
     require(a.type == b.type == 'int', path, 'operand_type')
     return Expr('binary', op, (a, b), 'int' if op in ('add', 'sub') else 'bool')
 
 
 def load_ir(text):
     m = parse(text)
-    fields(m, 'schema id parameters groups phases', '$')
-    require(m['schema'] == 'model-translator/1', '$.schema', 'unsupported_schema')
+    require(type(m) is dict and m.get('schema') in ('model-translator/1', 'model-translator/2'), '$.schema', 'unsupported_schema')
+    extended = m['schema'] == 'model-translator/2'
+    fields(m, 'schema id parameters groups phases resources' if extended else 'schema id parameters groups phases', '$')
     require(type(m['id']) is str and IDENT.fullmatch(m['id']), '$.id', 'invalid_identifier')
     p = names(m['parameters'], '$.parameters')
     groups = m['groups']
@@ -135,12 +136,25 @@ def load_ir(text):
         require(type(g['count']) is int and 1 <= g['count'] <= 1000, f'$.groups.{k}.count', 'count_range')
         names(g['initial'], f'$.groups.{k}.initial')
     require(sum(g['count'] for g in groups.values()) <= 2000, '$.groups', 'population_limit')
+    resources = {}
+    if extended:
+        from resource_ir import validate_resources
+        resources = validate_resources(m['resources'], groups)
     phases = m['phases']
     require(type(phases) is list and 1 <= len(phases) <= 64, '$.phases', 'phase_size')
     rules = []
     for i, rule in enumerate(phases):
         path = f'$.phases[{i}]'
-        fields(rule, 'group source when set', path)
+        if extended:
+            require(type(rule) is dict, path, 'phase_required')
+            if rule.get('kind') == 'transfer':
+                from resource_ir import load_transfer
+                rules.append(load_transfer(rule, groups, p, resources, path))
+                continue
+            require(rule.get('kind') == 'local', path+'.kind', 'unsupported_phase')
+            fields(rule, 'kind group source when set', path)
+        else:
+            fields(rule, 'group source when set', path)
         group = rule['group']
         require(type(group) is str and group in groups, path+'.group', 'unknown_group')
         source = rule['source']
@@ -150,10 +164,15 @@ def load_ir(text):
         require(guard.type == 'bool', path+'.when', 'boolean_required')
         updates = rule['set']
         require(type(updates) is dict and updates and set(updates) <= set(s), path+'.set', 'unknown_state_or_empty')
+        require(not (set(updates) & resources.keys()), path+'.set', 'conserved_resource_write')
         assignments = []
         for key, val in updates.items():
             expr = expression(val, s, p, path+'.set.'+key)
             require(expr.type == 'int', path+'.set.'+key, 'integer_required')
             assignments.append((key, expr))
         rules.append(Phase(group, source, guard, tuple(assignments)))
-    return ModelIR(m['schema'], m['id'], tuple(p.items()), tuple(Group(k, g['count'], tuple(g['initial'].items())) for k, g in groups.items()), tuple(rules))
+    core = (m['schema'], m['id'], tuple(p.items()), tuple(Group(k, g['count'], tuple(g['initial'].items())) for k, g in groups.items()), tuple(rules))
+    if extended:
+        from resource_ir import ResourceModelIR
+        return ResourceModelIR(*core, tuple(resources.items()))
+    return ModelIR(*core)

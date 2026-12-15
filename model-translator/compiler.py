@@ -3,7 +3,7 @@ import ast
 from ir import digest, fields, Invalid, LIMIT, load_ir, parse, require
 import mesa_backend
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 MESA = mesa_backend.MESA
 BACKENDS = {'mesa': (MESA, mesa_backend.render)}
 
