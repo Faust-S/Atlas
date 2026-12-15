@@ -246,8 +246,9 @@ def choose_in_center(h,filename):
             'filename':filename,
             'invalidType':'Выберите архив проектов .iwxa',
             'size':'Файл проекта пуст или превышает',
-            'invalidArchive':'Архив .iwxa не открыт',
-            'jsonFormat':'файл Atlas',
+            'invalidArchive':'Не удалось открыть архив .iwxa.',
+            'invalidSnapshot':'Не удалось прочитать портфель Atlas.',
+            'digestUnavailable':'Не удалось сравнить содержимое архива на этом компьютере.',
             'readerError':'Не удалось прочитать выбранный файл Atlas',
             'previousRetained':'Предыдущая копия осталась на экране',
         }
