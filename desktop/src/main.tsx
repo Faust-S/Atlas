@@ -526,6 +526,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const [message,setMessage]=useState(""),[error,setError]=useState("");
  const [inspector,setInspector]=useState(()=>!host&&window.innerWidth>1220),[recovery,setRecovery]=useState(false);
  const [closeGuard,setCloseGuard]=useState(false);
+ const [closeGuardError,setCloseGuardError]=useState("");
  const closeGuardDialog=useRef<HTMLDialogElement>(null);
  const closeGuardOpener=useRef<HTMLElement|null>(null);
  usePortfolioDialog(closeGuard,closeGuardDialog,closeGuardOpener,".button-row button");
@@ -1542,6 +1543,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    if(dirtyRef.current||busyRef.current||editorDirtyRef.current||executionFactsPendingRef.current||weeklyPendingRef.current){
     event.preventDefault();
     rememberPortfolioDialogOpener(closeGuardOpener);
+    setCloseGuardError("");
     setCloseGuard(true);
    }
   }).then(fn=>{unlisten=fn}).catch(issue);
@@ -1993,17 +1995,17 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
    else issue(e);
   }
  };
- const save=async():Promise<boolean>=>{
+ const save=async(reportError=issue):Promise<boolean>=>{
   if(executionFactsPendingRef.current){
-   issue(Error("Сначала зафиксируйте или отмените правки факта. Затем сохраните портфель."));return false;
+   reportError(Error("Сначала зафиксируйте или отмените правки факта. Затем сохраните портфель."));return false;
   }
-  if(weeklyPendingRef.current){issue(Error("Сначала зафиксируйте или отмените подготовку недельных обязательств."));return false;}
+  if(weeklyPendingRef.current){reportError(Error("Сначала зафиксируйте или отмените подготовку недельных обязательств."));return false;}
   if(pendingImportOpenRef.current||savedVersionsOpenRef.current){
-   issue(Error("Закройте диалог импорта или истории прежде чем сохранять портфель."));
+   reportError(Error("Закройте диалог импорта или истории прежде чем сохранять портфель."));
    return false;
   }
   if(editorOpenRef.current){
-   issue(Error("Открытая форма ещё не применена. Нажмите Ctrl+Enter, затем Ctrl+S для записи на диск."));
+   reportError(Error("Открытая форма ещё не применена. Нажмите Ctrl+Enter, затем Ctrl+S для записи на диск."));
    return false;
   }
   if(busyRef.current||!ready)return false;
@@ -2032,18 +2034,21 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
     projectId:active,dirty:changedWhileSaving});
    setError("");
    return !changedWhileSaving;
-  }catch(e){issue(e);return false}finally{busyRef.current=false;setBusy(false)}
+  }catch(e){reportError(e);return false}finally{busyRef.current=false;setBusy(false)}
  };
+ const reportCloseError=(e:unknown)=>{issue(e);setCloseGuardError(deepFreezeError(e));};
  const closeWindow=async()=>{
+  setCloseGuardError("");
   if(embedded){issue(Error("Закрытие встроенной поверхности выполняет Personal Agent через U04."));return}
   // Existing allow-close capability; explicit user intent bypasses only the
   // close warning, not any native write or permission boundary.
   allowCloseRef.current=true;
   try{await getCurrentWindow().close()}
-  catch(e){allowCloseRef.current=false;issue(e)}
+  catch(e){allowCloseRef.current=false;reportCloseError(e)}
  };
  const saveAndClose=async()=>{
-  const done=await save();
+  setCloseGuardError("");
+  const done=await save(reportCloseError);
   if(done&&latestSnapshot.current===data&&!editorOpenRef.current)await closeWindow();
  };
  const exportJson=async(mode:"backup"|"center"="backup")=>{
@@ -4555,6 +4560,7 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
       editor?"Открытая форма ещё не применена. Вернитесь, примените её к черновику и сохраните.":
       dirty?"В портфеле есть изменения, которые пока не записаны на диск.":
       "Все изменения портфеля сохранены."}</p>
+     {closeGuardError&&<p className="alert error" role="alert">Не удалось завершить закрытие: {closeGuardError}</p>}
      <div className="button-row">
       <Action onClick={()=>setCloseGuard(false)} primary>Вернуться в Atlas</Action>
       {dirty&&!editor&&!executionFactsPending&&!weeklyPending&&<Action onClick={()=>void saveAndClose()} disabled={busy}>Сохранить и закрыть</Action>}

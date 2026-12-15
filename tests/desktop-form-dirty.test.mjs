@@ -12,7 +12,7 @@ test("R3 tracks changed fields and asks before discarding unsaved form input",()
 });
 
 test("R3 compact inspector releases Save after form completion or cancellation",()=>{
- const submit=ui.slice(ui.indexOf(" const submit=(event:React.FormEvent<HTMLFormElement>)=>"),ui.indexOf(" const save=async()"));
+ const submit=ui.slice(ui.indexOf(" const submit=(event:React.FormEvent<HTMLFormElement>)=>"),ui.indexOf(" const save=async("));
  assert.match(submit,/editorDirtyRef\.current=false;setEditor\(null\);\s*if\(!returnToPreview&&\(embedded\|\|window\.innerWidth<=1220\)\)setInspector\(false\)/);
  const cancel=ui.slice(ui.indexOf(" const cancelEditor=()=>"),ui.indexOf(" const submit="));
  assert.match(cancel,/if\(!returnToPreview&&\(embedded\|\|window\.innerWidth<=1220\)\)setInspector\(false\)/);

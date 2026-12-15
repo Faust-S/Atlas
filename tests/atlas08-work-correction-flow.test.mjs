@@ -81,7 +81,7 @@ test("Large-project follow-up stays a read-only comparison with the original rev
 test("The existing work editor returns to remaining affected works without saving",()=>{
  const ui=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
  const start=ui.indexOf('const submit=(event:React.FormEvent<HTMLFormElement>)=>');
- const end=ui.indexOf("const save=async()",start);
+ const end=ui.indexOf("const save=async(",start);
  assert.ok(start>0&&end>start);
  const submit=ui.slice(start,end);
  assert.match(submit,/continueWorkCorrection\(/);

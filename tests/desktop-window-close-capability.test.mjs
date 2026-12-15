@@ -89,3 +89,14 @@ test("installed qualification navigates real tabs and creates work/dependencies 
  assert.match(windowsTest,/Capture-AtlasView 'installed-work-table'/);
  assert.doesNotMatch(windowsTest,/SendWait\('\^1'\)|SendWait\('\^2'\)|SendWait\('\^3'\)/);
 });
+
+test("save-and-close failures are announced inside the active close dialog",()=>{
+ const actions=app.slice(app.indexOf(" const save=async("),app.indexOf(" const exportJson="));
+ assert.match(actions,/catch\(e\)\{reportError\(e\);return false\}/);
+ assert.match(actions,/const done=await save\(reportCloseError\)/);
+ assert.match(actions,/if\(done&&latestSnapshot\.current===data&&!editorOpenRef\.current\)await closeWindow\(\)/);
+ assert.match(actions,/catch\(e\)\{allowCloseRef\.current=false;reportCloseError\(e\)\}/);
+ const modal=app.slice(app.indexOf("{closeGuard&&<dialog"),app.indexOf('<footer className="workspace-footer">'));
+ assert.match(modal,/role="alert">Не удалось завершить закрытие: \{closeGuardError\}/);
+ assert.match(app,/rememberPortfolioDialogOpener\(closeGuardOpener\);\s*setCloseGuardError\(""\);\s*setCloseGuard\(true\)/);
+});
