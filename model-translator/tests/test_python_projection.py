@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from compiler import compile_model, digest, Invalid
 from python_projection import extract_python, SCHEMA
+from python_observations import evaluate_observations
 from port import dispatch
 from test_planned import run_case, reference
 
@@ -27,11 +28,7 @@ def check_extraction(raw, native=False):
     p,result,frames,model=run_case(extraction['structured_source'],native)
     assert p==extraction['projection']
     assert frames==reference(json.loads(extraction['structured_source']))
-    assert [(x['request'],x['status']) for x in model.outcomes]==[(x['request'],x['status']) for x in extraction['expectations']]
-    for check in extraction['checks']:
-        count=check['after_requests']
-        if check['kind']=='reservation_count': assert len(frames[count][1])==check['expected']
-        else: assert frames[count][1]==frames[check['baseline_after_requests']][1]
+    assert evaluate_observations(extraction,frames)['matched']
     return extraction,frames,model
 
 

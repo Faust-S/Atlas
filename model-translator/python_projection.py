@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from ir import IDENT, Invalid, digest, fields, integer, parse, require, LIMIT
 from interval_projection import project_intervals
 from capacity_ir import unit
+from python_observations import extract_snapshot_check
 
 SCHEMA = 'capacity-ledger-python/1'
 API = {'CapacityLedger', 'ResourceNeed', 'CapacityBlocked', 'CapacityInputError', 'parse_resource_capacity', 'parse_resource_needs'}
@@ -215,6 +216,9 @@ class Extractor:
             return dict(kind='reservation_count',after_requests=count,expected=0,source=self.loc(n))
         if self.method(left,receiver,'snapshot') and not left.args and not left.keywords and isinstance(right,ast.Name) and right.id in snapshots:
             return dict(kind='snapshot_unchanged',after_requests=count,baseline_after_requests=snapshots[right.id],source=self.loc(n),scope='booking_history_and_fixed_resource_context')
+        observation = extract_snapshot_check(self,n,left,right,snapshots,count)
+        if observation is not None:
+            return observation
         self.fail(n,'unsupported_assertion')
 
     def extract(self, function):
@@ -244,7 +248,9 @@ class Extractor:
                 checks.append(self.assertion(stmt,receiver,snapshots,len(requests)))
             elif isinstance(stmt,ast.Assign):
                 n=stmt.value
-                self.check(len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name) and stmt.targets[0].id not in snapshots and stmt.targets[0].id not in self.imports and stmt.targets[0].id not in (receiver,'len') and isinstance(n,ast.Call) and self.imported(n.func,'deepcopy','copy') and len(n.args)==1 and not n.keywords and self.method(n.args[0],receiver,'snapshot') and not n.args[0].args and not n.args[0].keywords,stmt,'unsupported_observation')
+                direct = self.method(n,receiver,'snapshot') and not n.args and not n.keywords
+                copied = isinstance(n,ast.Call) and self.imported(n.func,'deepcopy','copy') and len(n.args)==1 and not n.keywords and self.method(n.args[0],receiver,'snapshot') and not n.args[0].args and not n.args[0].keywords
+                self.check(len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name) and stmt.targets[0].id not in snapshots and stmt.targets[0].id not in self.imports and stmt.targets[0].id not in (receiver,'len') and (direct or copied),stmt,'unsupported_observation')
                 snapshots[stmt.targets[0].id]=len(requests)
             else:self.fail(stmt,'unsupported_statement')
         self.check(1<=len(requests)<=64,fn,'request_count')
