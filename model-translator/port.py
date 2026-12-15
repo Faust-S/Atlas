@@ -1,17 +1,17 @@
 """Local stdin/stdout protocol, callable by a trusted host or a human."""
 import json
 import sys
-from compiler import compile_model, digest, fields, Invalid, LIMIT, MESA, parse, require, VERSION
+from compiler import BACKENDS, compile_model, digest, fields, Invalid, LIMIT, parse, require, VERSION
 
 
 def dispatch(text):
     try:
         r = parse(text)
-        fields(r, 'protocol operation source source_sha256', '$request')
+        fields(r, 'protocol operation source source_sha256 target' if type(r) is dict and 'target' in r else 'protocol operation source source_sha256', '$request')
         require(r['protocol'] == 'model-translator-port/1', '$request.protocol', 'unsupported_protocol')
         require(r['operation'] in ('validate', 'compile'), '$request.operation', 'unsupported_operation')
         require(type(r['source']) is str and digest(r['source']) == r['source_sha256'], '$request.source', 'source_digest_mismatch')
-        result = compile_model(r['source'])
+        result = compile_model(r['source'], r.get('target', 'mesa'))
         if r['operation'] == 'validate':
             del result['code']
         return {'status': 'COMPILED' if r['operation'] == 'compile' else 'VALID', 'accepted': False, 'result': result}
@@ -21,7 +21,7 @@ def dispatch(text):
 
 def main():
     if sys.argv[1:] == ['capabilities']:
-        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {'mesa': MESA}, 'operations': ['validate', 'compile'], 'execution': False, 'max_request_bytes': LIMIT}
+        result = {'protocol': 'model-translator-port/1', 'compiler': VERSION, 'targets': {name: version for name, (version, _) in BACKENDS.items()}, 'operations': ['validate', 'compile'], 'execution': False, 'max_request_bytes': LIMIT}
     elif not sys.argv[1:] or sys.argv[1:] in (['validate'], ['compile']):
         raw = sys.stdin.buffer.read(LIMIT+1)
         try:
