@@ -373,3 +373,14 @@ test("Large Gantt bounds every page, keeps the exact simultaneous focus and reac
  assert.match(ui,/ganttRowPage\(candidates,\{page:rowPage,focusId:ganttFocusId\}\)/);
  assert.match(ui,/focusedWorkButton\.current\.focus\(\{preventScroll:true\}\)/);
 });
+
+test("selecting a saved calendar or variant cannot overwrite it without loading its contents",()=>{
+ const ui=readFileSync(new URL("../desktop/src/ProjectVisuals.tsx",import.meta.url),"utf8");
+ assert.match(ui,/if\(libraryCalendarKey&&!canReviseLibrary\)/);
+ assert.match(ui,/loadedLibraryKey===libraryCalendarKey/);
+ assert.match(ui,/latestLibraryVersions\.get\(selectedLibrary.id\)===selectedLibrary.version/);
+ assert.match(ui,/if\(!canSaveDraft\)/);
+ assert.match(ui,/loadedDraftKey===selectedCalendarDraft.id\+'@'\+selectedCalendarDraft.version/);
+ assert.match(ui,/setCalendarDraftId\(event.target.value\);setLoadedDraftKey\(''\)/);
+ assert.match(ui,/setLibraryCalendarKey\(event.target.value\);setLoadedLibraryKey\(''\)/);
+});

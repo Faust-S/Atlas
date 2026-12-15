@@ -90,8 +90,10 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
  const [weekPreset,setWeekPreset]=useState<'five'|'six'|'custom'>('five');
  const [customWeekdays,setCustomWeekdays]=useState<number[]>([1,2,3,4,5]);
  const [calendarDraftId,setCalendarDraftId]=useState('');
+ const [loadedDraftKey,setLoadedDraftKey]=useState('');
  const [calendarDraftName,setCalendarDraftName]=useState('Рабочая неделя');
  const [libraryCalendarKey,setLibraryCalendarKey]=useState('');
+ const [loadedLibraryKey,setLoadedLibraryKey]=useState('');
  const [libraryCalendarName,setLibraryCalendarName]=useState('Календарь организации');
  const [librarySourceKind,setLibrarySourceKind]=useState<'entered_by_user'|'document_reference'>('entered_by_user');
  const [librarySourceReference,setLibrarySourceReference]=useState('');
@@ -136,6 +138,8 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
  for(const d of calendarLibrary){
   latestLibraryVersions.set(d.id,Math.max(d.version,latestLibraryVersions.get(d.id)||0));
  }
+ const canReviseLibrary=Boolean(selectedLibrary&&loadedLibraryKey===libraryCalendarKey&&
+  latestLibraryVersions.get(selectedLibrary.id)===selectedLibrary.version);
  const applyCalendarRules=(draft:{weekdays:number[];excludedDates:string[];additionalWorkingDates:string[]})=>{
   const days=draft.weekdays.join(',');
   setWeekPreset(days==='1,2,3,4,5'?'five':days==='1,2,3,4,5,6'?'six':'custom');
@@ -147,6 +151,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
  const applyLibraryCalendar=()=>{
   if(!selectedLibrary){setLibraryFeedback('Выберите редакцию календаря.');return;}
   applyCalendarRules(selectedLibrary);
+  setLoadedLibraryKey(libraryCalendarKey);
   setCalendarBasis({id:selectedLibrary.id,version:selectedLibrary.version});
   setLibraryCalendarName(selectedLibrary.name);
   setLibrarySourceKind(selectedLibrary.source.kind);
@@ -155,6 +160,9 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     'Исходный план не изменён; запись в Store не выполнялась.');
  };
  const recordWorkCalendar=()=>{
+  if(libraryCalendarKey&&!canReviseLibrary){
+   setLibraryFeedback('Сначала примените последнюю редакцию календаря в сценарии.');return;
+  }
   if(workingScenario.error||!workingScenario.result?.calendar){
    setLibraryFeedback('Исправьте календарные даты перед записью.');return;
   }
@@ -169,6 +177,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
    {id:selectedLibrary.id,version:selectedLibrary.version}:null);
   if(result){
    setLibraryCalendarKey(result.id+'@'+result.version);
+   setLoadedLibraryKey(result.id+'@'+result.version);
    setCalendarBasis(result);
    setLibraryFeedback('Редакция '+result.version+' добавлена в черновик портфеля. '+
     'Для записи на диск используйте «Сохранить» или Ctrl+S. '+
@@ -183,6 +192,8 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
    JSON.stringify((pinnedCalendar as any)[key])));
 
  const selectedCalendarDraft=calendarDrafts.find(d=>d.id===calendarDraftId);
+ const canSaveDraft=!calendarDraftId||Boolean(selectedCalendarDraft&&
+  loadedDraftKey===selectedCalendarDraft.id+'@'+selectedCalendarDraft.version);
  const currentWorkIds=new Set(schedule.rows.map(row=>row.id));
  const missingCalendarWorkRefs=selectedCalendarDraft?
   Object.keys(selectedCalendarDraft.modeByWork).filter(id=>!currentWorkIds.has(id)):[];
@@ -198,6 +209,8 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
   const draft=calendarDrafts.find(row=>row.id===calendarDraftId);
   if(!draft){setCalendarFeedback('Выберите сохранённый вариант.');return;}
   applyCalendarRules(draft);
+  setLoadedDraftKey(draft.id+'@'+draft.version);
+  setLoadedLibraryKey('');
   setCalendarBasis(draft.calendarBasis??null);
   setLibraryCalendarKey(draft.calendarBasis?
    draft.calendarBasis.id+'@'+draft.calendarBasis.version:'');
@@ -211,6 +224,8 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
    (missing?' Есть '+missing+' ссылки на удалённые работы: они сохранены, но не участвуют в прогнозе.':''));
  };
  const saveCalendarDraft=()=>{
+  if(!canSaveDraft){setCalendarFeedback('Сначала загрузите выбранный вариант.');return;}
+
   if(missingCalendarWorkRefs.length){
    setCalendarFeedback('Сохранённый вариант содержит '+missingCalendarWorkRefs.length+
     ' ссылки на удалённые работы. Их нельзя потерять при правке. '+
@@ -239,6 +254,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
   });
   if(id){
    setCalendarDraftId(id);
+   setLoadedDraftKey(id+'@'+((selectedCalendarDraft?.version??0)+1));
    if(calendarBasis&&!libraryRulesMatch)setCalendarBasis(null);
    setCalendarFeedback('Вариант добавлен в черновик проекта. Нажмите Ctrl+S для записи на диск.'+
     (calendarBasis&&!libraryRulesMatch?
@@ -429,7 +445,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     <div className="atlas-gantt-tools">
      <label>Редакция календаря
       <select aria-label="Редакция календаря портфеля" value={libraryCalendarKey}
-       onChange={event=>{setLibraryCalendarKey(event.target.value);setLibraryFeedback('');}}>
+       onChange={event=>{setLibraryCalendarKey(event.target.value);setLoadedLibraryKey('');setLibraryFeedback('');}}>
        <option value="">Новый календарь</option>
        {calendarLibrary.map(d=><option key={d.id+'@'+d.version} value={d.id+'@'+d.version}>
         {d.name+' · редакция '+d.version}
@@ -462,6 +478,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     <div className="atlas-gantt-tools">
      <button type="button" className="action-button"
       disabled={!!workingScenario.error||!libraryCalendarName.trim()||
+       Boolean(libraryCalendarKey&&!canReviseLibrary)||
        (librarySourceKind==='document_reference'&&!librarySourceReference.trim())}
       onClick={recordWorkCalendar}>
       {selectedLibrary?'Создать новую редакцию календаря':'Добавить календарь в портфель'}
@@ -469,6 +486,8 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
      {selectedLibrary&&<span className="minor">После записи редакции {latestLibraryVersions.get(selectedLibrary.id)!==selectedLibrary.version?
       'выберите последнюю редакцию для изменения':'предыдущие редакции останутся доступными'}.</span>}
     </div>
+    {selectedLibrary&&!canReviseLibrary&&latestLibraryVersions.get(selectedLibrary.id)===selectedLibrary.version&&
+     <p className="minor">Сначала нажмите «Применить редакцию в сценарии», чтобы загрузить её правила и основание.</p>}
     {calendarBasis&&<p className="minor">
      Основа сценария: редакция {calendarBasis.version}.
      {libraryRulesMatch?' Правила совпадают с источником.':
@@ -483,7 +502,7 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
     <div className="atlas-gantt-tools">
      <label>Вариант
       <select aria-label="Сохранённый календарный вариант" value={calendarDraftId}
-       onChange={event=>{setCalendarDraftId(event.target.value);setCalendarFeedback('')}}>
+       onChange={event=>{setCalendarDraftId(event.target.value);setLoadedDraftKey('');setCalendarFeedback('')}}>
        <option value="">Новый вариант</option>
        {calendarDrafts.map(draft=><option key={draft.id} value={draft.id}>
         {draft.name+' · версия '+draft.version}</option>)}
@@ -498,11 +517,12 @@ export function ProjectGantt({schedule,projectStart,recordedStart,projectDue,por
        aria-label="Название календарного варианта"
        onChange={event=>setCalendarDraftName(event.target.value)}/>
      </label>
-     <button type="button" className="action-button" disabled={!!workingScenario.error||!calendarDraftName.trim()}
+     <button type="button" className="action-button" disabled={!canSaveDraft||!!workingScenario.error||!calendarDraftName.trim()}
       onClick={saveCalendarDraft}>Сохранить вариант в проект</button>
      {calendarDraftId&&<button type="button" className="action-button"
       onClick={deleteCalendarDraft}>Удалить вариант из проекта</button>}
     </div>
+    {calendarDraftId&&!canSaveDraft&&<p className="minor">Для правки сначала нажмите «Загрузить вариант».</p>}
     {!!missingCalendarWorkRefs.length&&<div className="atlas-schedule-warning"
       role="alert" aria-label="Календарный вариант содержит удалённые работы">
      В варианте сохранились ссылки на {missingCalendarWorkRefs.length} удалённых работ.
