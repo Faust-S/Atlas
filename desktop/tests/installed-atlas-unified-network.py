@@ -24,17 +24,20 @@ def enter_search(name,value,*,focused_by_route=False):
     # An Edit can be geometrically inside the window yet under a sticky
     # navigation layer. Require a real hit and read back the native value
     # before checking the product's actual filtered result.
-    field=find(name,role='Edit',require_hit=True)
-    point=native.physical_button_point(field)
-    if point is None or win32gui.GetForegroundWindow()!=d.handle:
-        raise AssertionError('Native search is not uncovered in the foreground Atlas window: '+name)
     if not focused_by_route:
+        field=find(name,role='Edit',require_hit=True)
+        point=native.physical_button_point(field)
+        if point is None or win32gui.GetForegroundWindow()!=d.handle:
+            raise AssertionError('Native search is not uncovered in the foreground Atlas window: '+name)
         mouse.click(coords=point)
+    # The jump itself must focus and reveal the search field. In this route
+    # never call find(), since its scrolling fallback can set focus itself.
     until=time.monotonic()+3
     while time.monotonic()<until:
         fields=[e for e in d.window().descendants(control_type='Edit')
                 if str(e.window_text() or '')==name and e.is_visible() and e.is_enabled()]
-        if len(fields)==1 and fields[0].element_info.element.CurrentHasKeyboardFocus:
+        if (len(fields)==1 and fields[0].element_info.element.CurrentHasKeyboardFocus
+                and native.physical_button_point(fields[0]) is not None):
             break
         time.sleep(.1)
     else:
