@@ -7,6 +7,7 @@ from ir import Invalid, LIMIT, fields, parse, require
 from python_suite import SCHEMA as SUITE, inspect_python_suite
 from python_calendar import SCHEMA as CALENDAR, inspect_python_calendar
 from python_workflow import JOB, TRACE, PROFILES, canonical, prepare_python, verify_python_trace
+from model_experiment import native_model, run_experiment, replay_experiment
 
 PACKAGE = 'capacity-ledger-python-package/1'
 
@@ -56,16 +57,7 @@ def collect_frames(model, runtime):
 
 def native_trace(bundle, prepared):
     runtime=prepared['manifest']['runtime']
-    try:
-        installed=importlib.metadata.version('mesa')
-    except importlib.metadata.PackageNotFoundError as exc:
-        raise Invalid('$.runtime','native_mesa_unavailable') from exc
-    require(installed==prepared['manifest']['target_version'],'$.runtime','native_mesa_version_mismatch')
-    # Only freshly regenerated compiler output is executed; never the source or
-    # code supplied in a package. The local Python/Mesa installation is trusted.
-    namespace={}
-    exec(compile(prepared['result']['code'],'<generated-model>','exec'),namespace)
-    model=namespace[runtime['entrypoint']](runtime['parameters'],runtime['rng'])
+    model=native_model(prepared['result'],runtime['parameters'],runtime['rng'])
     frames=collect_frames(model,runtime)
     trace=canonical(dict(schema=TRACE,job=bundle['job'],plan_sha256=prepared['plan_sha256'],frames=frames))
     require(len(trace.encode('utf-8'))<=LIMIT,'$.trace','trace_transport_size')
@@ -87,9 +79,22 @@ def main(argv=None):
         cmd.add_argument('--function',action='append' if name=='inspect' else 'store',required=name=='prepare')
     for name in ('code','run','verify'):
         commands.add_parser(name).add_argument('file',type=Path)
+    sim=commands.add_parser('simulate',help='run a validated model or interval projection in native Mesa')
+    sim.add_argument('source',type=Path)
+    sim.add_argument('--parameters',required=True)
+    sim.add_argument('--steps',type=int,required=True)
+    sim.add_argument('--seed',type=int,required=True)
+    replay=commands.add_parser('replay',help='reproduce a saved experiment from the same exact source')
+    replay.add_argument('source',type=Path)
+    replay.add_argument('report',type=Path)
     args=parser.parse_args(argv)
     try:
-        if args.command=='inspect':
+        if args.command=='simulate':
+            value=run_experiment(read_file(args.source),parse(args.parameters),args.steps,args.seed)
+        elif args.command=='replay':
+            value=replay_experiment(read_file(args.source),read_file(args.report))
+            print(canonical(value));return 0 if value['matched'] else 1
+        elif args.command=='inspect':
             source=source_args(args);fixed=args.profile=='fixed_capacity'
             value=(inspect_python_suite if fixed else inspect_python_calendar)(canonical(dict(source,schema=SUITE if fixed else CALENDAR,functions=args.function or [])))
         elif args.command=='prepare':
