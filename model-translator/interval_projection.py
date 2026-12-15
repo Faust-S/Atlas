@@ -11,6 +11,9 @@ SCHEMA = 'interval-requests/1'
 
 def project_intervals(text):
     source = parse(text)
+    if type(source) is dict and source.get('schema') == 'interval-requests/3':
+        from calendar_plan_ir import project_calendar_plan
+        return project_calendar_plan(source, text)
     if type(source) is dict and source.get('schema') == 'interval-requests/2':
         from planned_ir import project_planned
         return project_planned(source, text)

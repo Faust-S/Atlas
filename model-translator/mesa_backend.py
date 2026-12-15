@@ -28,6 +28,10 @@ def render_expr(expr):
 
 
 def render(model, source_sha256, version):
+    from calendar_plan_ir import CalendarPlan
+    if isinstance(model, CalendarPlan):
+        import calendar_plan_mesa
+        return calendar_plan_mesa.render(model, source_sha256, version, MESA)
     from planned_ir import PlannedIR
     if isinstance(model, PlannedIR):
         import planned_mesa

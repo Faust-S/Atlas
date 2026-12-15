@@ -126,6 +126,9 @@ def expression(x, state, params, path, depth=0, receiver=None, clock=False):
 
 def load_ir(text):
     m = parse(text)
+    if type(m) is dict and m.get('schema') == 'model-translator/8':
+        from calendar_plan_ir import load_calendar_plan
+        return load_calendar_plan(m)
     if type(m) is dict and m.get('schema') == 'model-translator/7':
         from planned_ir import load_planned
         return load_planned(m)
