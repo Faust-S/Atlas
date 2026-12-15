@@ -1,0 +1,6 @@
+{
+  "workflow": "atlas-center-audit",
+  "profile": "installed-file-handoff-no-distribution",
+  "prepared_sha": "68be3d1cdaf774b815c26d23edccb0f5e6ed427e",
+  "reason": "Verify real Atlas 0.13.1 exports, working Admin Center file opening and exact saved stale reference on an isolated Windows runner without distributing installers."
+}
