@@ -101,11 +101,14 @@ class ModelIR:
         return digest(json.dumps(self, default=vars, ensure_ascii=True, sort_keys=True, separators=(',', ':')))
 
 
-def expression(x, state, params, path, depth=0, receiver=None):
+def expression(x, state, params, path, depth=0, receiver=None, clock=False):
     require(depth <= 12, path, 'expression_depth')
     if type(x) is int:
         return Expr('literal', integer(x, path), (), 'int')
     require(type(x) is dict, path, 'expression_required')
+    if set(x) == {'clock'}:
+        require(clock and x['clock'] == 'tick', path, 'unsupported_clock_reference')
+        return Expr('clock', 'tick', (), 'int')
     if set(x) in ({'state'}, {'param'}, {'receiver'}):
         kind, key = next(iter(x.items()))
         table = {'state': state, 'param': params, 'receiver': receiver or {}}[kind]
@@ -115,17 +118,19 @@ def expression(x, state, params, path, depth=0, receiver=None):
     op, args = x['op'], x['args']
     require(type(op) is str and op in ('add', 'sub', 'lt', 'le', 'eq', 'ge', 'gt'), path, 'unsupported_operator')
     require(type(args) is list and len(args) == 2, path, 'binary_arguments')
-    a = expression(args[0], state, params, path+'.args[0]', depth+1, receiver)
-    b = expression(args[1], state, params, path+'.args[1]', depth+1, receiver)
+    a = expression(args[0], state, params, path+'.args[0]', depth+1, receiver, clock)
+    b = expression(args[1], state, params, path+'.args[1]', depth+1, receiver, clock)
     require(a.type == b.type == 'int', path, 'operand_type')
     return Expr('binary', op, (a, b), 'int' if op in ('add', 'sub') else 'bool')
 
 
 def load_ir(text):
     m = parse(text)
-    require(type(m) is dict and m.get('schema') in ('model-translator/1', 'model-translator/2', 'model-translator/3'), '$.schema', 'unsupported_schema')
+    require(type(m) is dict and m.get('schema') in ('model-translator/1', 'model-translator/2', 'model-translator/3', 'model-translator/4'), '$.schema', 'unsupported_schema')
     extended = m['schema'] != 'model-translator/1'
-    fields(m, 'schema id parameters groups phases resources' if extended else 'schema id parameters groups phases', '$')
+    timed = m['schema'] == 'model-translator/4'
+    keys = 'schema id parameters groups phases' + (' resources' if extended else '') + (' time capacities' if timed else '')
+    fields(m, keys, '$')
     require(type(m['id']) is str and IDENT.fullmatch(m['id']), '$.id', 'invalid_identifier')
     p = names(m['parameters'], '$.parameters')
     groups = m['groups']
@@ -139,7 +144,10 @@ def load_ir(text):
     resources = {}
     if extended:
         from resource_ir import validate_resources
-        resources = validate_resources(m['resources'], groups)
+        resources = {} if timed and m['resources'] == {} else validate_resources(m['resources'], groups)
+    if timed:
+        from capacity_ir import load_time
+        time_unit, pools = load_time(m['time'], m['capacities'])
     phases = m['phases']
     require(type(phases) is list and 1 <= len(phases) <= 64, '$.phases', 'phase_size')
     rules = []
@@ -151,9 +159,13 @@ def load_ir(text):
                 from resource_ir import load_transfer
                 rules.append(load_transfer(rule, groups, p, resources, path))
                 continue
-            if m['schema'] == 'model-translator/3' and rule.get('kind') == 'transaction':
+            if m['schema'] in ('model-translator/3', 'model-translator/4') and rule.get('kind') == 'transaction':
                 from transaction_ir import load_transaction
                 rules.append(load_transaction(rule, groups, p, resources, path))
+                continue
+            if timed and rule.get('kind') in ('reserve', 'release'):
+                from capacity_ir import load_capacity_phase
+                rules.append(load_capacity_phase(rule, groups, p, pools, path))
                 continue
             require(rule.get('kind') == 'local', path+'.kind', 'unsupported_phase')
             fields(rule, 'kind group source when set', path)
@@ -176,6 +188,10 @@ def load_ir(text):
             assignments.append((key, expr))
         rules.append(Phase(group, source, guard, tuple(assignments)))
     core = (m['schema'], m['id'], tuple(p.items()), tuple(Group(k, g['count'], tuple(g['initial'].items())) for k, g in groups.items()), tuple(rules))
+    if timed:
+        from capacity_ir import TimedModelIR, check_links
+        check_links(rules)
+        return TimedModelIR(*core, tuple(resources.items()), time_unit, pools)
     if extended:
         from resource_ir import ResourceModelIR
         return ResourceModelIR(*core, tuple(resources.items()))
