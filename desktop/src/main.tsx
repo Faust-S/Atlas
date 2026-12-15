@@ -4658,9 +4658,9 @@ function AmendmentForecast({state,projectId,changeId,onApply,canApply,onError,on
    catch{return {error:message,review:null}}
   }
  },[state,projectId,changeId]);
- if("error" in calculation)return <div className="forecast"><p className="error" role="alert">Сценарий не может быть применён: {calculation.error}</p>
+ if("error" in calculation)return <div className="atlas-amendment-forecast"><p className="error" role="alert">Сценарий не может быть применён: {calculation.error}</p>
   <AmendmentReview view={calculation.review} onOpenEditor={onOpenEditor}/></div>;
- return <div className="forecast">
+ return <div className="atlas-amendment-forecast">
   <AmendmentAnalysis key={changeId} result={calculation.result}/>
   {canApply&&!calculation.result.applicationBlocker&&<Action onClick={onApply} primary>Применить утверждённый план</Action>}
  </div>;

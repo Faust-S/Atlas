@@ -58,3 +58,13 @@ test("An entirely undated set stays undated when a fixed period is selected",()=
  assert.equal(view.rows[0].plan.kind,"unknown");assert.equal(view.rows[0].forecast.kind,"unknown");
  assert.equal(view.rows[0].deadline.kind,"unknown");
 });
+
+test("amendment panel layout does not style chart forecast bars or legend markers",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const css=readFileSync(new URL("../desktop/src/style.css",import.meta.url),"utf8");
+ const app=readFileSync(new URL("../desktop/src/main.tsx",import.meta.url),"utf8");
+ assert.doesNotMatch(css,/^\.forecast(?:\s|\{)/m);
+ assert.match(css,/^\.atlas-amendment-forecast\{[^}]*padding:/m);
+ assert.match(app,/className="atlas-amendment-forecast"/);
+ assert.match(css,/\.atlas-portfolio-timeline-bar\.forecast\{background:/);
+});
