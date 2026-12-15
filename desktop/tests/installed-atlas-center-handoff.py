@@ -177,11 +177,15 @@ def locate(h,label,role='Button',enabled=True,offscreen=False):
 def physical(h,e):
     try:e.iface_scroll_item.ScrollIntoView()
     except (COMError,AttributeError):pass
-    assert win32gui.GetForegroundWindow()==h
-    e.click_input()
+    e.set_focus()
+    point=wait(lambda:native.physical_button_point(e)
+               if win32gui.GetForegroundWindow()==h and
+               e.element_info.element.CurrentHasKeyboardFocus else None,
+               'No unobstructed physical hit for focused Center control',8)
+    mouse.click(button='left',coords=point)
 
 def click(h,label):
-    physical(h,locate(h,label))
+    physical(h,locate(h,label,offscreen=True))
 
 def text(h,fragment):
     wait(lambda:any(fragment in str(e.name or '') for e in root(h).wrapper_object().element_info.descendants()),
@@ -288,13 +292,10 @@ def verify():
     choose_in_center(h,'from-atlas-a.json')
     choose_in_center(h,'from-atlas-a.iwxa')
     text(h,'Содержимое портфеля совпадает с предыдущей копией.')
-    # The project card's accessible name also includes aggregate figures.
-    def project_button():
-        options=[e for e in root(h).descendants(control_type='Button') if
-                 'Audit handoff project' in str(e.window_text()) and e.is_visible() and e.is_enabled()]
-        return options[0] if len(options)==1 else None
-    physical(h,wait(project_button,'No unique imported project'))
-    select=locate(h,'Рабочая область для файла Atlas','ComboBox')
+    # Center selects the one imported project itself. Clicking its card
+    # would open a separate inspector, which is not needed for file linking.
+    text(h,'Audit handoff project')
+    select=locate(h,'Рабочая область для файла Atlas','ComboBox',offscreen=True)
     physical(h,select)
     keyboard.send_keys('{HOME}{DOWN}{ENTER}{TAB}')
     click(h,'Связать с планом')
@@ -321,9 +322,9 @@ def verify():
     text(h,'Файл Atlas не открыт')
     choose_in_center(h,'from-atlas-b.iwxa')
     text(h,'Старые ссылки сохранены.')
-    physical(h,wait(project_button,'No unique revised imported project'))
+    text(h,'Audit handoff project')
     assert center_ref()==ref
-    assert not locate(h,'Подготовить поручение: Audit mount and check fixture','Button',enabled=False).is_enabled()
+    assert not locate(h,'Подготовить поручение: Audit mount and check fixture','Button',enabled=False,offscreen=True).is_enabled()
     choose_in_center(h,'from-atlas-b.json')
     text(h,'Содержимое портфеля совпадает с предыдущей копией.')
     assert center_ref()==ref and store_witness()==new_hash
