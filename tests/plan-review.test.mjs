@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {empty,createProject,attach,observe,serialize,deserialize} from "../src/core.mjs";
+import {empty,createProject,attach,observe,serialize,deserialize,projectRemovalBlocker,removeProject} from "../src/core.mjs";
 import {addTarget,recordFinding,planChange,decideChange} from "../src/trace.mjs";
-import {addPortfolioLink} from "../src/portfolio.mjs";
+import {addPortfolioLink,removePortfolioLink} from "../src/portfolio.mjs";
 import {addPlanWork,applyPlanAmendment} from "../src/plan-amendment.mjs";
 import {planReviewQueue,planReviewAction,planProposalAction,decidePlanReview,renderPortfolioPlanReviews} from "../src/plan-review.mjs";
 import {editorSpec,applyEditor} from "../src/editor.mjs";
@@ -163,4 +163,21 @@ test("approved concrete amendments stay visible until separate human application
  assert.equal(after.totals.planPending,0);
  assert.equal(s.projects[1].items.length,1);
  assert.ok(s.projects[1].changes[0].planAppliedAt);
+});
+
+
+test("a downstream plan decision protects its source independently of the ordinary project link",()=>{
+ const f=fixture(), request={rootProjectId:f.root,findingId:f.claimId,projectId:f.child,revision:SHA_B};
+ assert.equal(projectRemovalBlocker(f.state,f.root),null);
+ for(const outcome of ["keep","revise","defer"]){
+  const decided=decidePlanReview(f.state,request,{outcome,rationale:"Retain the upstream review evidence"}).state;
+  const unlinked=removePortfolioLink(decided,decided.portfolioLinks[0].id);
+  for(const state of [decided,unlinked]){
+   const original=serialize(state);
+   assert.match(projectRemovalBlocker(state,f.root),/в проекте «Application» хранит ссылку/);
+   assert.throws(()=>removeProject(state,f.root),/Даже завершённое решение сохраняет эту ссылку/);
+   assert.equal(serialize(state),original);
+   assert.equal(projectRemovalBlocker(state,f.child),null);
+  }
+ }
 });

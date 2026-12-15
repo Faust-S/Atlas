@@ -466,13 +466,18 @@ export function validate(s){
 }
 function change(s,fn){validate(s);const next=structuredClone(s);fn(next);next.revision++;validate(next);return next}
 function project(s,id){const p=s.projects.find(x=>x.id===id);if(!p)throw Error("Unknown project");return p}
+// A downstream review retains its evidence reference, even after a final
+// decision or after the ordinary dependency is removed.
+export function projectRemovalBlocker(s,id){
+ const dependent=s.projects.find(p=>p.id!==id&&(p.decisions||[]).some(d=>
+  d.kind==="plan_review"&&d.upstreamProjectId===id));
+ return dependent?"Проект нельзя удалить. Решение по плану в проекте «"+dependent.name+
+  "» хранит ссылку на его данные. Даже завершённое решение сохраняет эту ссылку.":null;
+}
 export function removeProject(s,id){return change(s,x=>{
  if(!x.projects.some(p=>p.id===id))throw Error("Unknown project");
- // Retained plan-review decisions and proposals can refer across projects.
- // Reject instead of silently erasing another project's decision history.
- if(x.projects.some(p=>p.id!==id&&(p.decisions||[]).some(d=>
-    d.kind==="plan_review"&&d.upstreamProjectId===id)))
-   throw Error("Проект упоминается в решениях других проектов. Сначала разрешите связанные решения.");
+ const blocker=projectRemovalBlocker(x,id);
+ if(blocker)throw Error(blocker);
  x.portfolioLinks=(x.portfolioLinks||[]).filter(l=>l.from!==id&&l.to!==id);
  x.projects=x.projects.filter(p=>p.id!==id);
 })}

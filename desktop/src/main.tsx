@@ -5,7 +5,7 @@ import {getCurrentWindow} from "@tauri-apps/api/window";
 import {listen} from "@tauri-apps/api/event";
 import {empty,deserialize,editItem,removeStage,removeItem,disconnect,
  upsertCalendarDraft,removeCalendarDraft,resolveCalendarDraftMissingWorkRefs,
- createWorkCalendar,reviseWorkCalendar,removeProject as dropProject} from "../../src/core.mjs";
+ createWorkCalendar,reviseWorkCalendar,projectRemovalBlocker,removeProject as dropProject} from "../../src/core.mjs";
 import {removePortfolioLink} from "../../src/portfolio.mjs";
 import {editorSpec,applyEditor,editorSelectionFields,filterWorkPickerOptions,PROJECT_TYPE_LABELS} from "../../src/editor.mjs";
 import {compareProject} from "../../src/trace.mjs";
@@ -2334,6 +2334,8 @@ export function AtlasWorkspace({host}:{host?:AtlasEmbeddedHost}){
  const removeProject=(id:string)=>{
   if(!requireClosedForm()||busyRef.current)return;
   const subject=data.projects.find((p:any)=>p.id===id);if(!subject)return;
+  const blocker=projectRemovalBlocker(data,id);
+  if(blocker){issue(Error(blocker));return;}
   const linked=(data.portfolioLinks||[]).filter((l:any)=>l.from===id||l.to===id).length;
   if(!confirmAction("Удалить «"+subject.name+"» с "+subject.items.length+" работами, "+
    subject.stages.length+" этапами, "+subject.risks.length+" рисками и историей? "+
